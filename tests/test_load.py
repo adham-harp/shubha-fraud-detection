@@ -8,12 +8,68 @@ from shubha.db.load import load_csv
 COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
            "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud"]
 
+# A small schema owned by the tests, so they do not depend on the team's schema.sql.
+# (Column names follow the plan in the database issue; update them if the real schema differs.)
+TEST_SCHEMA = """
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS transaction_types (
+    type_id   INTEGER PRIMARY KEY,
+    type_name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS accounts (
+    account_id   INTEGER PRIMARY KEY,
+    account_name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+    transaction_id   INTEGER PRIMARY KEY,
+    step             INTEGER NOT NULL,
+    type_id          INTEGER NOT NULL REFERENCES transaction_types(type_id),
+    amount           REAL NOT NULL,
+    sender_id        INTEGER NOT NULL REFERENCES accounts(account_id),
+    receiver_id      INTEGER NOT NULL REFERENCES accounts(account_id),
+    old_balance_orig REAL NOT NULL,
+    new_balance_orig REAL NOT NULL,
+    old_balance_dest REAL NOT NULL,
+    new_balance_dest REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_transactions_type ON transactions(type_id);
+
+CREATE TABLE IF NOT EXISTS fraud_labels (
+    transaction_id   INTEGER PRIMARY KEY REFERENCES transactions(transaction_id),
+    is_fraud         INTEGER NOT NULL CHECK (is_fraud IN (0, 1)),
+    is_flagged_fraud INTEGER NOT NULL CHECK (is_flagged_fraud IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS predictions_log (
+    prediction_id    INTEGER PRIMARY KEY,
+    transaction_id   INTEGER REFERENCES transactions(transaction_id),
+    created_at       TEXT NOT NULL,
+    model_name       TEXT NOT NULL,
+    model_version    TEXT NOT NULL,
+    fraud_probability REAL NOT NULL,
+    verdict          TEXT NOT NULL,
+    reasons          TEXT,
+    analyst_decision TEXT,
+    reviewed_at      TEXT
+);
+"""
+
 ROWS = [
     [1, "TRANSFER", 100.0, "C1", 100.0, 0.0, "C2", 0.0, 100.0, 1, 0],
     [1, "CASH_OUT", 50.0, "C2", 100.0, 50.0, "M1", 0.0, 50.0, 0, 0],
     [2, "PAYMENT", 20.0, "C1", 80.0, 60.0, "M1", 0.0, 20.0, 0, 0],
     [3, "TRANSFER", 10.0, "C3", 500.0, 490.0, "C1", 5.0, 15.0, 0, 0],
 ]
+
+
+@pytest.fixture
+def schema_file(tmp_path):
+    path = tmp_path / "test_schema.sql"
+    path.write_text(TEST_SCHEMA, encoding="utf-8")
+    return path
 
 
 @pytest.fixture
@@ -31,18 +87,18 @@ def query(db_path, sql):
         conn.close()
 
 
-def test_row_counts_match_the_csv(csv_file, tmp_path):
+def test_row_counts_match_the_csv(csv_file, schema_file, tmp_path):
     db = tmp_path / "t.db"
-    counts = load_csv(csv_file, db, chunksize=2)  # 2 chunks, to test chunking
+    counts = load_csv(csv_file, db, schema_file, chunksize=2)  # 2 chunks, to test chunking
     assert counts["transactions"] == 4
     assert counts["fraud_labels"] == 4
     assert counts["transaction_types"] == 3   # TRANSFER, CASH_OUT, PAYMENT
     assert counts["accounts"] == 4            # C1, C2, C3, M1
 
 
-def test_every_transaction_points_to_real_type_and_accounts(csv_file, tmp_path):
+def test_every_transaction_points_to_real_type_and_accounts(csv_file, schema_file, tmp_path):
     db = tmp_path / "t.db"
-    load_csv(csv_file, db)
+    load_csv(csv_file, db, schema_file)
     joined = query(db, """
         SELECT COUNT(*) FROM transactions t
         JOIN transaction_types ty ON ty.type_id = t.type_id
@@ -60,15 +116,15 @@ def test_every_transaction_points_to_real_type_and_accounts(csv_file, tmp_path):
     assert fraud == [("TRANSFER",)]
 
 
-def test_loading_twice_does_not_duplicate_rows(csv_file, tmp_path):
+def test_loading_twice_does_not_duplicate_rows(csv_file, schema_file, tmp_path):
     db = tmp_path / "t.db"
-    load_csv(csv_file, db)
-    counts = load_csv(csv_file, db)
+    load_csv(csv_file, db, schema_file)
+    counts = load_csv(csv_file, db, schema_file)
     assert counts["transactions"] == 4
 
 
-def test_missing_column_raises_clear_error(tmp_path):
+def test_missing_column_raises_clear_error(schema_file, tmp_path):
     path = tmp_path / "bad.csv"
     pd.DataFrame(ROWS, columns=COLUMNS).drop(columns=["isFraud"]).to_csv(path, index=False)
     with pytest.raises(ValueError, match="isFraud"):
-        load_csv(path, tmp_path / "t.db")
+        load_csv(path, tmp_path / "t.db", schema_file)
