@@ -1,5 +1,7 @@
 # Contributing to Shubha
 
+Team number: TEAM_NUMBER.
+
 Short rules so the four of us can work in parallel without breaking each other's work. Read once, then follow.
 
 ## 1. Setup (once)
@@ -7,11 +9,13 @@ Short rules so the four of us can work in parallel without breaking each other's
 ```
 git clone https://github.com/adham107harp/shubha-fraud-detection.git
 cd shubha-fraud-detection
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
 pytest
 ```
 
-`pytest` must pass before you start. Download PaySim from Kaggle into `data/raw/` yourself (see `data/README.md`).
+On Linux or macOS use `source .venv/bin/activate` instead of the activate line. `pytest` must pass before you start. Download PaySim from Kaggle into `data/raw/` yourself (see `data/README.md`).
 
 ## 2. Never commit these
 
@@ -22,7 +26,7 @@ If `git status` shows one of them, stop and tell Adham.
 
 ## 3. Daily workflow
 
-1. Pick your issue (#1 to #4). Your branch name is written inside it.
+1. Pick your issue from the Issues tab. Your branch name is written inside it.
 2. Update `main`, then create your branch:
    ```
    git checkout main
@@ -48,6 +52,7 @@ If `git status` shows one of them, stop and tell Adham.
 - Title says what changed. The description says what you did and how to check it.
 - Last line of the description: `Closes #N` (your issue number), so the issue closes when it is merged.
 - A teammate (not the author) must review and approve before merging. Adham reviews too.
+- The CI check (`Tests / pytest`) must be green before merging.
 - Reviewer: read the code, run `pytest`, leave at least one comment or question. Do not approve what you do not understand.
 - Author: answer every comment, push fixes to the same branch.
 
@@ -80,3 +85,13 @@ Allowed: explaining a concept, finding a bug, polishing text you wrote yourself.
 | 23 Dec | Demo day |
 
 Late work loses 10% per day, so aim to finish a day early.
+
+## 10. Project documents
+
+Before you start, read:
+
+- [Requirements](docs/requirements.md) and [Design diagrams](docs/design.md): what we are building.
+- [Roadmap](ROADMAP.md): what is in scope now and what is later.
+- [Progress log](docs/progress_log.md): add your row before the Friday check-in.
+
+If your change affects the requirements or the diagrams, update them in the same pull request.
