@@ -3,7 +3,7 @@
 Integrated Mega Project, Fall 2026 — School of Computing and Data Science, Badya University.
 Courses: CS 312 Programming with Python, AI 306 Probability and Statistics for Data Science, CO 208 Introduction to AI.
 
-Shubha screens mobile-money transactions and flags suspicious ones, with the reasons behind each flag. It combines a Naive Bayes classifier (implemented from scratch) with logic-based rules, and is evaluated against a "never fraud" baseline using precision, recall and F1.
+Shubha screens mobile-money transactions and flags suspicious ones, with the reasons behind each flag. It combines a Naive Bayes classifier (implemented from scratch) with logic-based rules, and is evaluated against a "never fraud" baseline using precision, recall and F1. It is built for a fraud analyst: it ranks alerts by risk, explains each one, and records the analyst's decision. It flags transactions for human review and never blocks a payment by itself.
 
 ## Team
 
@@ -14,11 +14,23 @@ Shubha screens mobile-money transactions and flags suspicious ones, with the rea
 | Nasr Yousef | 2400825 | AI lead |
 | Abdelrahman Ahmed | 2400736 | Database and web lead |
 
-Supervisors: Dr. Ghada Khoriba, Dr. Amal Foad, Dr. Abdulla Mamdouh.
+Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mamdouh (CS 312).
+
+## Project documents
+
+| Document | What it is |
+| --- | --- |
+| [Requirements](docs/requirements.md) | What the system must do: functional and non-functional requirements, use cases |
+| [Design diagrams](docs/design.md) | Use-case diagram and class diagram |
+| [Roadmap](ROADMAP.md) | What we build now and what comes next |
+| [Contributing guide](CONTRIBUTING.md) | Git workflow, pull requests and code review rules |
+| [Data dictionary](data/README.md) | The 11 PaySim variables and the data source |
+| [Progress log](docs/progress_log.md) | Weekly progress |
+| [AI-use statement](docs/ai_use_statement.md) | Which AI tools we used and how we checked the output |
 
 ## Data
 
-PaySim synthetic mobile-money dataset (Kaggle: `ealaxi/paysim1`). Place the downloaded CSV in `data/raw/` (not committed). See `data/README.md` for the data dictionary once it is written.
+PaySim synthetic mobile-money dataset (Kaggle: `ealaxi/paysim1`). Place the downloaded CSV in `data/raw/` (not committed). See [`data/README.md`](data/README.md) for the data dictionary. The data is simulated and not Egyptian, so results show how the method behaves, not how it would perform in a real company.
 
 ## Requirements
 
@@ -34,22 +46,40 @@ pip install -r requirements.txt
 
 ## Running
 
-Instructions for the pipeline, the web app and the tests will be added as each milestone is delivered.
+Run these steps in order from the project root. Steps 3 to 5 need the earlier ones to be finished and merged, so the later milestones add the missing commands.
 
-```bash
-pytest                          # run the automated tests
-```
+1. Download PaySim from https://www.kaggle.com/datasets/ealaxi/paysim1 and put the CSV in `data/raw/`.
+2. Clean the data (written by the data lead):
+   ```bash
+   python -m shubha.cleaning
+   ```
+3. Build the training sample and the held-out test set:
+   ```bash
+   python -m shubha.sampling --input data/processed/clean.csv --out data/processed
+   ```
+4. Create and load the database:
+   ```bash
+   python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db
+   ```
+5. Run the automated tests:
+   ```bash
+   pytest
+   ```
+
+The command to start the web app will be added at milestone M4.
 
 ## Repository layout
 
 ```
 README.md          Installation and execution instructions
+CONTRIBUTING.md    Team rules: Git, pull requests, code review
+ROADMAP.md         What is built now and what comes next
 requirements.txt   Python dependencies
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
 src/shubha/        Python package: pipeline, AI component, web app
 tests/             Automated tests (pytest)
-docs/              Proposal, diagrams, report, AI-use statement, progress log
+docs/              Requirements, diagrams, proposal, report, AI-use statement, progress log
 ```
 
 ## Architecture
@@ -68,8 +98,11 @@ Analyst console (Flask pages)  -->  Scoring API (POST /score)  -->  Model (Naive
 - **Console** (`src/shubha/web/`): pages call the API like any other client.
 - **Database** (`src/shubha/db/schema.sql`): every prediction is logged with `model_version`, and the analyst's decision is stored next to it. These decisions are the training data for future models.
 
+See [`docs/design.md`](docs/design.md) for the use-case and class diagrams.
+
 ## Workflow
 
 - One-week sprints on GitHub Projects.
 - Work on a branch, open a pull request, get a review from a teammate, then merge.
 - Every member commits their own work.
+- Full rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
