@@ -1,6 +1,5 @@
 # Contributing to Shubha
 
-Team number: TEAM_NUMBER.
 
 Short rules so the four of us can work in parallel without breaking each other's work. Read once, then follow.
 
