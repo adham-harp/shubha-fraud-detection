@@ -1,0 +1,44 @@
+erDiagram
+    transaction_types ||--o{ transactions : classifies
+    accounts ||--o{ transactions : "sends (sender_id)"
+    accounts ||--o{ transactions : "receives (receiver_id)"
+    transactions ||--|| fraud_labels : has
+    transactions |o--o{ predictions_log : "logged in"
+
+    transaction_types {
+        INTEGER type_id PK
+        TEXT type_name UK
+    }
+    accounts {
+        INTEGER account_id PK
+        TEXT account_name UK
+    }
+    transactions {
+        INTEGER transaction_id PK
+        INTEGER step
+        INTEGER type_id FK
+        REAL amount
+        INTEGER sender_id FK
+        INTEGER receiver_id FK
+        REAL old_balance_orig
+        REAL new_balance_orig
+        REAL old_balance_dest
+        REAL new_balance_dest
+    }
+    fraud_labels {
+        INTEGER transaction_id PK, FK
+        INTEGER is_fraud
+        INTEGER is_flagged_fraud
+    }
+    predictions_log {
+        INTEGER prediction_id PK
+        INTEGER transaction_id FK
+        TEXT created_at
+        TEXT model_name
+        TEXT model_version
+        REAL fraud_probability
+        TEXT verdict
+        TEXT reasons
+        TEXT analyst_decision
+        TEXT reviewed_at
+    }
