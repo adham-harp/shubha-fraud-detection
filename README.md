@@ -40,8 +40,9 @@ Python 3.10 or later.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
 ## Running
