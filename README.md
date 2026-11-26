@@ -76,9 +76,11 @@ README.md          Installation and execution instructions
 CONTRIBUTING.md    Team rules: Git, pull requests, code review
 ROADMAP.md         What is built now and what comes next
 requirements.txt   Python dependencies
+pyproject.toml     Package metadata (pip install -e .)
+.github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
-src/shubha/        Python package: pipeline, AI component, web app
+src/shubha/        Python package: cleaning, sampling, database loader, AI component (web app from M4)
 tests/             Automated tests (pytest)
 docs/              Requirements, diagrams, proposal, report, AI-use statement, progress log
 ```
