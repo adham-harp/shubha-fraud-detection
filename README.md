@@ -80,9 +80,10 @@ pyproject.toml     Package metadata (pip install -e .)
 .github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
-src/shubha/        Python package: cleaning, sampling, database loader, AI component (web app from M4)
+src/shubha/        Python package: cleaning, sampling, database loader, AI component, experiment tracking, replay (web app from M4)
 tests/             Automated tests (pytest)
-docs/              Requirements, diagrams, proposal, report, AI-use statement, progress log
+docs/              Requirements, diagrams, proposal, report, AI-use statement, progress log, extra modules (extras.md)
+experiments/       Experiment log (runs.jsonl), one line per training/evaluation run
 ```
 
 ## Architecture

@@ -72,7 +72,8 @@ The use-case diagram is in `docs/design.md`.
 
 - Time: 8 weeks, with milestones on 1 Nov, 15 Nov, 29 Nov, 13 Dec and 20 Dec. Demo day is 23 Dec.
 - Out of scope: deployment to a public server, paid cloud services, real customer data, GPU deep learning, real-time streaming.
-- Future work (see `ROADMAP.md`): retraining from analyst decisions, stronger models, per-client thresholds, Arabic alerts, replay mode.
+- Added to the scope in week 4 (see `docs/extras.md`): training-data balancing and synthetic fraud (SMOTE), experiment tracking, F1 and cost-based thresholds, per-client thresholds, replay mode.
+- Future work (see `ROADMAP.md`): retraining from analyst decisions, stronger models, Arabic alerts.
 
 ## 8. Acceptance: how we know we are done
 

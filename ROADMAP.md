@@ -11,14 +11,16 @@ Shubha is a fraud-triage tool for mobile-wallet companies. A fraud analyst canno
   3. Analyst decision (fraud / legitimate) saved in the database.
 - Naive Bayes written from scratch plus explicit rules, compared against two baselines.
 - Every prediction is logged with `model_version`.
+- Training-data balancing (under-sampling, 50/50, over-sampling) and synthetic fraud rows (SMOTE written from scratch), compared on the natural test set.
+- Experiment tracking: every training and evaluation run is logged with its parameters and metrics.
+- Threshold chosen by F1 or by cost (missed fraud vs false alert), with a separate threshold per client company.
+- Replay mode: play the stored transactions in `step` order as if they were live.
 
 ## Next
 
 - Retrain the model from the analysts' saved decisions (the feedback loop).
 - Stronger models behind the same interface (`fit`, `predict_proba`, `save`, `load`).
-- Different thresholds per client company.
 - Alert reasons in Arabic.
-- Replay mode: play the data in `step` order as if it were live.
 
 ## Later
 
