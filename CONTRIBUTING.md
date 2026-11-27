@@ -6,7 +6,7 @@ Short rules so the four of us can work in parallel without breaking each other's
 ## 1. Setup (once)
 
 ```
-git clone https://github.com/adham107harp/shubha-fraud-detection.git
+git clone https://github.com/adham-harp/shubha-fraud-detection.git
 cd shubha-fraud-detection
 python -m venv .venv
 .venv\Scripts\activate
