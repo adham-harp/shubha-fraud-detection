@@ -47,7 +47,7 @@ python -m pip install -e .
 
 ## Running
 
-Run these steps in order from the project root. Steps 3 to 5 need the earlier ones to be finished and merged, so the later milestones add the missing commands.
+Run these steps in order from the project root. Steps 3 to 6 need the earlier ones to be finished and merged, so the later milestones add the missing commands.
 
 1. Download PaySim from https://www.kaggle.com/datasets/ealaxi/paysim1 and put the CSV in `data/raw/`.
 2. Clean the data (written by the data lead):
@@ -58,11 +58,16 @@ Run these steps in order from the project root. Steps 3 to 5 need the earlier on
    ```bash
    python -m shubha.sampling --input data/processed/clean.csv --out data/processed
    ```
-4. Create and load the database:
+4. Train the Naive Bayes model (the threshold is chosen on a validation split of the training sample only):
+   ```bash
+   python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v1.json
+   ```
+   Then open `notebooks/03_model_results.ipynb` to compare never-fraud, the rules and Naive Bayes on the held-out test set. The results are explained in `docs/results.md`.
+5. Create and load the database:
    ```bash
    python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db
    ```
-5. Run the automated tests:
+6. Run the automated tests:
    ```bash
    pytest
    ```
@@ -80,9 +85,10 @@ pyproject.toml     Package metadata (pip install -e .)
 .github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
-src/shubha/        Python package: cleaning, sampling, database loader, AI component, experiment tracking, replay (web app from M4)
+src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay (web app from M4)
 tests/             Automated tests (pytest)
 docs/              Requirements, diagrams, proposal, report, AI-use statement, progress log, extra modules (extras.md)
+models/            Saved model files (small JSON)
 experiments/       Experiment log (runs.jsonl), one line per training/evaluation run
 ```
 
