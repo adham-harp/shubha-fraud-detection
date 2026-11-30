@@ -2,6 +2,7 @@
 
 **Source:** PaySim synthetic mobile-money dataset on Kaggle, <https://www.kaggle.com/datasets/ealaxi/paysim1> (`ealaxi/paysim1`).
 **Size:** 6,362,620 rows × 11 columns, one CSV of about 470 MB (`PS_20174392719_1491204439457_log.csv`).
+**Reference:** E. A. Lopez-Rojas, A. Elmir and S. Axelsson, "PaySim: A financial mobile money simulator for fraud detection", 28th European Modeling and Simulation Symposium (EMSS), 2016.
 **Important:** the data is **synthetic**. It was produced by a simulator (based on logs from a mobile-money service), so these are **not real Egyptian transactions** and not real people.
 
 Download the CSV into `data/raw/` (it is git-ignored). The cleaning script writes `data/processed/clean.csv` (also git-ignored):

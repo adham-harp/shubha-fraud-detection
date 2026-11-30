@@ -35,7 +35,7 @@ What it is: the transaction `amount`, cut into 4 bands.
 | `very_high` | amount ≥ 1,000,000 | 2.059% | 32.7% |
 
 Why it helps: fraud amounts are larger. The fraud rate grows with every band, and in `very_high` it is about 16 times the average rate.
-The cut points are a first proposal. They can be moved to Fathy's quantiles in M3.
+The cut points (10,000, 100,000 and 1,000,000) are the ones in `src/shubha/ai/features.py`. Moving them to quantiles was proposed for M3, but that change was not made: the code still uses these fixed cut points.
 
 ## 3. `balance_share`
 

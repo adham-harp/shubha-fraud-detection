@@ -7,3 +7,5 @@ matplotlib>=3.7
 seaborn>=0.12
 flask>=3.0
 pytest>=7.4
+nbclient>=0.9
+ipykernel>=6.0
