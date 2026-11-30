@@ -1,0 +1,100 @@
+# Statistical Hypothesis Testing & Analysis Report
+
+This document reports the statistical evaluation of the two core research questions proposed in Milestone 1 (M1) for the **Shubha Fraud Detection** project.
+
+- **Data Used**: The analysis was conducted on the full PaySim dataset (`data/processed/clean.csv`, 6,362,620 rows). These tests describe the overall underlying distribution of transactions; they are not used to tune or evaluate model decision thresholds (thresholds are chosen on a validation split taken from the training data only; the test set is never used for tuning).
+- **Multiple Testing Note**: We test exactly two pre-specified primary research questions from our M1 proposal; therefore, no family-wise error rate or multiple testing correction (e.g., Bonferroni) is required.
+
+---
+
+## 1. Assumptions & Data Transformation
+
+### Log Transformation and Zero-Amount Rows
+Raw transaction amounts exhibit extreme positive skewness (heavy-tailed power law: legitimate median is 74,684.72 whereas maximum exceeds 92,000,000). Standard parametric tests on raw amounts would be distorted by these extreme values. Transforming amounts to $\log_{10}(\text{amount})$ stabilizes variance and brings the distribution closer to symmetric bell-shaped forms.
+
+Rows with `amount == 0` must be excluded from logarithmic analysis because $\log_{10}(0)$ is mathematically undefined ($-\infty$). In PaySim, exactly **16 transactions** have an amount of 0. All 16 are fraudulent (`isFraud == 1`) and represent simulator edge cases (system cancellations / aborts). They are only 0.19% of all fraud cases and do not alter the conclusions.
+
+### Distribution Shape and Spread
+Visual inspection reveals:
+1. **Shape**: The distribution of $\log_{10}(\text{amount})$ for legitimate transactions is multimodal (reflecting routine small purchases vs large corporate transfers). Fraud amounts are unimodal and concentrated at higher log values (peaking between $10^5$ and $10^7$).
+2. **Spread**: The standard deviations are unequal (Fraud: $s = 0.8074$, Legit: $s = 0.7877$), and group sizes are drastically imbalanced ($N_{\text{fraud}} = 8,197$ vs $N_{\text{legit}} = 6,354,407$).
+
+**Why Welch's $t$-test and Mann-Whitney $U$ test?**
+- Student's classic two-sample $t$-test assumes equal population variances (homoscedasticity). Welch's $t$-test relaxes this assumption and adjusts the degrees of freedom via the Welch-Satterthwaite equation, providing valid inference under unequal variances and unequal sample sizes.
+- The Mann-Whitney $U$ test is non-parametric; it operates on rank order and does not assume a normal (bell-shaped) distribution.
+- **Why NOT the Shapiro-Wilk test?** On millions of observations, Shapiro-Wilk has excessive statistical power, rejecting normality for negligible, scientifically irrelevant deviations. Visual checks and non-parametric verification are the correct methodology.
+
+---
+
+## 2. Question 1: Are Fraud Amounts Larger Than Legitimate Amounts?
+
+### Method & Justification
+Hypotheses: $H_0$: equal mean $\log_{10}(\text{amount})$ in both groups; $H_1$: the means differ (two-sided tests). The direction of the difference is read from the confidence interval and the medians.
+
+We paired **Welch's $t$-test** on $\log_{10}(\text{amount})$ with the non-parametric **Mann-Whitney $U$ test**. To quantify the magnitude and precision of the difference, we constructed a 95% confidence interval for the difference in means and transformed it back to the original monetary scale ($10^{\Delta \mu}$), alongside standardized effect sizes (**Cohen's $d$** and the **Common-Language Effect Size**).
+
+### Statistical Results
+- **Welch's $t$-test**:
+  - $t = 101.1867$, degrees of freedom $df \approx 8,216.13$, $p < 10^{-300}$ ($p = 0.0$).
+- **Mann-Whitney $U$ test**:
+  - $U = 41,224,999,611.0$, $p < 10^{-300}$ ($p = 0.0$).
+- **Mean Difference & Confidence Interval**:
+  - Difference in mean $\log_{10}(\text{amount})$ ($\bar{x}_{\text{fraud}} - \bar{x}_{\text{legit}}$): **0.9030** [95% CI: **0.8855, 0.9205**].
+  - Ratio of geometric means ($10^{\Delta \mu}$): **7.9978x** (approximately **8.00 times larger**) [95% CI: **7.6821x to 8.3265x**].
+- **Effect Sizes**:
+  - **Cohen's $d$**: **1.1464** (Large effect size; conventional benchmark $d \ge 0.8$).
+  - **Common-Language Effect Size (CLES)**: **0.7915** (There is a 79.15% probability that a randomly drawn fraudulent transaction is strictly larger than a randomly drawn legitimate transaction).
+  - **Rank-Biserial Correlation ($r_{\text{rb}}$)**: **0.5829** (Substantial positive rank association).
+- **Sanity Check**:
+  - The median fraud amount is 442,290.23 compared to 74,684.72 for legitimate transactions, confirming the direction of the effect.
+
+### Plain-Words Answer
+Yes, fraudulent transaction amounts are substantially larger than legitimate amounts. In typical transactions, fraud amounts are roughly **8 times larger** than legitimate ones (with 95% confidence between 7.7x and 8.3x). This is not just a statistical artifact of the huge sample size: with a Cohen's $d$ of 1.15, the difference represents a large and practically critical separation between the two groups.
+
+### Limitations
+1. **Lack of complete independence**: Multiple transactions originate from or target the same customer accounts. Repeated account behaviors violate strict IID (independent and identically distributed) assumptions, causing standard errors to be underestimated and $p$-values to be overly optimistic.
+2. **Synthetic simulator nature**: PaySim is an agent-based synthetic simulation calibrated to mobile money patterns from an African operator. Its rules (e.g., maximum limits and fraudulent agent drain behaviors) reflect the simulator design and may differ from real Egyptian digital wallet dynamics.
+3. **Overwhelming sample size**: With over 6.36 million records, statistical significance ($p < 0.05$) is virtually guaranteed for any microscopic difference. The effect size ($d = 1.15$) and confidence interval are the true indicators of practical importance.
+
+---
+
+## 3. Question 2: Is Transaction Type Associated with Fraud?
+
+### Method & Justification
+We constructed a $5 \times 2$ contingency table crossing transaction type (`CASH_IN`, `CASH_OUT`, `DEBIT`, `PAYMENT`, `TRANSFER`) with fraud status (`isFraud`). We evaluated statistical independence using Pearson's **Chi-square ($\chi^2$) test of independence** and measured association strength via **Cramer's $V$**.
+
+To estimate the fraud rate for each type, we computed **95% Wilson score confidence intervals**.
+- **Why the Wilson interval?** In three transaction types (`CASH_IN`, `DEBIT`, `PAYMENT`), the observed fraud count is exactly zero ($k = 0$). The classic Wald normal approximation ($\hat{p} \pm z \sqrt{\hat{p}(1-\hat{p})/n}$) produces a zero-width interval $[0, 0]$, misleadingly suggesting 100% certainty that fraud is impossible. The Wilson interval inverts the score test, correctly providing a non-zero, mathematically rigorous upper confidence bound even when zero successes are observed.
+
+### Statistical Results
+- **Contingency Table**:
+
+| Transaction Type | Legitimate ($0$) | Fraudulent ($1$) | Total | Fraud Rate |
+| :--- | :--- | :--- | :--- | :--- |
+| **CASH_IN** | 1,399,284 | 0 | 1,399,284 | 0.0000% |
+| **CASH_OUT** | 2,233,384 | 4,116 | 2,237,500 | 0.1840% |
+| **DEBIT** | 41,432 | 0 | 41,432 | 0.0000% |
+| **PAYMENT** | 2,151,495 | 0 | 2,151,495 | 0.0000% |
+| **TRANSFER** | 528,812 | 4,097 | 532,909 | 0.7688% |
+| **TOTAL** | **6,354,407** | **8,213** | **6,362,620** | **0.1291%** |
+
+- **Chi-Square Test**:
+  - $\chi^2 = 22,082.5357$, degrees of freedom $df = 4$, $p < 10^{-300}$ ($p = 0.0$).
+- **Effect Size (Cramer's $V$)**:
+  - $V = 0.0589$ ($\approx 0.059$).
+  - *Plain-words meaning of Cramer's V*: Because the overall fraud rate across 6.36 million transactions is very low (0.129%), the global correlation coefficient over all rows is modest (~0.06). However, the association is absolute in structure: fraud occurs **only** in `TRANSFER` and `CASH_OUT`.
+- **95% Wilson Confidence Intervals for Fraud Rate**:
+  - **CASH_IN**: 0.0000% [0.0000%, 0.000275%] (Upper bound: $2.75 \times 10^{-6}$)
+  - **CASH_OUT**: 0.1840% [0.1784%, 0.1897%]
+  - **DEBIT**: 0.0000% [0.0000%, 0.009271%] (Upper bound: $9.27 \times 10^{-5}$)
+  - **PAYMENT**: 0.0000% [0.0000%, 0.000179%] (Upper bound: $1.79 \times 10^{-6}$)
+  - **TRANSFER**: 0.7688% [0.7457%, 0.7926%]
+  - **OVERALL**: 0.1291% [0.1263%, 0.1319%]
+
+### Plain-Words Answer
+Yes, transaction type is strongly associated with fraud. In fact, fraud in this dataset is **exclusively restricted to transfers and cash-outs**: `TRANSFER` has the highest fraud rate at ~0.77%, and `CASH_OUT` has ~0.18%, while payments, debits, and cash-ins have zero recorded fraud. Any detection system can safely filter or heavily prioritize these two types.
+
+### Limitations
+1. **Structural simulation limitation**: In real-world banking, fraud does occur in merchant payments and debit cards (e.g., account takeover, unauthorized merchant debits). The complete absence of fraud in `PAYMENT` and `DEBIT` is an artifact of the PaySim simulator scenario where fraudsters exclusively transfer money to mule accounts and cash out.
+2. **Account correlation**: Fraud transactions frequently occur in paired sequences (a `TRANSFER` immediately followed by a `CASH_OUT` of the same amount). Treating these as independent observations inflates the $\chi^2$ statistic.
+3. **Sample size dominance**: The huge sample size yields an astronomical $\chi^2 = 22,082$, but Cramer's $V$ reminds us that fraud is an ultra-rare event overall.
