@@ -94,6 +94,81 @@ The statistical analysis is in `notebooks/02_statistics.ipynb` and is explained 
 python -c "import nbformat; from nbclient import NotebookClient; nb = nbformat.read('notebooks/02_statistics.ipynb', 4); NotebookClient(nb, timeout=1800, resources={'metadata': {'path': 'notebooks'}}).execute(); nbformat.write(nb, 'notebooks/02_statistics.ipynb')"
 ```
 
+## Web API (scoring)
+
+A small Flask API. Other programs (the analyst pages) send one transaction as JSON to `POST /score` and receive a fraud probability, a verdict (`FRAUD` / `NOT_FRAUD`), short reasons and the model version. Every successful answer is also saved in the `predictions_log` table, so the analyst's later decision can be stored next to it.
+
+The API does not import the model itself: `create_app(db_path, model)` receives it. `src/shubha/web/scorer.py` wraps Nasr's `NaiveBayes` and the rules into the one method the API needs.
+
+### Requirements
+
+Flask and pytest are already in `requirements.txt`:
+
+```bash
+pip install -r requirements.txt
+pip install -e .
+```
+
+### Configuration (environment variables)
+
+| Variable | Meaning |
+| --- | --- |
+| `SHUBHA_DB` | SQLite file, built by the loader (`python -m shubha.db.load ...`). Default `data/shubha.db`. Never commit it. |
+| `SHUBHA_MODEL` | Path of the trained Naive Bayes JSON file (written by `NaiveBayes.save`). Required. |
+| `SHUBHA_THRESHOLD` | The agreed fraud threshold, a number from 0 to 1. Required. |
+
+### Start the API
+
+Linux / macOS:
+
+```bash
+export SHUBHA_DB=data/shubha.db
+export SHUBHA_MODEL=<path to the trained model .json>
+export SHUBHA_THRESHOLD=<agreed threshold>
+flask --app shubha.web.wsgi run
+```
+
+Windows PowerShell:
+
+```powershell
+$env:SHUBHA_DB="data/shubha.db"
+$env:SHUBHA_MODEL="<path to the trained model .json>"
+$env:SHUBHA_THRESHOLD="<agreed threshold>"
+flask --app shubha.web.wsgi run
+```
+
+If `SHUBHA_MODEL` or `SHUBHA_THRESHOLD` is missing, the app stops and says which one.
+
+### Example request
+
+```bash
+curl -X POST http://127.0.0.1:5000/score \
+  -H "Content-Type: application/json" \
+  -d '{"step": 1, "type": "TRANSFER", "amount": 181, "nameOrig": "C1305486145",
+       "oldbalanceOrg": 181, "newbalanceOrig": 0, "nameDest": "C553264065",
+       "oldbalanceDest": 0, "newbalanceDest": 0}'
+```
+
+Successful answer (HTTP 200; the numbers depend on the trained model):
+
+```json
+{"probability": 0.9988, "verdict": "FRAUD", "reasons": ["..."], "model_version": "nb-v1"}
+```
+
+Invalid request (HTTP 400), for example `"type": "GIFT"`:
+
+```json
+{"error": "Field 'type' must be one of: CASH_IN, CASH_OUT, DEBIT, PAYMENT, TRANSFER."}
+```
+
+HTTP 500 means a problem on the server side (the model failed or the database could not be written); nothing is saved in that case.
+
+### Tests
+
+```bash
+pytest tests/test_web.py tests/test_web_scorer.py
+```
+
 ## Repository layout
 
 ```
