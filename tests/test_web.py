@@ -70,11 +70,14 @@ def test_health(client):
     assert response.get_json() == {"status": "ok"}
 
 
-def test_valid_score_returns_exactly_4_keys(client):
+def test_valid_score_returns_exactly_5_keys(client, db_path):
     response = client.post("/score", json=VALID)
     assert response.status_code == 200
     data = response.get_json()
-    assert set(data) == {"probability", "verdict", "reasons", "model_version"}
+    assert set(data) == {"prediction_id", "probability", "verdict", "reasons", "model_version"}
+    assert isinstance(data["prediction_id"], int) and not isinstance(data["prediction_id"], bool)
+    with closing(sqlite3.connect(db_path)) as conn:
+        assert conn.execute("SELECT prediction_id FROM predictions_log").fetchall() == [(data["prediction_id"],)]
     assert data["verdict"] == "FRAUD"
     assert data["probability"] == 0.9
     assert data["model_version"] == "fake-0.1"
@@ -279,7 +282,7 @@ def test_a_stored_transaction_is_linked_in_predictions_log(db_path, client):
     transaction_id = store_transaction(db_path)
     response = client.post("/score", json={**VALID, "transaction_id": transaction_id})
     assert response.status_code == 200
-    assert set(response.get_json()) == {"probability", "verdict", "reasons", "model_version"}  # answer is unchanged
+    assert set(response.get_json()) == {"prediction_id", "probability", "verdict", "reasons", "model_version"}
     assert logged_transaction_ids(db_path) == [transaction_id]
 
 
@@ -490,3 +493,193 @@ def test_the_app_module_documents_the_model_contract():
         assert name in app_module.__doc__, name
     # the file starts with the docstring: no leftover agreement comment above it
     assert Path(app_module.__file__).read_text(encoding="utf-8").startswith('"""')
+
+
+# ---- analyst decisions: POST /decisions ----
+
+DECISION_KEYS = {"prediction_id", "decision", "reviewed_at", "model_version"}
+
+
+def score_id(client, headers=None, **extra):
+    """Score VALID (plus extra fields) and return the prediction_id."""
+    response = client.post("/score", json={**VALID, **extra}, headers=headers)
+    assert response.status_code == 200
+    return response.get_json()["prediction_id"]
+
+
+def stored_decision(db_path, prediction_id):
+    with closing(sqlite3.connect(db_path)) as conn:
+        return conn.execute(
+            "SELECT analyst_decision, reviewed_at FROM predictions_log WHERE prediction_id = ?", (prediction_id,)
+        ).fetchone()
+
+
+def count_decisions(db_path):
+    with closing(sqlite3.connect(db_path)) as conn:
+        return conn.execute("SELECT COUNT(*) FROM predictions_log WHERE analyst_decision IS NOT NULL").fetchone()[0]
+
+
+def test_score_then_decide_stores_the_decision(client, db_path):
+    from datetime import datetime
+
+    prediction_id = score_id(client)
+    response = client.post("/decisions", json={"prediction_id": prediction_id, "decision": "fraud"})
+    assert response.status_code == 200
+    data = response.get_json()
+    assert set(data) == DECISION_KEYS
+    assert data["prediction_id"] == prediction_id and data["decision"] == "fraud"
+    assert data["model_version"] == "fake-0.1"
+    parsed = datetime.strptime(data["reviewed_at"], "%Y-%m-%d %H:%M:%S")  # same format as created_at (UTC)
+    with closing(sqlite3.connect(db_path)) as conn:
+        created_at, same_or_later = conn.execute(
+            "SELECT created_at, reviewed_at >= created_at FROM predictions_log WHERE prediction_id = ?", (prediction_id,)
+        ).fetchone()
+    assert abs((parsed - datetime.strptime(created_at, "%Y-%m-%d %H:%M:%S")).total_seconds()) < 60
+    assert same_or_later == 1  # text comparison works because both columns use one format
+    assert stored_decision(db_path, prediction_id) == ("fraud", data["reviewed_at"])
+
+
+@pytest.mark.parametrize("decision", ["fraud", "legitimate"])
+def test_both_decisions_work(client, db_path, decision):
+    prediction_id = score_id(client)
+    response = client.post("/decisions", json={"prediction_id": prediction_id, "decision": decision})
+    assert response.status_code == 200 and response.get_json()["decision"] == decision
+    assert stored_decision(db_path, prediction_id)[0] == decision
+
+
+def test_a_second_decision_is_409_and_changes_nothing(client, db_path):
+    prediction_id = score_id(client)
+    assert client.post("/decisions", json={"prediction_id": prediction_id, "decision": "fraud"}).status_code == 200
+    before = stored_decision(db_path, prediction_id)
+    for decision in ("legitimate", "fraud"):
+        response = client.post("/decisions", json={"prediction_id": prediction_id, "decision": decision})
+        assert response.status_code == 409
+        assert response.get_json() == {"error": "This prediction already has a decision."}
+    assert stored_decision(db_path, prediction_id) == before
+
+
+def test_an_unknown_prediction_id_is_404_and_nothing_changes(client, db_path):
+    prediction_id = score_id(client)
+    response = client.post("/decisions", json={"prediction_id": prediction_id + 1, "decision": "fraud"})
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "No prediction has this prediction_id."}
+    assert count_decisions(db_path) == 0 and count_rows(db_path) == 1
+
+
+BAD_DECISION_BODIES = [
+    {"prediction_id": "{id}", "decision": "fraud", "extra": 1},
+    {"decision": "fraud"},
+    {"prediction_id": "{id}"},
+    *[{"prediction_id": bad, "decision": "fraud"} for bad in (0, -1, "1", 1.5, True, None, 2**63)],
+    *[{"prediction_id": "{id}", "decision": bad}
+      for bad in ("Fraud", "FRAUD", "maybe", "", 1, None, "fraud'; DROP TABLE predictions_log; --")],
+]
+
+
+@pytest.mark.parametrize("body", BAD_DECISION_BODIES, ids=lambda b: json.dumps(b))
+def test_bad_decision_bodies_are_400_and_write_nothing(client, db_path, body):
+    prediction_id = score_id(client)
+    body = {k: (prediction_id if v == "{id}" else v) for k, v in body.items()}
+    response = client.post("/decisions", json=body)
+    assert response.status_code == 400
+    assert response.get_json()["error"]
+    assert count_rows(db_path) == 1 and count_decisions(db_path) == 0  # the table still exists, nothing written
+
+
+def test_error_sentences_name_the_field(client):
+    prediction_id = score_id(client)
+    assert "prediction_id" in client.post("/decisions", json={"prediction_id": 0, "decision": "fraud"}).get_json()["error"]
+    assert "decision" in client.post("/decisions", json={"prediction_id": prediction_id, "decision": "x"}).get_json()["error"]
+    assert "prediction_id" in client.post("/decisions", json={"decision": "fraud"}).get_json()["error"]
+    assert "decision" in client.post("/decisions", json={"prediction_id": prediction_id}).get_json()["error"]
+
+
+@pytest.mark.parametrize("raw", ["", "not json", "{", "[1, 2]", "null", '"text"'])
+def test_decision_body_that_is_not_a_json_object_is_400(client, db_path, raw):
+    score_id(client)
+    response = client.post("/decisions", data=raw, content_type="application/json")
+    assert response.status_code == 400 and response.get_json()["error"]
+    assert count_decisions(db_path) == 0
+
+
+def test_deeply_nested_decision_body_is_400(client, db_path):
+    score_id(client)
+    response = client.post("/decisions", data="[" * 7_000 + "]" * 7_000, content_type="application/json")
+    assert response.status_code == 400 and response.is_json and count_decisions(db_path) == 0
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong-key-0123456789"}, {"Authorization": KEY}])
+def test_decisions_without_the_right_key_are_401_and_write_nothing(db_path, headers):
+    client = key_client(db_path)
+    prediction_id = score_id(client, headers=bearer())
+    response = client.post("/decisions", json={"prediction_id": prediction_id, "decision": "fraud"}, headers=headers)
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Unauthorized"}
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert count_decisions(db_path) == 0
+
+
+def test_decisions_check_the_key_before_the_body(db_path):
+    client = key_client(db_path)
+    assert client.post("/decisions", data="not json", content_type="application/json").status_code == 401
+    assert client.post("/decisions", json={"prediction_id": 0}).status_code == 401
+    assert client.post("/decisions", data="not json", content_type="application/json",
+                       headers=bearer()).status_code == 400
+
+
+def test_decisions_with_the_right_key_work(db_path):
+    client = key_client(db_path)
+    prediction_id = score_id(client, headers=bearer())
+    response = client.post("/decisions", json={"prediction_id": prediction_id, "decision": "legitimate"},
+                           headers=bearer())
+    assert response.status_code == 200
+    assert stored_decision(db_path, prediction_id)[0] == "legitimate"
+
+
+def test_a_decision_can_be_joined_to_the_fraud_label_of_its_transaction(db_path, client):
+    transaction_id = store_transaction(db_path)
+    with closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            conn.execute("INSERT INTO fraud_labels (transaction_id, is_fraud, is_flagged_fraud) VALUES (?, 1, 0)",
+                         (transaction_id,))
+    prediction_id = score_id(client, transaction_id=transaction_id)
+    assert client.post("/decisions", json={"prediction_id": prediction_id, "decision": "fraud"}).status_code == 200
+    with closing(sqlite3.connect(db_path)) as conn:
+        rows = conn.execute(
+            "SELECT p.analyst_decision, f.is_fraud FROM predictions_log p "
+            "JOIN fraud_labels f ON f.transaction_id = p.transaction_id WHERE p.prediction_id = ?",
+            (prediction_id,),
+        ).fetchall()
+    assert rows == [("fraud", 1)]
+
+
+def test_decisions_on_a_database_without_predictions_log_is_a_safe_500(tmp_path):
+    empty_db = tmp_path / "empty.db"
+    sqlite3.connect(empty_db).close()
+    response = make_client(empty_db).post("/decisions", json={"prediction_id": 1, "decision": "fraud"})
+    assert response.status_code == 500
+    assert response.get_json() == {"error": "The decision could not be saved."}
+    text = response.get_data(as_text=True).lower()
+    assert "sqlite" not in text and "no such table" not in text
+
+
+def test_decisions_on_a_deleted_database_is_500_and_not_recreated(client, db_path):
+    db_path.unlink()
+    response = client.post("/decisions", json={"prediction_id": 1, "decision": "fraud"})
+    assert response.status_code == 500
+    assert not db_path.exists()
+
+
+def test_get_decisions_is_405_json_with_allow_header(client):
+    response = client.get("/decisions")
+    assert response.status_code == 405 and response.is_json
+    assert "POST" in response.headers["Allow"]
+
+
+def test_a_decision_changes_only_its_own_prediction(client, db_path):
+    first, second = score_id(client), score_id(client)
+    assert first != second
+    response = client.post("/decisions", json={"prediction_id": second, "decision": "legitimate"})
+    assert response.status_code == 200 and response.get_json()["prediction_id"] == second
+    assert stored_decision(db_path, first) == (None, None)
+    assert stored_decision(db_path, second)[0] == "legitimate"
