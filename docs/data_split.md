@@ -1,0 +1,25 @@
+# How the test set is used: console range and held-out range
+
+Status: decided at M3 (Phase 0). The loading code is built in Phase 2, and the row and fraud counts for each range will be added to this page from that code. Until then this page gives no counts, only the cut. The cut at step 250 is a design decision; step 743 is the last step in PaySim, as found in `notebooks/00_data_inspection.ipynb` (see the `step` row of [`data/README.md`](../data/README.md)).
+
+## Why the test set is split
+
+`data/processed/test_natural.csv` is the 20% natural-rate test set that `shubha.sampling` cuts before anything else (stratified, seed 42). The analyst console needs transactions to show, and the final evaluation needs transactions the system has never seen. If both used the same rows, the analysts' decisions would leak into the final evaluation. So the test set is split once more, by time (`step`, 1 step = 1 hour):
+
+| Range | Steps | Used for |
+| --- | --- | --- |
+| Console / replay range | 1 to 250 | The alert queue, the threshold slider and replay mode show these rows. The analysts' decisions on them are stored in `predictions_log` and may later be used to retrain the model. |
+| Held-out range | 251 to 743 | Final evaluation only. These rows are not shown in the console, not replayed and not used for training, tuning or choosing a threshold. |
+
+The cut is by time, so the held-out range is "the future" for anything learned from the console range, as it would be for a real wallet operator.
+
+## Rules
+
+1. The threshold is chosen only on the validation split of the training sample (`shubha.ai.train`). It is never chosen from the slider and never from test rows, in either range.
+2. The slider only shows what a threshold would do on the console range. Moving it does not change the model's threshold.
+3. Balancing and synthetic rows are for training data only (see [`extras.md`](extras.md)). Neither range is balanced.
+4. Rows from the held-out range are only scored for the final evaluation report.
+
+## Effect on reported results
+
+The numbers in [`results.md`](results.md) were computed on the whole test set (steps 1 to 743), before this split was decided. From Phase 1 on, the final evaluation is reported on the held-out range, and `results.md` will say which range each number comes from.

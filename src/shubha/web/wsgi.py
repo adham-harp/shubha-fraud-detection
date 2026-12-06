@@ -1,24 +1,14 @@
 """Starts the API: `flask --app shubha.web.wsgi run`.
 
 Settings come from environment variables, so nothing is hard-coded:
-  SHUBHA_DB         path to the SQLite file (default data/shubha.db)
+  SHUBHA_DB         path to an existing SQLite file (default data/shubha.db); never created here
   SHUBHA_MODEL      path to the trained NaiveBayes JSON file (required)
   SHUBHA_THRESHOLD  the agreed fraud threshold, a number from 0 to 1 (required)
+The checks live in shubha.web.settings; a wrong setting stops the start with a clear message.
 """
 
 import os
 
-from shubha.ai.naive_bayes import NaiveBayes
-from shubha.web.app import create_app
-from shubha.web.scorer import ScoringModel
+from shubha.web.settings import app_from_env
 
-
-def _required(name):
-    value = os.environ.get(name)
-    if not value:
-        raise RuntimeError(f"Set the environment variable {name} before starting the API.")
-    return value
-
-
-model = ScoringModel(NaiveBayes.load(_required("SHUBHA_MODEL")), float(_required("SHUBHA_THRESHOLD")))
-app = create_app(os.environ.get("SHUBHA_DB", "data/shubha.db"), model)
+app = app_from_env(os.environ)

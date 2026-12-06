@@ -22,6 +22,13 @@ Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mam
 | --- | --- |
 | [Requirements](docs/requirements.md) | What the system must do: functional and non-functional requirements, use cases |
 | [Design diagrams](docs/design.md) | Use-case diagram and class diagram |
+| [ER diagram](docs/er_diagram.mmd) and [3NF explanation](docs/3nf_explanation.md) | The 5 database tables and why they are in third normal form |
+| [Fraud rules](docs/rules.md) | The 3 explainable rules and their numbers on the train pool |
+| [Features](docs/features.md) | The 4 categorical features used by Naive Bayes |
+| [Statistics](docs/statistics.md) | Hypothesis tests and effect sizes (notebook: [`notebooks/02_statistics.ipynb`](notebooks/02_statistics.ipynb)) |
+| [Model results](docs/results.md) | Never-fraud vs rules vs Naive Bayes on the held-out test set |
+| [Test-set split](docs/data_split.md) | Which test rows the console shows (steps 1 to 250) and which are kept for the final evaluation (steps 251 to 743) |
+| [Extra modules](docs/extras.md) | Balancing, SMOTE, experiment tracking, thresholds, replay |
 | [Roadmap](ROADMAP.md) | What we build now and what comes next |
 | [Contributing guide](CONTRIBUTING.md) | Git workflow, pull requests and code review rules |
 | [Data dictionary](data/README.md) | The 11 PaySim variables and the data source |
@@ -31,6 +38,8 @@ Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mam
 ## Data
 
 PaySim synthetic mobile-money dataset (Kaggle: `ealaxi/paysim1`). Place the downloaded CSV in `data/raw/` (not committed). See [`data/README.md`](data/README.md) for the data dictionary. The data is simulated and not Egyptian, so results show how the method behaves, not how it would perform in a real company.
+
+Reference: E. A. Lopez-Rojas, A. Elmir and S. Axelsson, "PaySim: A financial mobile money simulator for fraud detection", 28th European Modeling and Simulation Symposium (EMSS), 2016.
 
 ## Requirements
 
@@ -47,7 +56,7 @@ python -m pip install -e .
 
 ## Running
 
-Run these steps in order from the project root. Steps 3 to 6 need the earlier ones to be finished and merged, so the later milestones add the missing commands.
+Run these steps in order from the project root.
 
 1. Download PaySim from https://www.kaggle.com/datasets/ealaxi/paysim1 and put the CSV in `data/raw/`.
 2. Clean the data (written by the data lead):
@@ -67,12 +76,23 @@ Run these steps in order from the project root. Steps 3 to 6 need the earlier on
    ```bash
    python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db
    ```
+   The loader only creates a new database. If `data/shubha.db` already exists it stops and changes nothing, so stored predictions and analyst decisions are never lost by accident. To delete the database and load it again, add `--rebuild` (this also deletes `predictions_log` and every analyst decision).
 6. Run the automated tests:
    ```bash
    pytest
    ```
 
-The command to start the web app will be added at milestone M4.
+7. Start the scoring API (Windows PowerShell). Steps 4 and 5 must have run first:
+   ```powershell
+   $env:SHUBHA_MODEL="models/nb_v1.json"; $env:SHUBHA_THRESHOLD="0.5"; $env:SHUBHA_DB="data/shubha.db"
+   flask --app shubha.web.wsgi run
+   ```
+   The API checks these settings before it starts and stops with a clear message if the threshold is not a number from 0 to 1, the model file is missing, or the database file does not exist (it never creates an empty database). It serves `GET /health` and `POST /score`. Every `POST /score` call writes one row to the `predictions_log` table. The analyst pages are not built yet.
+
+The statistical analysis is in `notebooks/02_statistics.ipynb` and is explained in [`docs/statistics.md`](docs/statistics.md). Its calculations use the tested functions in `src/shubha/stats.py`. To re-run a notebook from the command line (`nbclient` and `ipykernel` are in `requirements.txt`):
+```bash
+python -c "import nbformat; from nbclient import NotebookClient; nb = nbformat.read('notebooks/02_statistics.ipynb', 4); NotebookClient(nb, timeout=1800, resources={'metadata': {'path': 'notebooks'}}).execute(); nbformat.write(nb, 'notebooks/02_statistics.ipynb')"
+```
 
 ## Web API (scoring)
 
@@ -160,11 +180,11 @@ pyproject.toml     Package metadata (pip install -e .)
 .github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
-src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay scoring API in web/ (analyst pages from M4)
+src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay, statistics (stats.py), scoring API (web/)
 tests/             Automated tests (pytest)
-docs/              Requirements, diagrams, proposal, report, AI-use statement, progress log, extra modules (extras.md)
+docs/              Requirements, diagrams, proposal, reports, rules, features, statistics, results, AI-use statement, progress log, extra modules (extras.md)
 models/            Saved model files (small JSON)
-experiments/       Experiment log (runs.jsonl), one line per training/evaluation run
+experiments/       Experiment log (runs.jsonl), one line per run; not in the repository yet, created by the first log_run call
 ```
 
 ## Architecture
@@ -180,7 +200,7 @@ Analyst console (Flask pages)  -->  Scoring API (POST /score)  -->  Model (Naive
 
 - **Model** (`src/shubha/ai/`): a class with `fit`, `predict_proba`, `predict`, `save`, `load`. Swapping in another model must not change the other layers.
 - **API** (`src/shubha/web/`): `POST /score` receives a transaction and returns `{probability, verdict, reasons, model_version}`.
-- **Console** (`src/shubha/web/`): pages call the API like any other client.
+- **Console** (`src/shubha/web/`, planned, not built yet): pages will call the API like any other client.
 - **Database** (`src/shubha/db/schema.sql`): every prediction is logged with `model_version`, and the analyst's decision is stored next to it. These decisions are the training data for future models.
 
 See [`docs/design.md`](docs/design.md) for the use-case and class diagrams.
