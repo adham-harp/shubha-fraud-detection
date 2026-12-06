@@ -95,6 +95,22 @@ The statistical analysis is in `notebooks/02_statistics.ipynb` and is explained 
 python -c "import nbformat; from nbclient import NotebookClient; nb = nbformat.read('notebooks/02_statistics.ipynb', 4); NotebookClient(nb, timeout=1800, resources={'metadata': {'path': 'notebooks'}}).execute(); nbformat.write(nb, 'notebooks/02_statistics.ipynb')"
 ```
 
+## Console data
+
+The analyst console shows real transactions from the console range only (steps 1 to 250 of the natural-rate test set, see [`docs/data_split.md`](docs/data_split.md)). The held-out range (steps 251 to 743) is never copied, loaded or scored here. Three commands, from the project root, after the sampling step above:
+
+```bash
+python -m shubha.console_range --out data/processed/console_range.csv
+python -m shubha.db.load --input data/processed/console_range.csv --db data/console.db
+python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v2 --steps 1-24
+```
+
+1. `shubha.console_range` reads `data/processed/test_natural.csv`, keeps only steps 1 to 250 and writes a new CSV. It refuses an input named `train_sample.csv` or `clean.csv` (also through a link), an existing output file and an output folder that does not exist, and a bad output never gets the final file name.
+2. `data/console.db` is a separate database from `data/shubha.db` (the training sample): the transaction ids differ, so never point one tool at the other file. The loader only creates a new database. `--rebuild` deletes the whole file, including `predictions_log` and every analyst decision stored in it, so do not use it on a console database that analysts have already worked on.
+3. `shubha.replay_score` sends each stored transaction to `POST /score` with its `transaction_id`, so every prediction is saved linked to its row. Start the API first, with `SHUBHA_DB` set to the same `data/console.db`, and with `SHUBHA_API_KEY` set in both terminals (the tool reads the key only from that variable and never prints it). `--model-version` must be the version the API runs; rows that already have a prediction of that version are skipped, so a stopped run can simply be started again. Run one copy at a time: nothing in the database stops two parallel runs from logging the same transaction twice. The tool does not use a proxy, does not follow redirects, and refuses plain `http` to a non-local host unless you add `--allow-remote`. At the end it prints how many rows were scored, how many alerts (`FRAUD`) it raised and how many fraud labels the scored rows hold; with very few fraud labels, the threshold-slider numbers from that slice are unreliable.
+
+Limits to keep in mind when you read the console: PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud.
+
 ## Web API (scoring)
 
 A small Flask API. Other programs (the analyst pages) send one transaction as JSON to `POST /score` and receive a `prediction_id`, a fraud probability, a verdict (`FRAUD` / `NOT_FRAUD`), short reasons and the model version. Every successful answer is also saved in the `predictions_log` table (the `prediction_id` is that row's id), so the analyst's later decision can be stored next to it with `POST /decisions`.
@@ -223,6 +239,8 @@ A decision on a prediction that was linked to a stored transaction (see above) c
 pytest tests/test_web.py tests/test_web_scorer.py
 ```
 
+To check a running API end to end, start it and run `python -m shubha.web.smoke --url http://127.0.0.1:5000 --db data/shubha.db` with the same `SHUBHA_API_KEY`. It prints PASS or FAIL for each scenario. [`docs/testing.md`](docs/testing.md) lists every scenario, how to test by hand and how each task is reviewed.
+
 ## Repository layout
 
 ```
@@ -234,7 +252,7 @@ pyproject.toml     Package metadata (pip install -e .)
 .github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
-src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay, statistics (stats.py), scoring API (web/)
+src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay, console data (console_range.py, replay_score.py), statistics (stats.py), scoring API (web/)
 tests/             Automated tests (pytest)
 docs/              Requirements, diagrams, proposal, reports, rules, features, statistics, results, AI-use statement, progress log, extra modules (extras.md)
 models/            Saved model files (small JSON)

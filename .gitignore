@@ -24,3 +24,5 @@ data/processed/*
 *.csv
 *.pkl
 *.pickle
+data/console.db
+data/processed/console_range.csv
