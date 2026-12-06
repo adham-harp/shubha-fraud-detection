@@ -247,3 +247,75 @@ def test_405_keeps_the_allow_header(client):
     response = client.get("/score")
     assert response.status_code == 405 and response.is_json
     assert "POST" in response.headers["Allow"]
+
+
+# ---- API key (Authorization: Bearer) ----
+
+KEY = "test-key-0123456789"
+
+
+def key_client(db_path, key=KEY):
+    return create_app(db_path, FakeModel(), api_key=key).test_client()
+
+
+def bearer(key=KEY):
+    return {"Authorization": f"Bearer {key}"}
+
+
+def test_score_with_the_right_key_works(db_path):
+    response = key_client(db_path).post("/score", json=VALID, headers=bearer())
+    assert response.status_code == 200
+    assert count_rows(db_path) == 1
+
+
+def test_scheme_name_is_not_case_sensitive(db_path):
+    response = key_client(db_path).post("/score", json=VALID, headers={"Authorization": f"bearer {KEY}"})
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("headers", [
+    {},                                              # no header
+    {"Authorization": ""},
+    {"Authorization": "Bearer"},                     # no token
+    {"Authorization": "Bearer "},
+    {"Authorization": KEY},                          # no scheme
+    {"Authorization": f"Basic {KEY}"},               # wrong scheme
+    {"Authorization": "Bearer wrong-key-0123456789"},
+    {"Authorization": f"Bearer {KEY}x"},             # one character too many
+    {"Authorization": f"Bearer {KEY[:-1]}"},         # one character too few
+    {"Authorization": "Bearer caf\u00e9-key-0123456789"},  # non-ASCII must be a 401, never a 500
+    {"X-API-Key": KEY},                              # only the Authorization header counts
+])
+def test_missing_or_wrong_key_is_401_and_nothing_is_saved(db_path, headers):
+    response = key_client(db_path).post("/score", json=VALID, headers=headers)
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Unauthorized"}
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert count_rows(db_path) == 0
+
+
+def test_the_key_is_checked_before_the_body(db_path):
+    client = key_client(db_path)
+    assert client.post("/score", data="not json", content_type="application/json").status_code == 401
+    assert client.post("/score", json={"step": 0}).status_code == 401
+    assert client.post("/score", data="not json", content_type="application/json", headers=bearer()).status_code == 400
+
+
+def test_a_401_never_shows_the_key(db_path):
+    response = key_client(db_path).post("/score", json=VALID, headers={"Authorization": "Bearer wrong-key-0123456789"})
+    assert KEY not in response.get_data(as_text=True)
+    assert "wrong-key" not in response.get_data(as_text=True)
+
+
+def test_health_needs_no_key(db_path):
+    assert key_client(db_path).get("/health").status_code == 200
+
+
+def test_without_api_key_the_check_is_off(db_path):
+    assert create_app(db_path, FakeModel()).test_client().post("/score", json=VALID).status_code == 200
+
+
+@pytest.mark.parametrize("bad", ["", "   ", 123, b"key"])
+def test_create_app_refuses_an_unusable_api_key(db_path, bad):
+    with pytest.raises(ValueError):
+        create_app(db_path, FakeModel(), api_key=bad)

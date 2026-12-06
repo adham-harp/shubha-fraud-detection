@@ -8,11 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from shubha.web.settings import ConfigError, app_from_env, read_settings
+from shubha.web.settings import ConfigError, app_from_env, read_api_key, read_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "src" / "shubha" / "db" / "schema.sql"
 REAL_MODEL = ROOT / "models" / "nb_v1.json"
+API_KEY = "settings-key-0123456789"
+AUTH = {"Authorization": f"Bearer {API_KEY}"}
 
 
 @pytest.fixture
@@ -25,7 +27,8 @@ def db_path(tmp_path):
 
 @pytest.fixture
 def env(db_path):
-    return {"SHUBHA_DB": str(db_path), "SHUBHA_MODEL": str(REAL_MODEL), "SHUBHA_THRESHOLD": "0.5"}
+    return {"SHUBHA_DB": str(db_path), "SHUBHA_MODEL": str(REAL_MODEL), "SHUBHA_THRESHOLD": "0.5",
+            "SHUBHA_API_KEY": API_KEY}
 
 
 def test_valid_settings_are_read(env, db_path):
@@ -88,7 +91,7 @@ def test_app_from_env_scores_with_the_real_model(env):
     client = app_from_env(env).test_client()
     body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
             "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
-    response = client.post("/score", json=body)
+    response = client.post("/score", json=body, headers=AUTH)
     assert response.status_code == 200
     assert response.get_json()["model_version"] == "nb-v1"
 
@@ -153,7 +156,7 @@ def test_app_uses_the_saved_threshold(env, model_with_threshold):
     app = app_from_env({**env, "SHUBHA_MODEL": str(model_with_threshold)})
     body = {"step": 1, "type": "PAYMENT", "amount": 5.0, "nameOrig": "C1", "oldbalanceOrg": 1000.0,
             "newbalanceOrig": 995.0, "nameDest": "M2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
-    data = app.test_client().post("/score", json=body).get_json()
+    data = app.test_client().post("/score", json=body, headers=AUTH).get_json()
     assert data["model_version"] == "nb-saved" and data["verdict"] == "NOT_FRAUD"
 
 
@@ -172,8 +175,8 @@ def test_true_prior_is_optional_and_validated(env):
 def test_app_with_true_prior_returns_smaller_probabilities_and_same_verdict(env):
     body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
             "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
-    plain = app_from_env(env).test_client().post("/score", json=body).get_json()
-    fixed = app_from_env({**env, "SHUBHA_TRUE_PRIOR": "0.0012907"}).test_client().post("/score", json=body).get_json()
+    plain = app_from_env(env).test_client().post("/score", json=body, headers=AUTH).get_json()
+    fixed = app_from_env({**env, "SHUBHA_TRUE_PRIOR": "0.0012907"}).test_client().post("/score", json=body, headers=AUTH).get_json()
     assert fixed["probability"] < plain["probability"]
     assert fixed["verdict"] == plain["verdict"] == "FRAUD"
 
@@ -231,7 +234,66 @@ def test_every_shipped_model_loads_and_scores_through_the_api(env, tmp_path, nam
     normal = {**fraud, "type": "PAYMENT", "amount": 9839.64, "oldbalanceOrg": 170136.0,
               "newbalanceOrig": 160296.36}
     client = app_from_env(env).test_client()
-    first, second = client.post("/score", json=fraud), client.post("/score", json=normal)
+    first, second = client.post("/score", json=fraud, headers=AUTH), client.post("/score", json=normal, headers=AUTH)
     assert (first.status_code, first.get_json()["verdict"]) == (200, "FRAUD")
     assert (second.status_code, second.get_json()["verdict"]) == (200, "NOT_FRAUD")
     assert first.get_json()["reasons"] and not second.get_json()["reasons"]
+
+
+# ---- SHUBHA_API_KEY ----
+
+def test_the_api_key_is_required(env):
+    del env["SHUBHA_API_KEY"]
+    with pytest.raises(ConfigError, match="SHUBHA_API_KEY"):
+        app_from_env(env)
+
+
+def test_a_blank_api_key_counts_as_missing(env):
+    with pytest.raises(ConfigError, match="SHUBHA_API_KEY"):
+        read_api_key({**env, "SHUBHA_API_KEY": "   "})
+
+
+@pytest.mark.parametrize("bad", ["short", "a" * 15, "has space in the key 123", "tab\tin-the-key-0123456", "caf\u00e9-key-0123456789"])
+def test_a_weak_or_unusable_api_key_is_refused_without_printing_it(env, bad):
+    with pytest.raises(ConfigError) as caught:
+        read_api_key({**env, "SHUBHA_API_KEY": bad})
+    assert bad not in str(caught.value)
+
+
+def test_the_key_is_read_and_the_app_asks_for_it(env):
+    assert read_api_key(env) == API_KEY
+    client = app_from_env(env).test_client()
+    body = {"step": 1, "type": "PAYMENT", "amount": 5.0, "nameOrig": "C1", "oldbalanceOrg": 1000.0,
+            "newbalanceOrig": 995.0, "nameDest": "M2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    assert client.post("/score", json=body).status_code == 401
+    assert client.post("/score", json=body, headers={"Authorization": "Bearer wrong-key-0123456789"}).status_code == 401
+    assert client.post("/score", json=body, headers=AUTH).status_code == 200
+    assert client.get("/health").status_code == 200
+
+
+def test_no_key_is_allowed_only_when_asked_for_explicitly(env):
+    del env["SHUBHA_API_KEY"]
+    assert read_api_key({**env, "SHUBHA_ALLOW_NO_AUTH": "1"}) is None
+    for bad in ["0", "true", "yes", "off"]:
+        with pytest.raises(ConfigError, match="SHUBHA_ALLOW_NO_AUTH"):
+            read_api_key({**env, "SHUBHA_ALLOW_NO_AUTH": bad})
+    client = app_from_env({**env, "SHUBHA_ALLOW_NO_AUTH": "1"}).test_client()
+    body = {"step": 1, "type": "PAYMENT", "amount": 5.0, "nameOrig": "C1", "oldbalanceOrg": 1000.0,
+            "newbalanceOrig": 995.0, "nameDest": "M2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    assert client.post("/score", json=body).status_code == 200
+
+
+def test_a_key_wins_over_allow_no_auth(env):
+    client = app_from_env({**env, "SHUBHA_ALLOW_NO_AUTH": "1"}).test_client()
+    assert client.post("/score", json={}).status_code == 401
+
+
+def test_wsgi_module_refuses_to_start_without_a_key(env, monkeypatch):
+    del env["SHUBHA_API_KEY"]
+    monkeypatch.delenv("SHUBHA_API_KEY", raising=False)
+    monkeypatch.delenv("SHUBHA_ALLOW_NO_AUTH", raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    sys.modules.pop("shubha.web.wsgi", None)
+    with pytest.raises(ConfigError, match="SHUBHA_API_KEY"):
+        importlib.import_module("shubha.web.wsgi")

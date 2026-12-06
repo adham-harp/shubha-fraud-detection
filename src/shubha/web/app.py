@@ -2,6 +2,7 @@
 # .model_name (str), .model_version (str), .threshold (float 0-1) and .score_transaction(tx: dict) -> (probability, reasons).
 """Scoring API: analyst pages (M4) POST a transaction to /score and get a verdict back."""
 
+import hmac
 import json
 import math
 import sqlite3
@@ -111,7 +112,20 @@ def save_prediction(db_path, model_name, model_version, probability, verdict, re
             conn.execute(INSERT_SQL, values)
 
 
-def create_app(db_path, model):
+def is_authorized(header_value, api_key):
+    """True when the Authorization header is `Bearer <api_key>`. The comparison takes the same time
+    wherever the first wrong character is, so the key cannot be guessed one character at a time."""
+    scheme, _, token = (header_value or "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return False
+    return hmac.compare_digest(token.strip().encode("utf-8"), api_key.encode("utf-8"))
+
+
+def create_app(db_path, model, api_key=None):
+    """api_key=None means no check (tests and local use of the library). settings.app_from_env always
+    passes one unless SHUBHA_ALLOW_NO_AUTH=1 is set. /health never needs the key."""
+    if api_key is not None and (not isinstance(api_key, str) or not api_key.strip()):
+        raise ValueError("api_key must be a non-empty text or None")
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
 
@@ -136,6 +150,12 @@ def create_app(db_path, model):
 
     @app.route("/score", methods=["POST"])
     def score():
+        if api_key is not None and not is_authorized(request.headers.get("Authorization"), api_key):
+            response = jsonify({"error": "Unauthorized"})
+            response.status_code = 401
+            response.headers["WWW-Authenticate"] = "Bearer"
+            return response  # checked first: no body is read, nothing is validated or saved
+
         try:
             body = request.get_json(silent=True)  # None if the body is empty or not valid JSON
         except RecursionError:  # absurdly nested JSON: treat it as invalid JSON
