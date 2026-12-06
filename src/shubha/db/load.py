@@ -10,17 +10,32 @@ How it works
 3. Give every transaction type and every account a small integer id, and store
    each transaction with those ids (this is what keeps the tables normalized).
 
+Safety: by default the loader only creates a NEW database. If the file already exists it
+stops, so predictions_log and the analyst decisions are never deleted by accident. A full
+rebuild (delete and recreate everything) needs the explicit --rebuild flag.
+
 Usage (from the project root):
     python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db
+    python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db --rebuild
 """
 
 import argparse
+import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
 
 DEFAULT_SCHEMA = Path(__file__).with_name("schema.sql")
+
+# Fixed SQL text for the row counts (table names cannot be ? placeholders, so no f-string).
+COUNT_QUERIES = {
+    "transaction_types": "SELECT COUNT(*) FROM transaction_types",
+    "accounts": "SELECT COUNT(*) FROM accounts",
+    "transactions": "SELECT COUNT(*) FROM transactions",
+    "fraud_labels": "SELECT COUNT(*) FROM fraud_labels",
+}
 
 REQUIRED_COLUMNS = [
     "step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
@@ -36,17 +51,28 @@ def check_columns(df: pd.DataFrame) -> None:
 
 
 def create_database(db_path: Path, schema_path: Path = DEFAULT_SCHEMA,
-                    overwrite: bool = True) -> sqlite3.Connection:
-    """Create a new database from the schema file and return the connection."""
+                    overwrite: bool = False) -> sqlite3.Connection:
+    """Create a new database from the schema file and return the connection.
+
+    An existing file is only deleted when overwrite=True (the --rebuild flag).
+    """
     db_path = Path(db_path)
     if db_path.exists():
         if not overwrite:
-            raise FileExistsError(f"{db_path} already exists")
+            raise FileExistsError(
+                f"{db_path} already exists; nothing was changed. Use --rebuild to delete it and "
+                "load again (this also deletes predictions_log and every analyst decision)."
+            )
         db_path.unlink()
+    schema_sql = Path(schema_path).read_text(encoding="utf-8")  # read first: a missing schema creates no file
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
-    conn.executescript(Path(schema_path).read_text(encoding="utf-8"))
-    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        conn.executescript(schema_sql)
+        conn.execute("PRAGMA foreign_keys = ON")
+    except sqlite3.Error:
+        conn.close()
+        raise
     return conn
 
 
@@ -61,9 +87,36 @@ def _ids_for(values, known: dict) -> list:
 
 
 def load_csv(csv_path, db_path, schema_path: Path = DEFAULT_SCHEMA,
-             chunksize: int = 50_000, overwrite: bool = True) -> dict:
-    """Load the CSV into a fresh database. Returns the row counts per table."""
-    conn = create_database(db_path, schema_path, overwrite)
+             chunksize: int = 50_000, overwrite: bool = False) -> dict:
+    """Load the CSV into a new database (or rebuild it if overwrite=True). Returns the row counts per table."""
+    db_path = Path(db_path)
+    if db_path.exists() and not overwrite:
+        raise FileExistsError(
+            f"{db_path} already exists; nothing was changed. Use --rebuild to delete it and "
+            "load again (this also deletes predictions_log and every analyst decision)."
+        )
+    # check the input BEFORE touching any database, so a wrong path or file never costs the old one
+    check_columns(pd.read_csv(csv_path, nrows=0))
+    # build into a temporary file next to the target; the old database is replaced only after
+    # the whole load succeeded, so a failure at any point (schema, bad value) keeps it intact
+    tmp_path = db_path.with_name(db_path.name + ".loading")
+    conn = None
+    try:
+        conn = create_database(tmp_path, schema_path, overwrite=True)
+        counts = _fill(conn, csv_path, chunksize)
+        conn.close()
+        conn = None
+        os.replace(tmp_path, db_path)
+    except BaseException:
+        if conn is not None:
+            conn.close()
+        tmp_path.unlink(missing_ok=True)  # never leave a half-loaded database behind
+        raise
+    return counts
+
+
+def _fill(conn: sqlite3.Connection, csv_path, chunksize: int) -> dict:
+    """Insert every chunk of the CSV into the open database and return the row counts per table."""
     type_ids: dict = {}
     account_ids: dict = {}
     next_transaction_id = 1
@@ -109,12 +162,18 @@ def load_csv(csv_path, db_path, schema_path: Path = DEFAULT_SCHEMA,
         )
         conn.commit()
 
-    counts = {
-        table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        for table in ("transaction_types", "accounts", "transactions", "fraud_labels")
-    }
-    conn.close()
-    return counts
+    return {table: conn.execute(sql).fetchone()[0] for table, sql in COUNT_QUERIES.items()}
+
+
+def logged_predictions(db_path) -> tuple:
+    """Return (rows in predictions_log, rows with an analyst decision); (0, 0) if there is no such table."""
+    try:
+        with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+            return conn.execute(
+                "SELECT COUNT(*), COUNT(analyst_decision) FROM predictions_log"
+            ).fetchone()
+    except sqlite3.DatabaseError:  # no predictions_log table, not a SQLite file, or cannot be opened
+        return 0, 0
 
 
 def main() -> None:
@@ -122,9 +181,21 @@ def main() -> None:
     parser.add_argument("--input", required=True, help="path to the sample CSV")
     parser.add_argument("--db", default="data/shubha.db", help="database file to create")
     parser.add_argument("--chunksize", type=int, default=50_000)
+    parser.add_argument("--rebuild", action="store_true",
+                        help="delete an existing database first (also deletes predictions_log and analyst decisions)")
     args = parser.parse_args()
 
-    counts = load_csv(args.input, args.db, chunksize=args.chunksize)
+    if Path(args.db).exists():
+        if not Path(args.db).is_file():
+            parser.error(f"{args.db} is not a database file (it is a folder); nothing was changed.")
+        if not args.rebuild:
+            parser.error(f"{args.db} already exists; nothing was changed. "
+                         "Add --rebuild to delete it and load again.")
+        n_logged, n_decided = logged_predictions(args.db)
+        print(f"--rebuild: replacing {args.db} with {n_logged:,} predictions_log rows "
+              f"and {n_decided:,} analyst decisions (kept if the new load fails)")
+
+    counts = load_csv(args.input, args.db, chunksize=args.chunksize, overwrite=args.rebuild)
     for table, count in counts.items():
         print(f"{table}: {count:,} rows")
 

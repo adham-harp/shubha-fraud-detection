@@ -1,0 +1,52 @@
+# Shubha: project guide for Claude Code
+
+Shubha is a fraud-triage tool for mobile-wallet operators. It scores each transaction, explains every alert in plain words, and stores the analyst's decision so future models can learn from it. It is trained and evaluated on PaySim (synthetic, Kaggle `ealaxi/paysim1`).
+
+## Layout
+- `src/shubha/cleaning.py`, `sampling.py`: clean the raw CSV; cut the natural-rate test set FIRST (20%, stratified, seed 42), then build the train sample (all remaining fraud + 100,000 legitimate rows).
+- `src/shubha/db/schema.sql`, `load.py`: SQLite, 3NF, 5 tables (`transaction_types`, `accounts`, `transactions`, `fraud_labels`, `predictions_log`). Hand-written schema; do not replace it with an ORM.
+- `src/shubha/ai/`: `features.py` (4 categorical features), `naive_bayes.py` (written from scratch), `rules.py` (3 rules with readable reasons), `evaluate.py`, `train.py`, `balancing.py` (incl. SMOTE from scratch), `thresholds.py`.
+- `src/shubha/stats.py`: Wilson interval, Cohen's d, Welch mean-difference CI, CLES, rank-biserial, Cramer's V (the statistics notebook calls these).
+- `src/shubha/web/`: Flask API. `create_app(db_path, model)`; `GET /health`, `POST /score`; `scorer.py` adapts the model; `settings.py` checks `SHUBHA_DB`, `SHUBHA_MODEL`, `SHUBHA_THRESHOLD` and raises `ConfigError` (never creates a database); `wsgi.py` calls `app_from_env(os.environ)`.
+- `src/shubha/tracking.py` (experiment log in `experiments/runs.jsonl`), `replay.py` (play stored transactions in `step` order).
+- `notebooks/`: 00 inspection, 01 EDA, 02 statistics, 03 model results. `docs/`: requirements, design, ER diagram, rules, features, statistics, results, extras, reports.
+- `models/nb_v1.json`: saved model (threshold 0.5).
+
+## Commands (Windows PowerShell, from the project root)
+```
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pip install -e .
+python -m pytest
+python -m shubha.cleaning
+python -m shubha.sampling --input data/processed/clean.csv --out data/processed
+python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db   # refuses an existing DB; add --rebuild to delete and reload
+python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v1.json
+$env:SHUBHA_MODEL="models/nb_v1.json"; $env:SHUBHA_THRESHOLD="0.5"; $env:SHUBHA_DB="data/shubha.db"
+flask --app shubha.web.wsgi run
+```
+
+## Key numbers (verified on the real data)
+- 6,362,620 rows; 8,213 fraud (0.129%), only in TRANSFER and CASH_OUT.
+- Test set: 1,272,524 rows, 1,643 fraud. Train sample: 106,570 rows, 6.165% fraud.
+- Naive Bayes on the test set: precision 79.03%, recall 99.09%, F1 87.93%. Rules only: precision 11.35%, recall 99.33%.
+- Fraud amounts are about 8.0x larger (95% CI 7.68 to 8.33), Cohen's d 1.15.
+
+## Rules for every change
+1. Never commit data: no CSV, no `.db`, nothing under `data/raw` or `data/processed`.
+2. Never balance, tune or choose a threshold on the test set. Balancing and synthetic rows are for training data only.
+3. Every change has tests; `python -m pytest` must pass before a commit. Do not weaken or delete a test to make it pass.
+4. SQL always uses `?` placeholders. Validate every API input. Never return internal error details to the caller.
+5. Keep the three layers separate: model, API, analyst pages. The API receives the model as a parameter.
+6. Commits use the repository owner's identity only. Do not add any co-author line, "Generated with" line or session link to commits or pull requests.
+7. One branch and one pull request per task; never push directly to `main`.
+8. All code, comments and documents are in English.
+9. Every number written in a document must come from running the project's code; never estimate or invent one.
+10. Report limits honestly: PaySim is synthetic, its fraud almost always empties the sender's account, and probabilities are inflated because training uses 6.2% fraud.
+
+## Gotchas
+- Test-set split (`docs/data_split.md`): steps 1-250 of `test_natural` = console/replay range, steps 251-743 = held-out (final evaluation only). The threshold comes only from the training validation split.
+- Re-run a notebook headless with `nbclient` (in `requirements.txt`), with the notebook folder as the working directory.
+- Windows line endings: if `git status` shows whole files changed with no visible edit, it is CRLF/LF noise.
+- `predict_proba` takes a list of feature lists, not one transaction; use `ScoringModel.score_transaction` in the API.
+- Scoring the 1.27 million-row test set takes about 10 to 20 seconds; keep evaluation chunked.

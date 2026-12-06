@@ -92,7 +92,7 @@ To estimate the fraud rate for each type, we computed **95% Wilson score confide
   - **OVERALL**: 0.1291% [0.1263%, 0.1319%]
 
 ### Plain-Words Answer
-Yes, transaction type is strongly associated with fraud. In fact, fraud in this dataset is **exclusively restricted to transfers and cash-outs**: `TRANSFER` has the highest fraud rate at ~0.77%, and `CASH_OUT` has ~0.18%, while payments, debits, and cash-ins have zero recorded fraud. Any detection system can safely filter or heavily prioritize these two types.
+Yes, transaction type is strongly associated with fraud. In fact, fraud in this dataset is **exclusively restricted to transfers and cash-outs**: `TRANSFER` has the highest fraud rate at ~0.77%, and `CASH_OUT` has ~0.18%, while payments, debits, and cash-ins have zero recorded fraud.
 
 ### Limitations
 1. **Structural simulation limitation**: In real-world banking, fraud does occur in merchant payments and debit cards (e.g., account takeover, unauthorized merchant debits). The complete absence of fraud in `PAYMENT` and `DEBIT` is an artifact of the PaySim simulator scenario where fraudsters exclusively transfer money to mule accounts and cash out.

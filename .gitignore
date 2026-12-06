@@ -13,3 +13,6 @@ data/raw/*
 .idea/
 data/processed/*
 *.egg-info/
+.claude/worktrees/
+*.zip
+.claude/settings.local.json

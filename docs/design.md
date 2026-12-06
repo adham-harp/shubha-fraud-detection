@@ -1,23 +1,27 @@
 # Shubha: design diagrams
 
-PNG versions are in `docs/diagrams/`. The sources below are Mermaid, which GitHub draws automatically. When the code changes, update the diagram in the same pull request.
+The sources below are Mermaid, which GitHub draws automatically. When the code changes, update the diagram in the same pull request.
+
+**Note on the PNG files:** `docs/diagrams/use_cases.png` and `docs/diagrams/class_diagram.png` show the original M1 plan. They were not regenerated after the M3 update below, because no Mermaid CLI is installed. The Mermaid sources on this page are the current version.
 
 ## Use-case diagram
+
+Status at M3: UC8 and UC9 exist as command-line steps (see the README). UC2 exists only as the `POST /score` API, with no page yet. UC1 and UC3 to UC7 are planned and not built.
 
 ```mermaid
 flowchart LR
     analyst([Fraud analyst])
     admin([Team / maintainer])
     subgraph Shubha
-        UC1(View dashboard)
-        UC2(Try the AI on a transaction)
-        UC3(Review alert queue)
-        UC4(Record decision: fraud or legitimate)
-        UC5(Change alert threshold)
-        UC6(Read statistics)
-        UC7(Read about the model)
-        UC8(Build sample and load database)
-        UC9(Train and save model)
+        UC1("View dashboard (planned)")
+        UC2("Try the AI on a transaction (API only: POST /score)")
+        UC3("Review alert queue (planned)")
+        UC4("Record decision: fraud or legitimate (planned)")
+        UC5("Change alert threshold (planned)")
+        UC6("Read statistics (planned page)")
+        UC7("Read about the model (planned page)")
+        UC8("Build sample and load database (built: CLI)")
+        UC9("Train and save model (built: CLI)")
     end
     analyst --> UC1
     analyst --> UC2

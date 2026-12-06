@@ -6,6 +6,7 @@ import json
 import math
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 from flask import Flask, jsonify, request
 
@@ -97,7 +98,9 @@ def save_prediction(db_path, model_name, model_version, probability, verdict, re
         None,                  # analyst_decision: filled later by the analyst
         None,                  # reviewed_at: filled later
     )
-    with closing(sqlite3.connect(db_path)) as conn:  # closing(): the connection is always closed
+    # mode=rw: open an existing file only; a missing database is an error, never a new empty file
+    uri = Path(db_path).resolve().as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:  # closing(): the connection is always closed
         conn.execute("PRAGMA foreign_keys = ON")
         with conn:  # commits on success, rolls back on error
             conn.execute(INSERT_SQL, values)

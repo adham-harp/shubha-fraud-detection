@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -42,8 +43,8 @@ class FakeModel:
 @pytest.fixture
 def db_path(tmp_path):
     path = tmp_path / "test.db"
-    with sqlite3.connect(path) as conn:
-        conn.executescript(SCHEMA.read_text())
+    with closing(sqlite3.connect(path)) as conn:  # closing(): `with connect()` alone does not close it
+        conn.executescript(SCHEMA.read_text(encoding="utf-8"))
     return path
 
 
@@ -57,7 +58,7 @@ def client(db_path):
 
 
 def count_rows(db_path):
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn:
         return conn.execute("SELECT COUNT(*) FROM predictions_log").fetchone()[0]
 
 
@@ -81,7 +82,7 @@ def test_valid_score_returns_exactly_4_keys(client):
 
 def test_successful_prediction_creates_exactly_one_row(client, db_path):
     client.post("/score", json=VALID)
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn:
         rows = conn.execute(
             "SELECT transaction_id, model_name, model_version, fraud_probability, verdict, reasons, "
             "analyst_decision, reviewed_at, created_at FROM predictions_log"
@@ -193,6 +194,13 @@ def test_database_error_returns_500(tmp_path):
     response = make_client(empty_db).post("/score", json=VALID)
     assert response.status_code == 500
     assert response.get_json()["error"]
+
+
+def test_deleted_database_returns_500_and_is_not_recreated(client, db_path):
+    db_path.unlink()  # the file disappears after the app was started
+    response = client.post("/score", json=VALID)
+    assert response.status_code == 500
+    assert not db_path.exists()  # never silently replaced by an empty database
 
 
 def test_sql_injection_text_is_stored_as_plain_text(client, db_path):
