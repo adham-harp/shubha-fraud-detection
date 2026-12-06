@@ -15,6 +15,7 @@ import json
 import math
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Flask, jsonify, request
@@ -33,6 +34,14 @@ INSERT_SQL = (
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
 )
 
+DECISIONS = ("fraud", "legitimate")
+MAX_ID = 2**63 - 1  # the largest SQLite integer
+
+DECIDE_SQL = (
+    "UPDATE predictions_log SET analyst_decision = ?, reviewed_at = ? "
+    "WHERE prediction_id = ? AND analyst_decision IS NULL"
+)
+FIND_PREDICTION_SQL = "SELECT model_version FROM predictions_log WHERE prediction_id = ?"
 
 FIND_TRANSACTION_SQL = (
     "SELECT t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, t.new_balance_orig, "
@@ -144,7 +153,8 @@ def check_model_output(probability, reasons):
 
 
 def save_prediction(db_path, model_name, model_version, probability, verdict, reasons, transaction_id=None):
-    """Insert one row into predictions_log. ? placeholders: values never get glued into the SQL text."""
+    """Insert one row into predictions_log and return its prediction_id.
+    ? placeholders: values never get glued into the SQL text."""
     values = (
         transaction_id,        # id of the stored transaction, or None for a transaction typed by the user
         model_name,
@@ -160,7 +170,8 @@ def save_prediction(db_path, model_name, model_version, probability, verdict, re
     with closing(sqlite3.connect(uri, uri=True)) as conn:  # closing(): the connection is always closed
         conn.execute("PRAGMA foreign_keys = ON")
         with conn:  # commits on success, rolls back on error
-            conn.execute(INSERT_SQL, values)
+            cursor = conn.execute(INSERT_SQL, values)
+            return cursor.lastrowid
 
 
 def is_authorized(header_value, api_key):
@@ -170,6 +181,43 @@ def is_authorized(header_value, api_key):
     if scheme.lower() != "bearer" or not token.strip():
         return False
     return hmac.compare_digest(token.strip().encode("utf-8"), api_key.encode("utf-8"))
+
+
+def validate_decision(body):
+    """Return (prediction_id, decision, None) if the body is fine, or (None, None, error_sentence)."""
+    if not isinstance(body, dict):
+        return None, None, "The request body must be a JSON object."
+    for name in ("prediction_id", "decision"):
+        if name not in body:
+            return None, None, f"Field '{name}' is missing."
+    if set(body) != {"prediction_id", "decision"}:
+        return None, None, "Only the fields 'prediction_id' and 'decision' are allowed."
+    prediction_id = body["prediction_id"]
+    if not isinstance(prediction_id, int) or isinstance(prediction_id, bool) or not 1 <= prediction_id <= MAX_ID:
+        return None, None, "Field 'prediction_id' must be a whole number that is 1 or more."
+    decision = body["decision"]
+    if not isinstance(decision, str) or decision not in DECISIONS:
+        return None, None, "Field 'decision' must be 'fraud' or 'legitimate'."
+    return prediction_id, decision, None
+
+
+def save_decision(db_path, prediction_id, decision):
+    """Store the analyst's decision once. Returns ("saved", reviewed_at, model_version),
+    ("missing", None, None) when no such prediction exists, or ("decided", None, None) when it already has
+    a decision (the stored decision is never changed). Everything runs in one transaction."""
+    # same format and clock as created_at (SQLite CURRENT_TIMESTAMP, UTC), so the two columns compare correctly
+    reviewed_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    uri = Path(db_path).resolve().as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        with conn:
+            cursor = conn.execute(DECIDE_SQL, (decision, reviewed_at, prediction_id))
+            row = conn.execute(FIND_PREDICTION_SQL, (prediction_id,)).fetchone()
+    if cursor.rowcount == 1:
+        return "saved", reviewed_at, row[0]
+    if row is None:
+        return "missing", None, None
+    return "decided", None, None
 
 
 def create_app(db_path, model, api_key=None):
@@ -195,22 +243,34 @@ def create_app(db_path, model, api_key=None):
         app.logger.exception("Unhandled error")
         return jsonify({"error": "The request could not be processed."}), 500
 
+    def reject_unauthorized():
+        """Return the 401 answer when a key is required and the request does not carry it, else None.
+        Called first by every protected route: no body is read, nothing is validated or saved."""
+        if api_key is None or is_authorized(request.headers.get("Authorization"), api_key):
+            return None
+        response = jsonify({"error": "Unauthorized"})
+        response.status_code = 401
+        response.headers["WWW-Authenticate"] = "Bearer"
+        return response
+
+    def read_json_body():
+        """The parsed JSON body, or None if it is empty, invalid or absurdly nested."""
+        try:
+            return request.get_json(silent=True)
+        except RecursionError:  # absurdly nested JSON: treat it as invalid JSON
+            return None
+
     @app.route("/health", methods=["GET"])
     def health():
         return jsonify({"status": "ok"}), 200
 
     @app.route("/score", methods=["POST"])
     def score():
-        if api_key is not None and not is_authorized(request.headers.get("Authorization"), api_key):
-            response = jsonify({"error": "Unauthorized"})
-            response.status_code = 401
-            response.headers["WWW-Authenticate"] = "Bearer"
-            return response  # checked first: no body is read, nothing is validated or saved
+        denied = reject_unauthorized()
+        if denied is not None:
+            return denied
 
-        try:
-            body = request.get_json(silent=True)  # None if the body is empty or not valid JSON
-        except RecursionError:  # absurdly nested JSON: treat it as invalid JSON
-            body = None
+        body = read_json_body()  # None if the body is empty or not valid JSON
         if body is None:
             return jsonify({"error": "The request body must be valid JSON."}), 400
 
@@ -243,17 +303,49 @@ def create_app(db_path, model, api_key=None):
         verdict = "FRAUD" if probability >= model.threshold else "NOT_FRAUD"
 
         try:
-            save_prediction(db_path, model.model_name, model.model_version, probability, verdict, reasons,
-                            transaction_id)
+            prediction_id = save_prediction(db_path, model.model_name, model.model_version, probability, verdict,
+                                            reasons, transaction_id)
         except sqlite3.Error:
             app.logger.exception("Could not write to predictions_log")
             return jsonify({"error": "The prediction could not be saved."}), 500
 
         return jsonify({
+            "prediction_id": prediction_id,
             "probability": probability,
             "verdict": verdict,
             "reasons": reasons,
             "model_version": model.model_version,
+        }), 200
+
+    @app.route("/decisions", methods=["POST"])
+    def decisions():
+        denied = reject_unauthorized()
+        if denied is not None:
+            return denied
+
+        body = read_json_body()
+        if body is None:
+            return jsonify({"error": "The request body must be valid JSON."}), 400
+
+        prediction_id, decision, error = validate_decision(body)
+        if error:
+            return jsonify({"error": error}), 400
+
+        try:
+            outcome, reviewed_at, model_version = save_decision(db_path, prediction_id, decision)
+        except sqlite3.Error:
+            app.logger.exception("Could not write the analyst decision")
+            return jsonify({"error": "The decision could not be saved."}), 500
+
+        if outcome == "missing":
+            return jsonify({"error": "No prediction has this prediction_id."}), 404
+        if outcome == "decided":
+            return jsonify({"error": "This prediction already has a decision."}), 409
+        return jsonify({
+            "prediction_id": prediction_id,
+            "decision": decision,
+            "reviewed_at": reviewed_at,
+            "model_version": model_version,
         }), 200
 
     return app

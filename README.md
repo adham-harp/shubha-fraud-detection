@@ -97,7 +97,7 @@ python -c "import nbformat; from nbclient import NotebookClient; nb = nbformat.r
 
 ## Web API (scoring)
 
-A small Flask API. Other programs (the analyst pages) send one transaction as JSON to `POST /score` and receive a fraud probability, a verdict (`FRAUD` / `NOT_FRAUD`), short reasons and the model version. Every successful answer is also saved in the `predictions_log` table, so the analyst's later decision can be stored next to it.
+A small Flask API. Other programs (the analyst pages) send one transaction as JSON to `POST /score` and receive a `prediction_id`, a fraud probability, a verdict (`FRAUD` / `NOT_FRAUD`), short reasons and the model version. Every successful answer is also saved in the `predictions_log` table (the `prediction_id` is that row's id), so the analyst's later decision can be stored next to it with `POST /decisions`.
 
 The API does not import the model itself: `create_app(db_path, model)` receives it. `src/shubha/web/scorer.py` wraps Nasr's `NaiveBayes` and the rules into the one method the API needs.
 
@@ -146,7 +146,7 @@ Limits of this protection: it is one shared key, sent over plain HTTP by the dev
 
 ### Linking a prediction to a stored transaction
 
-`POST /score` also accepts one optional field, `transaction_id` (a whole number, 1 or more): the id of a transaction already loaded in the `transactions` table, for example one the analyst opened from the replay. The API checks that the request describes exactly that stored transaction (same step, type, accounts and amounts) and then saves the prediction with that id in `predictions_log.transaction_id`, so the analyst's later decision belongs to a real transaction and can be joined to its `fraud_labels` row. The model never sees this field, and the answer has the same four keys.
+`POST /score` also accepts one optional field, `transaction_id` (a whole number, 1 or more): the id of a transaction already loaded in the `transactions` table, for example one the analyst opened from the replay. The API checks that the request describes exactly that stored transaction (same step, type, accounts and amounts) and then saves the prediction with that id in `predictions_log.transaction_id`, so the analyst's later decision belongs to a real transaction and can be joined to its `fraud_labels` row. The model never sees this field, and the answer has the same five keys as any other score.
 
 | Situation | Answer |
 | --- | --- |
@@ -172,7 +172,7 @@ curl -X POST http://127.0.0.1:5000/score \
 Successful answer (HTTP 200; the numbers depend on the trained model):
 
 ```json
-{"probability": 0.9920, "verdict": "FRAUD",
+{"prediction_id": 17, "probability": 0.9920, "verdict": "FRAUD",
  "reasons": ["Rule: The sender moved 99% to 100% of their balance in a transfer or cash-out.",
              "Model: The sender moved 99% to 100% of their balance, emptying the account. This value is about 1,220 times more common among fraud than among legitimate transactions.",
              "..."],
@@ -188,6 +188,34 @@ Invalid request (HTTP 400), for example `"type": "GIFT"`:
 ```
 
 HTTP 500 means a problem on the server side (the model failed or the database could not be written); nothing is saved in that case.
+
+### Recording the analyst's decision
+
+After the analyst has looked at an alert, the page sends the decision to `POST /decisions`, using the `prediction_id` that `POST /score` returned. It needs the same `Authorization: Bearer <key>` header as `/score`, and the key is checked before the body is read. Each prediction can get one decision; it is stored in `predictions_log` (`analyst_decision`, `reviewed_at`) and never changed afterwards.
+
+```bash
+curl -X POST http://127.0.0.1:5000/decisions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $SHUBHA_API_KEY" \
+  -d '{"prediction_id": 17, "decision": "fraud"}'
+```
+
+The body has exactly two fields: `prediction_id` (a whole number, 1 or more) and `decision` (exactly `"fraud"` or `"legitimate"`, in lower case). Successful answer (HTTP 200); `reviewed_at` is the UTC time of the decision, in the same `YYYY-MM-DD HH:MM:SS` format as `created_at`:
+
+```json
+{"prediction_id": 17, "decision": "fraud", "reviewed_at": "2026-12-06 10:15:30", "model_version": "nb-v2"}
+```
+
+| Situation | Answer |
+| --- | --- |
+| Decision saved | 200 with `prediction_id`, `decision`, `reviewed_at`, `model_version` |
+| Body is not valid JSON, not an object, a field is missing, an extra field is sent, or a value is wrong | 400 with a short sentence saying what is wrong (naming the field when one is at fault); nothing saved |
+| Missing or wrong API key | 401 `{"error": "Unauthorized"}` with `WWW-Authenticate: Bearer`; nothing saved |
+| No prediction has this `prediction_id` | 404; nothing saved |
+| The prediction already has a decision | 409; the stored decision and time are unchanged |
+| The database could not be written | 500 `{"error": "The decision could not be saved."}`; no internal details |
+
+A decision on a prediction that was linked to a stored transaction (see above) can be joined to that transaction's label: `predictions_log.transaction_id = fraud_labels.transaction_id`.
 
 ### Tests
 
