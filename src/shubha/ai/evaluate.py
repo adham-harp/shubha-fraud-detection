@@ -35,8 +35,11 @@ def precision_recall_f1(y_true, y_pred) -> dict:
 def choose_threshold(y_true, probabilities, min_recall: float = 0.8) -> dict:
     """Choose the best-precision threshold at recall >= min_recall.
 
-    Thresholds are checked from 0.1 to 0.9. If none reaches ``min_recall``,
-    choose the highest-F1 threshold. Ties prefer higher recall and then threshold.
+    Thresholds are checked from 0.1 to 0.9 in steps of 0.1. Among those that reach ``min_recall``
+    the highest precision wins; ties go to the higher F1 and then to the HIGHER threshold, so a
+    validation set that every threshold separates equally well ends on 0.9, the edge of the grid.
+    If none reaches ``min_recall``, the highest F1 wins; ties go to the higher recall and then
+    to the higher threshold.
     """
     scores = [float(value) for value in probabilities]
     actual = [int(value) for value in y_true]
@@ -60,25 +63,34 @@ def choose_threshold(y_true, probabilities, min_recall: float = 0.8) -> dict:
     return max(scored, key=lambda row: (row["f1"], row["recall"], row["threshold"]))
 
 
-def evaluate_csv(path, model, threshold: float, chunksize: int = 50_000) -> tuple:
+def evaluate_csv(path, model, threshold: float, chunksize: int = 50_000, step_range=None) -> tuple:
     """Evaluate the four requested systems by reading a CSV in bounded chunks.
 
     Returns ``(results_by_system, elapsed_seconds)``. The optional ensemble
-    combines Naive Bayes and rules with logical OR.
+    combines Naive Bayes and rules with logical OR. ``step_range=(first, last)`` keeps only rows
+    with first <= step <= last, e.g. (251, 743) for the held-out range in docs/data_split.md.
     """
     import pandas as pd
 
-    from shubha.ai.features import extract_features
+    from shubha.ai.feature_sets import extractor_for
     from shubha.ai.rules import apply_rules
 
     if not 0 <= threshold <= 1:
         raise ValueError("threshold must be between 0 and 1")
     if chunksize < 1:
         raise ValueError("chunksize must be at least 1")
+    if step_range is not None:
+        if len(step_range) != 2 or not 1 <= step_range[0] <= step_range[1]:
+            raise ValueError("step_range must be (first, last) with 1 <= first <= last")
+    extract_features = extractor_for(model)
     names = ("Never fraud", "Rules only", "Naive Bayes", "Naive Bayes OR rules")
     totals = {name: {"tn": 0, "fp": 0, "fn": 0, "tp": 0} for name in names}
     started = perf_counter()
     for chunk in pd.read_csv(path, chunksize=chunksize):
+        if step_range is not None:
+            chunk = chunk[chunk["step"].between(step_range[0], step_range[1])]
+            if chunk.empty:
+                continue
         records = chunk.to_dict("records")
         actual = chunk["isFraud"].astype(int).tolist()
         nb_predictions = [int(score >= threshold) for score in model.predict_proba(

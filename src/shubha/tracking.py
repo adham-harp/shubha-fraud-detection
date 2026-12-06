@@ -45,3 +45,35 @@ def best_run(metric: str, path=DEFAULT_PATH):
     """Return the run with the highest value of `metric`, or None if no run has it."""
     runs = [r for r in load_runs(path) if metric in r["metrics"]]
     return max(runs, key=lambda r: r["metrics"][metric]) if runs else None
+
+
+PERCENT_KEYS = ("precision", "recall", "f1", "fit_fraud_share", "train_fraud_share")
+
+
+def _cell(run: dict, dotted: str) -> str:
+    """Format one value; dotted is 'params.x' or 'metrics.x'. Shares are shown as percentages."""
+    section, _, key = dotted.partition(".")
+    value = run.get(section, {}).get(key) if section in ("params", "metrics") else run.get(dotted)
+    if isinstance(value, bool) or value is None:
+        return "" if value is None else str(value)
+    if isinstance(value, float):
+        if key.split("_", 1)[-1] in PERCENT_KEYS or key in PERCENT_KEYS:
+            return f"{value:.2%}"
+        return f"{value:.4g}"
+    if isinstance(value, int):
+        return f"{value:,}"
+    return str(value)
+
+
+def runs_table(path=DEFAULT_PATH, prefix: str = "", columns=()) -> str:
+    """Return a Markdown table of the logged runs whose name starts with `prefix`, in log order.
+
+    columns: list of (header, 'params.key' | 'metrics.key' | top-level key such as 'model_version').
+    Used to write docs/experiments.md straight from experiments/runs.jsonl (no numbers typed by hand).
+    """
+    runs = [r for r in load_runs(path) if r["name"].startswith(prefix)]
+    if not runs:
+        return "(no runs logged)"
+    lines = ["| " + " | ".join(h for h, _ in columns) + " |", "| " + " | ".join("---" for _ in columns) + " |"]
+    lines += ["| " + " | ".join(_cell(r, key) for _, key in columns) + " |" for r in runs]
+    return "\n".join(lines)

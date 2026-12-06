@@ -63,3 +63,42 @@ def test_chunked_csv_evaluation_returns_all_systems(tmp_path):
 def test_invalid_inputs_raise(truth, pred):
     with pytest.raises(ValueError):
         confusion_counts(truth, pred)
+
+
+def test_csv_evaluation_can_be_limited_to_a_step_range(tmp_path):
+    import pandas as pd
+
+    rows = pd.DataFrame([
+        {"step": 250, "type": "TRANSFER", "amount": 20, "oldbalanceOrg": 20, "oldbalanceDest": 0, "isFraud": 1},
+        {"step": 251, "type": "PAYMENT", "amount": 10, "oldbalanceOrg": 20, "oldbalanceDest": 10, "isFraud": 0},
+        {"step": 300, "type": "TRANSFER", "amount": 20, "oldbalanceOrg": 20, "oldbalanceDest": 0, "isFraud": 1},
+        {"step": 743, "type": "PAYMENT", "amount": 10, "oldbalanceOrg": 20, "oldbalanceDest": 10, "isFraud": 0},
+    ])
+    path = tmp_path / "steps.csv"
+    rows.to_csv(path, index=False)
+    model = NaiveBayes().fit([["PAYMENT", "low", "0-25", "no"], ["TRANSFER", "low", "100", "yes"]], [0, 1])
+    held_out, _ = evaluate_csv(path, model, threshold=0.5, chunksize=2, step_range=(251, 743))
+    counts = held_out["Never fraud"]
+    assert counts["tn"] + counts["fn"] == 3 and counts["fn"] == 1  # the step-250 fraud row is left out
+    everything, _ = evaluate_csv(path, model, threshold=0.5, chunksize=2)
+    assert everything["Never fraud"]["fn"] == 2
+
+
+@pytest.mark.parametrize("bad", [(10, 5), (0, 5), (1,)])
+def test_step_range_is_validated(tmp_path, bad):
+    with pytest.raises(ValueError):
+        evaluate_csv(tmp_path / "unused.csv", NaiveBayes(), threshold=0.5, step_range=bad)
+
+
+def test_threshold_ties_go_to_the_higher_f1_and_then_the_higher_threshold():
+    """What choose_threshold's docstring says: best precision at recall >= min_recall, then F1, then threshold."""
+    labels = [1, 1, 1, 1, 0, 0, 0, 0]
+    perfect = [0.95, 0.95, 0.95, 0.95, 0.05, 0.05, 0.05, 0.05]  # every threshold from 0.1 to 0.9 separates them
+    assert choose_threshold(labels, perfect)["threshold"] == 0.9
+    # precision ties at 1.0 for 0.5 and 0.6, but 0.6 loses a fraud (lower recall, lower F1): 0.5 wins
+    scores = [0.95, 0.95, 0.95, 0.55, 0.05, 0.05, 0.05, 0.05]
+    assert choose_threshold(labels, scores, min_recall=0.5)["threshold"] == 0.5
+    # nothing reaches the recall goal: the highest F1 wins, then the higher recall, then the higher threshold
+    weak = [0.95, 0.55, 0.15, 0.15, 0.05, 0.05, 0.05, 0.05]
+    chosen = choose_threshold(labels, weak, min_recall=0.99)
+    assert chosen["threshold"] == 0.1 and chosen["recall"] == 1.0

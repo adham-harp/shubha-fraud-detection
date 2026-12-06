@@ -9,7 +9,10 @@ from contextlib import closing
 from pathlib import Path
 
 from flask import Flask, jsonify, request
+from werkzeug.exceptions import HTTPException
 
+MAX_BODY_BYTES = 16 * 1024  # a real request is under 1 KB
+MAX_NAME_LENGTH = 100  # PaySim account names are about 11 characters
 ALLOWED_TYPES = ("CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER")
 TEXT_FIELDS = ("nameOrig", "nameDest")
 NUMBER_FIELDS = ("amount", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest")
@@ -61,6 +64,8 @@ def validate(body):
             return None, f"Field '{name}' is missing."
         if not isinstance(body[name], str) or not body[name].strip():
             return None, f"Field '{name}' must be a non-empty text."
+        if len(body[name]) > MAX_NAME_LENGTH:
+            return None, f"Field '{name}' must be at most {MAX_NAME_LENGTH} characters."
         tx[name] = body[name]
 
     for name in NUMBER_FIELDS:
@@ -108,6 +113,22 @@ def save_prediction(db_path, model_name, model_version, probability, verdict, re
 
 def create_app(db_path, model):
     app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        # 404, 405, 413 ...: always a short JSON answer, never an HTML page
+        response = jsonify({"error": error.name})
+        response.status_code = error.code
+        for name, value in error.get_headers():  # keep headers such as Allow (405)
+            if name.lower() not in ("content-type", "content-length"):
+                response.headers[name] = value
+        return response
+
+    @app.errorhandler(Exception)
+    def unexpected_error(error):
+        app.logger.exception("Unhandled error")
+        return jsonify({"error": "The request could not be processed."}), 500
 
     @app.route("/health", methods=["GET"])
     def health():
@@ -115,7 +136,10 @@ def create_app(db_path, model):
 
     @app.route("/score", methods=["POST"])
     def score():
-        body = request.get_json(silent=True)  # None if the body is empty or not valid JSON
+        try:
+            body = request.get_json(silent=True)  # None if the body is empty or not valid JSON
+        except RecursionError:  # absurdly nested JSON: treat it as invalid JSON
+            body = None
         if body is None:
             return jsonify({"error": "The request body must be valid JSON."}), 400
 

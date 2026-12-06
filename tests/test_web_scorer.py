@@ -31,6 +31,29 @@ def test_scorer_returns_probability_and_rule_reasons(scorer):
     assert reasons and all(isinstance(r, str) for r in reasons)
 
 
+def test_flagged_transaction_gets_rule_and_model_reasons_labelled_by_source(scorer):
+    probability, reasons = scorer.score_transaction(tx())
+    assert probability >= scorer.threshold
+    rule = [r for r in reasons if r.startswith("Rule: ")]
+    model = [r for r in reasons if r.startswith("Model: ")]
+    assert rule and model and len(rule) + len(model) == len(reasons)
+    assert reasons.index(model[0]) > reasons.index(rule[-1])  # rule reasons come first
+
+
+def test_flagged_transaction_without_a_rule_still_gets_a_model_reason(scorer):
+    # a TRANSFER of half the balance, small amount, at step 1: no rule fires, but the model flags it
+    probability, reasons = scorer.score_transaction(tx(amount=100, oldbalanceOrg=200, step=1))
+    assert probability >= scorer.threshold
+    assert reasons and all(r.startswith("Model: ") for r in reasons)
+
+
+def test_unflagged_transaction_gets_no_model_reasons(scorer):
+    probability, reasons = scorer.score_transaction(tx(type="PAYMENT", amount=5, step=1, oldbalanceOrg=1000,
+                                                       oldbalanceDest=0))
+    assert probability < scorer.threshold
+    assert not any(r.startswith("Model: ") for r in reasons)
+
+
 def test_scorer_returns_empty_reasons_when_no_rule_fires(scorer):
     _, reasons = scorer.score_transaction(tx(type="PAYMENT", amount=5, step=1, oldbalanceOrg=1000, oldbalanceDest=50))
     assert reasons == []

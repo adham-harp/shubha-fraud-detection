@@ -67,10 +67,11 @@ Run these steps in order from the project root.
    ```bash
    python -m shubha.sampling --input data/processed/clean.csv --out data/processed
    ```
-4. Train the Naive Bayes model (the threshold is chosen on a validation split of the training sample only):
+4. Train the Naive Bayes model. The balancing strategy and the threshold are chosen on a validation split of the training sample only, every run is logged to `experiments/runs.jsonl`, and an existing model file is never overwritten (give a new `--out` and `--version`):
    ```bash
-   python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v1.json
+   python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v4.json --version nb-v4
    ```
+   `--features v2` trains on the three features `type`, `amount_band`, `orig_state` (`features_v2.py`); without it the four original features are used. `models/nb_v2.json` was made with the default features and `models/nb_v3.json` with `--features v2` (see `docs/experiments.md` and `docs/feature_search.md`). Each model file records its own feature set, and every scorer reads it from the file.
    Then open `notebooks/03_model_results.ipynb` to compare never-fraud, the rules and Naive Bayes on the held-out test set. The results are explained in `docs/results.md`.
 5. Create and load the database:
    ```bash
@@ -115,7 +116,8 @@ pip install -e .
 | --- | --- |
 | `SHUBHA_DB` | SQLite file, built by the loader (`python -m shubha.db.load ...`). Default `data/shubha.db`. Never commit it. |
 | `SHUBHA_MODEL` | Path of the trained Naive Bayes JSON file (written by `NaiveBayes.save`). Required. |
-| `SHUBHA_THRESHOLD` | The agreed fraud threshold, a number from 0 to 1. Required. |
+| `SHUBHA_THRESHOLD` | Optional override of the threshold saved in the model file, a number from 0 to 1. `nb_v2.json` saves 0.5; `nb_v1.json` saves none, so it needs this variable. |
+| `SHUBHA_TRUE_PRIOR` | Optional fraud rate (strictly between 0 and 1) for the prior correction of probabilities, e.g. `0.0012907`. Alerts do not change. See `docs/experiments.md`. |
 
 ### Start the API
 
@@ -123,8 +125,7 @@ Linux / macOS:
 
 ```bash
 export SHUBHA_DB=data/shubha.db
-export SHUBHA_MODEL=<path to the trained model .json>
-export SHUBHA_THRESHOLD=<agreed threshold>
+export SHUBHA_MODEL=models/nb_v2.json
 flask --app shubha.web.wsgi run
 ```
 
@@ -132,12 +133,11 @@ Windows PowerShell:
 
 ```powershell
 $env:SHUBHA_DB="data/shubha.db"
-$env:SHUBHA_MODEL="<path to the trained model .json>"
-$env:SHUBHA_THRESHOLD="<agreed threshold>"
+$env:SHUBHA_MODEL="models/nb_v2.json"
 flask --app shubha.web.wsgi run
 ```
 
-If `SHUBHA_MODEL` or `SHUBHA_THRESHOLD` is missing, the app stops and says which one.
+If `SHUBHA_MODEL` is missing, or the model has no saved threshold and `SHUBHA_THRESHOLD` is not set, the app stops and says which one.
 
 ### Example request
 
@@ -152,8 +152,14 @@ curl -X POST http://127.0.0.1:5000/score \
 Successful answer (HTTP 200; the numbers depend on the trained model):
 
 ```json
-{"probability": 0.9988, "verdict": "FRAUD", "reasons": ["..."], "model_version": "nb-v1"}
+{"probability": 0.9920, "verdict": "FRAUD",
+ "reasons": ["Rule: The sender moved 99% to 100% of their balance in a transfer or cash-out.",
+             "Model: The sender moved 99% to 100% of their balance, emptying the account. This value is about 1,220 times more common among fraud than among legitimate transactions.",
+             "..."],
+ "model_version": "nb-v2"}
 ```
+
+Reasons are labelled by source: `Rule:` for each rule that fired, then `Model:` for the feature values that raised the Naive Bayes score most (only when the model flags the transaction, so every alert has at least one reason).
 
 Invalid request (HTTP 400), for example `"type": "GIFT"`:
 
@@ -184,7 +190,7 @@ src/shubha/        Python package: cleaning, sampling, database loader, AI compo
 tests/             Automated tests (pytest)
 docs/              Requirements, diagrams, proposal, reports, rules, features, statistics, results, AI-use statement, progress log, extra modules (extras.md)
 models/            Saved model files (small JSON)
-experiments/       Experiment log (runs.jsonl), one line per run; not in the repository yet, created by the first log_run call
+experiments/       Experiment log (runs.jsonl), one line per run, plus the feature-search scripts in experiments/feature_search/
 ```
 
 ## Architecture

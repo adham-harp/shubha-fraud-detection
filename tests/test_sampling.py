@@ -56,3 +56,15 @@ def test_missing_label_column_raises_clear_error():
     df = make_data().drop(columns=["isFraud"])
     with pytest.raises(ValueError, match="isFraud"):
         build_sample(df)
+
+
+def test_split_refuses_a_frame_with_a_repeated_index():
+    import pandas as pd
+    import pytest
+
+    from shubha.sampling import stratified_split
+
+    a = pd.DataFrame({"isFraud": [0, 0, 1], "x": [1, 2, 3]})
+    repeated = pd.concat([a, a])  # index 0,1,2,0,1,2: dropping test rows by label would lose pool rows
+    with pytest.raises(ValueError, match="index"):
+        stratified_split(repeated, test_fraction=0.5, seed=1)

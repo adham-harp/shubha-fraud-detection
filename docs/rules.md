@@ -2,7 +2,7 @@
 
 These rules are explainable screening signals for a human analyst, not proof of fraud. They are coded in `src/shubha/ai/rules.py` (`rule_hits` returns the rule names, `apply_rules` returns a 0/1 flag and one reason sentence per hit). The comparison of **rules vs Naive Bayes vs "never fraud"** on the held-out test set is in [`results.md`](results.md).
 
-**What is stored today:** when `POST /score` is called, `predictions_log.reasons` holds a JSON list of the reason sentences (from `RULE_REASONS`). The rule names are not stored, because `ScoringModel.score_transaction` calls `apply_rules`, which drops them, and `transaction_id` is NULL. **Gap:** storing the rule name with each hit, so a decision can be traced to a rule, is not built yet.
+**What is stored today:** when `POST /score` is called, `predictions_log.reasons` holds a JSON list of the reason sentences: each rule reason (from `RULE_REASONS`) prefixed `Rule: `, then, when the model flags the transaction, up to three Naive Bayes reasons prefixed `Model: ` (`shubha.ai.explain`). The rule names are not stored, because `ScoringModel.score_transaction` calls `apply_rules`, which drops them, and `transaction_id` is NULL. **Gap:** storing the rule name with each hit, so a decision can be traced to a rule, is not built yet.
 
 **Where the numbers on this page come from:** the train pool, which is all rows outside the held-out test set (5,090,096 rows, 6,570 fraud; same split as `shubha.sampling`, seed 42). They are a first check. The test-set numbers are in [`results.md`](results.md).
 Recall is the share of all fraud that the rule catches. Precision is the share of flagged rows that really are fraud.

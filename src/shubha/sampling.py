@@ -40,6 +40,8 @@ def stratified_split(df: pd.DataFrame, test_fraction: float, seed: int):
 
     rng = np.random.default_rng(seed)
     test_parts = []
+    if not df.index.is_unique:  # the pool is df minus the test rows, found by index label
+        raise ValueError("the index of df must be unique (call reset_index(drop=True) first)")
     for _, group in df.groupby(LABEL_COLUMN):
         n_test = int(round(len(group) * test_fraction))
         # choose n_test row positions at random, without repeating any row

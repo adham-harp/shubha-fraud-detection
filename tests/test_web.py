@@ -207,3 +207,43 @@ def test_sql_injection_text_is_stored_as_plain_text(client, db_path):
     evil = "x'); DROP TABLE predictions_log; --"
     assert client.post("/score", json={**VALID, "nameOrig": evil}).status_code == 200
     assert count_rows(db_path) == 1  # the table still exists
+
+
+# ---- review fixes: every error is JSON, and request sizes are capped ----
+
+def test_deeply_nested_json_gets_a_json_400_and_logs_nothing(client, db_path):
+    body = "[" * 7_000 + "]" * 7_000  # 14 KB: under the size cap, far deeper than Python can parse
+    response = client.post("/score", data=body, content_type="application/json")
+    assert response.status_code == 400 and response.is_json
+    assert "error" in response.get_json() and count_rows(db_path) == 0
+
+
+def test_unknown_route_and_wrong_method_return_json(client):
+    for response in (client.get("/nope"), client.get("/score"), client.post("/health")):
+        assert response.status_code in (404, 405) and response.is_json
+        assert set(response.get_json()) == {"error"}
+
+
+def test_oversized_body_is_refused_with_json_and_logs_nothing(client, db_path):
+    response = client.post("/score", json={**VALID, "nameOrig": "C" * 50_000})
+    assert response.status_code in (400, 413) and response.is_json
+    assert count_rows(db_path) == 0
+
+
+@pytest.mark.parametrize("name", ["nameOrig", "nameDest"])
+def test_overlong_account_names_are_refused(client, db_path, name):
+    response = client.post("/score", json={**VALID, name: "C" * 101})
+    assert response.status_code == 400 and name in response.get_json()["error"]
+    assert client.post("/score", json={**VALID, name: "C" * 100}).status_code == 200
+    assert count_rows(db_path) == 1
+
+
+def test_a_body_over_the_size_cap_is_refused_before_parsing(client, db_path):
+    response = client.post("/score", data="[" * 200_000 + "]" * 200_000, content_type="application/json")
+    assert response.status_code == 413 and response.is_json and count_rows(db_path) == 0
+
+
+def test_405_keeps_the_allow_header(client):
+    response = client.get("/score")
+    assert response.status_code == 405 and response.is_json
+    assert "POST" in response.headers["Allow"]

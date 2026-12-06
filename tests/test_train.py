@@ -7,6 +7,13 @@ import pytest
 
 from shubha.ai import train
 from shubha.ai.naive_bayes import NaiveBayes
+from shubha.tracking import load_runs
+
+
+@pytest.fixture(autouse=True)
+def work_in_tmp(tmp_path, monkeypatch):
+    """Run every test in a temporary folder, so experiments/runs.jsonl of the project is never touched."""
+    monkeypatch.chdir(tmp_path)
 
 
 def tiny_train_csv(path, n_fraud=20, n_legit=180):
@@ -56,3 +63,81 @@ def test_main_prints_the_selected_threshold(tmp_path, monkeypatch, capsys):
     assert "Selected threshold:" in printed
     assert "version=nb-v1" in printed
     assert out.exists()
+
+
+# ---- Phase 1: versions, no overwrite, threshold inside the model, every run logged ----
+
+def test_train_model_refuses_to_overwrite_an_existing_model(tmp_path):
+    out = tmp_path / "nb.json"
+    out.write_text("keep me", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        train.train_model(tiny_train_csv(tmp_path / "train.csv"), out)
+    assert out.read_text(encoding="utf-8") == "keep me"
+    assert load_runs(tmp_path / "experiments" / "runs.jsonl") == []  # refused before any work
+
+
+def test_version_and_threshold_are_saved_inside_the_model(tmp_path):
+    out = tmp_path / "nb_v9.json"
+    _, selected, _ = train.train_model(tiny_train_csv(tmp_path / "train.csv"), out, version="nb-v9")
+    loaded = NaiveBayes.load(out)
+    assert loaded.model_version == "nb-v9"
+    assert loaded.threshold == selected["threshold"]
+    assert selected["strategy"] in train.STRATEGIES
+
+
+def test_every_strategy_and_the_final_model_are_logged(tmp_path):
+    runs_path = tmp_path / "runs.jsonl"
+    train.train_model(tiny_train_csv(tmp_path / "train.csv"), tmp_path / "nb.json", version="nb-v9",
+                      runs_path=runs_path)
+    runs = load_runs(runs_path)
+    assert [r["name"] for r in runs] == [f"validation-{s}" for s in train.STRATEGIES] + ["train-nb-v9"]
+    for run in runs[:-1]:
+        assert {"strategy", "seed", "min_recall", "cost_missed_fraud", "cost_false_alert"} <= set(run["params"])
+        assert {"threshold", "precision", "recall", "f1", "best_f1_threshold", "cost_threshold"} <= set(run["metrics"])
+    assert runs[-1]["model_version"] == "nb-v9"
+    assert runs[-1]["params"]["strategy"] in train.STRATEGIES
+
+
+def test_strategies_are_compared_on_the_same_untouched_validation_rows(tmp_path):
+    sample = pd.read_csv(tiny_train_csv(tmp_path / "train.csv"))
+    results, chosen = train.compare_strategies(sample, runs_path=None)
+    assert [r["strategy"] for r in results] == list(train.STRATEGIES)
+    for r in results:
+        assert (r["tp"] + r["fn"], r["tn"] + r["fp"]) == (4, 36)  # 20% of 20 fraud / 180 legit, never resampled
+    fit_sizes = {r["strategy"]: r["fit_rows"] for r in results}
+    assert fit_sizes["natural"] == 160 and fit_sizes["balanced"] == 32 and fit_sizes["oversample"] == 288
+    assert chosen in results
+
+
+def test_choose_strategy_prefers_precision_at_the_recall_floor():
+    rows = [
+        {"strategy": "natural", "precision": 0.70, "recall": 0.90, "f1": 0.79},
+        {"strategy": "undersample", "precision": 0.90, "recall": 0.70, "f1": 0.79},  # recall below 0.8
+        {"strategy": "balanced", "precision": 0.80, "recall": 0.85, "f1": 0.82},
+        {"strategy": "oversample", "precision": 0.80, "recall": 0.95, "f1": 0.87},
+    ]
+    assert train.choose_strategy(rows, min_recall=0.8)["strategy"] == "oversample"  # tie on precision -> F1
+    tied = [dict(rows[2], strategy="natural"), rows[2]]
+    assert train.choose_strategy(tied, min_recall=0.8)["strategy"] == "natural"  # full tie -> listed first
+    low = [dict(r, recall=0.5) for r in rows]
+    assert train.choose_strategy(low, min_recall=0.8)["strategy"] == "oversample"  # none eligible -> best F1
+
+
+def test_main_with_version_and_refusal(tmp_path, monkeypatch, capsys):
+    csv = str(tiny_train_csv(tmp_path / "train.csv"))
+    out = tmp_path / "nb_v2.json"
+    monkeypatch.setattr("sys.argv", ["train", "--train", csv, "--out", str(out), "--version", "nb-v2"])
+    train.main()
+    assert "version=nb-v2" in capsys.readouterr().out
+    assert len(load_runs(tmp_path / "experiments" / "runs.jsonl")) == len(train.STRATEGIES) + 1
+    with pytest.raises(SystemExit) as stop:
+        train.main()  # same --out again
+    assert stop.value.code != 0
+    assert "already exists" in capsys.readouterr().err
+
+
+def test_main_needs_an_explicit_output_path(tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["train", "--train", str(tiny_train_csv(tmp_path / "train.csv"))])
+    with pytest.raises(SystemExit) as stop:
+        train.main()
+    assert stop.value.code != 0

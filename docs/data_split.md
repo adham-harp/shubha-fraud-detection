@@ -1,6 +1,6 @@
 # How the test set is used: console range and held-out range
 
-Status: decided at M3 (Phase 0). The loading code is built in Phase 2, and the row and fraud counts for each range will be added to this page from that code. Until then this page gives no counts, only the cut. The cut at step 250 is a design decision; step 743 is the last step in PaySim, as found in `notebooks/00_data_inspection.ipynb` (see the `step` row of [`data/README.md`](../data/README.md)).
+Status: decided at M3 (Phase 0). The cut is by `step`; the row and fraud counts of the held-out range are given in the last section of this page. The cut at step 250 is a design decision; step 743 is the last step in PaySim, as found in `notebooks/00_data_inspection.ipynb` (see the `step` row of [`data/README.md`](../data/README.md)).
 
 ## Why the test set is split
 
@@ -23,3 +23,7 @@ The cut is by time, so the held-out range is "the future" for anything learned f
 ## Effect on reported results
 
 The numbers in [`results.md`](results.md) were computed on the whole test set (steps 1 to 743), before this split was decided. From Phase 1 on, the final evaluation is reported on the held-out range, and `results.md` will say which range each number comes from.
+
+Phase 1 did this with `python -m shubha.ai.final_eval` (`evaluate_csv(..., step_range=(251, 743))`), after nb-v2 was frozen. On the held-out range the test set has 1,077 fraud and 621,544 legitimate rows (from the TP, FN, FP and TN counts of the `final-test-*` runs). The precision, recall and F1 for nb-v1 and nb-v2 on both ranges are in [`experiments.md`](experiments.md), section 2.
+
+The held-out range has been scored three times: nb-v1 and nb-v2 in Phase 1, and nb-v3 after the feature search. The nb-v3 features were chosen on training data only, but after the nb-v1 test results (432 false alarms) were known, so the held-out range is not fully untouched for nb-v3. No further model may be scored on it.

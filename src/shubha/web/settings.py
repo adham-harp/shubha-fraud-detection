@@ -4,7 +4,10 @@ The API refuses to start with a clear message instead of failing later:
   SHUBHA_DB         an existing SQLite file that has the predictions_log table (default data/shubha.db);
                     it is never created here, so a wrong path cannot leave an empty database behind
   SHUBHA_MODEL      an existing NaiveBayes JSON file (required)
-  SHUBHA_THRESHOLD  a number from 0 to 1 (required)
+  SHUBHA_THRESHOLD  optional override, a number from 0 to 1; when unset the threshold saved inside
+                    the model file is used (nb-v2 and later). nb-v1 has none, so it needs this variable.
+  SHUBHA_TRUE_PRIOR optional, a fraud rate strictly between 0 and 1; when set, probabilities are moved
+                    from the training fraud rate to this one (shubha.ai.calibration). Alerts do not change.
 """
 
 import math
@@ -12,11 +15,15 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from shubha.ai.feature_sets import extractor_for
 from shubha.ai.naive_bayes import NaiveBayes
 from shubha.web.app import create_app
 from shubha.web.scorer import ScoringModel
 
 DEFAULT_DB = "data/shubha.db"
+# a valid transaction, only used to count how many feature values a model's feature set builds
+PROBE_TRANSACTION = {"step": 1, "type": "TRANSFER", "amount": 1.0, "oldbalanceOrg": 1.0, "newbalanceOrig": 0.0,
+                     "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
 
 
 class ConfigError(RuntimeError):
@@ -31,9 +38,37 @@ def _required(env, name: str) -> str:
     return value
 
 
-def _read_threshold(env) -> float:
-    """Return SHUBHA_THRESHOLD as a finite number from 0 to 1."""
-    raw = _required(env, "SHUBHA_THRESHOLD")
+def _load_model(model_path: Path) -> NaiveBayes:
+    """Load the saved model or raise ConfigError naming SHUBHA_MODEL."""
+    try:
+        model = NaiveBayes.load(model_path)
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ConfigError(f"SHUBHA_MODEL: {model_path} is not a valid saved NaiveBayes model.") from None
+    try:  # the model's feature set must exist and build as many values as the model was trained on
+        width = len(extractor_for(model)(PROBE_TRANSACTION))
+    except ValueError as exc:
+        raise ConfigError(f"SHUBHA_MODEL: {model_path} cannot be scored: {exc}") from None
+    if width != model.n_features_:
+        raise ConfigError(f"SHUBHA_MODEL: {model_path} was trained on {model.n_features_} features but its "
+                          f"feature set {model.feature_set!r} builds {width}.")
+    return model
+
+
+def _read_threshold(env, model_path: Path) -> float:
+    """Return SHUBHA_THRESHOLD if set, else the threshold saved in the model file, as a number from 0 to 1."""
+    raw = env.get("SHUBHA_THRESHOLD", "").strip()
+    if not raw:
+        saved = _load_model(model_path).threshold
+        if saved is None:
+            raise ConfigError(
+                f"{model_path} has no saved threshold; set the environment variable SHUBHA_THRESHOLD "
+                "(a number from 0 to 1) before starting the API."
+            )
+        if (isinstance(saved, bool) or not isinstance(saved, (int, float))
+                or not math.isfinite(saved) or not 0 <= saved <= 1):
+            raise ConfigError(f"SHUBHA_MODEL: {model_path} has an invalid saved threshold {saved!r} "
+                              "(it must be a number from 0 to 1).")
+        return float(saved)
     try:
         threshold = float(raw)
     except ValueError:
@@ -41,6 +76,20 @@ def _read_threshold(env) -> float:
     if not math.isfinite(threshold) or not 0 <= threshold <= 1:
         raise ConfigError(f"SHUBHA_THRESHOLD must be a number from 0 to 1, got {raw!r}.")
     return threshold
+
+
+def read_true_prior(env):
+    """Return SHUBHA_TRUE_PRIOR as a number strictly between 0 and 1, or None when it is not set."""
+    raw = env.get("SHUBHA_TRUE_PRIOR", "").strip()
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or not 0 < value < 1:
+        raise ConfigError(f"SHUBHA_TRUE_PRIOR must be a number strictly between 0 and 1, got {raw!r}.")
+    return value
 
 
 def _read_db(env) -> Path:
@@ -74,8 +123,8 @@ def _read_model_path(env) -> Path:
 
 def read_settings(env) -> tuple:
     """Return (db_path, model_path, threshold) from an environment mapping, or raise ConfigError."""
-    threshold = _read_threshold(env)
     model_path = _read_model_path(env)
+    threshold = _read_threshold(env, model_path)
     db_path = _read_db(env)
     return db_path, model_path, threshold
 
@@ -83,8 +132,12 @@ def read_settings(env) -> tuple:
 def app_from_env(env):
     """Build the Flask app from the environment; raise ConfigError with a clear message if a setting is wrong."""
     db_path, model_path, threshold = read_settings(env)
+    true_prior = read_true_prior(env)
+    classifier = _load_model(model_path)
     try:
-        classifier = NaiveBayes.load(model_path)
-    except (OSError, ValueError, KeyError, TypeError):
-        raise ConfigError(f"SHUBHA_MODEL: {model_path} is not a valid saved NaiveBayes model.") from None
-    return create_app(db_path, ScoringModel(classifier, threshold))
+        model = ScoringModel(classifier, threshold, true_prior=true_prior)
+    except ValueError:
+        if true_prior is None:
+            raise ConfigError(f"SHUBHA_MODEL: {model_path} cannot be used for scoring.") from None
+        raise ConfigError(f"SHUBHA_MODEL: {model_path} cannot be used with SHUBHA_TRUE_PRIOR.") from None
+    return create_app(db_path, model)

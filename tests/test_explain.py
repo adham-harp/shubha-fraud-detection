@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from shubha.ai.explain import FEATURE_NAMES, describe_feature, explain_reasons
+from shubha.ai.features_v2 import FEATURE_NAMES_V2
 from shubha.ai.naive_bayes import NaiveBayes
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "nb_v1.json"
@@ -65,3 +66,34 @@ def test_ratio_methods_validate_input(model):
         NaiveBayes().fit([["a"]], [0]).log_likelihood_ratios(["a"])  # one class only
     with pytest.raises(ValueError):
         model.log_likelihood_ratios(["TRANSFER"])
+
+
+def test_a_small_ratio_is_not_shown_as_1_0_times():
+    # P(a | fraud) = 51/102, P(a | legit) = 486/1002: ratio about 1.03
+    X = [["a"]] * 50 + [["b"]] * 50 + [["a"]] * 485 + [["b"]] * 515
+    y = [1] * 100 + [0] * 1000
+    model = NaiveBayes().fit(X, y)
+    assert 0 < model.log_likelihood_ratios(["a"])[0] < 0.05
+    reasons = explain_reasons(model, ["a"])
+    assert reasons and "about 1.0 times" not in reasons[0]
+
+
+def test_every_v2_feature_value_has_plain_text():
+    values = {"type": ["TRANSFER", "CASH_OUT", "PAYMENT", "CASH_IN", "DEBIT"],
+              "amount_band": ["low", "medium", "high", "very_high"],
+              "orig_state": ["no_balance", "exact_empty", "near_empty", "mostly_spent", "kept"]}
+    for index, name in enumerate(FEATURE_NAMES_V2):
+        for value in values[name]:
+            text = describe_feature(index, value, "v2")
+            assert text.endswith(".") and "None" not in text and f"{name} is" not in text, (name, value)
+    assert describe_feature(1, "x", "v2") == "amount_band is x."
+
+
+def test_an_unknown_feature_set_fails_clearly():
+    with pytest.raises(ValueError, match="v9"):
+        describe_feature(0, "TRANSFER", "v9")
+
+
+def test_a_v1_model_given_a_v2_row_fails_with_a_clear_width_message(model):
+    with pytest.raises(ValueError, match="expected 4 values per row, got 3"):
+        explain_reasons(model, ["TRANSFER", "low", "exact_empty"])

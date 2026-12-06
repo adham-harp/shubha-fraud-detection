@@ -108,3 +108,130 @@ def test_wsgi_module_refuses_to_start_without_database(env, monkeypatch, tmp_pat
     with pytest.raises(ConfigError, match="SHUBHA_DB"):
         importlib.import_module("shubha.web.wsgi")
     assert not (tmp_path / "missing.db").exists()
+
+
+# ---- threshold saved inside the model file (nb-v2 and later); SHUBHA_THRESHOLD is an override ----
+
+@pytest.fixture
+def model_with_threshold(tmp_path):
+    from shubha.ai.naive_bayes import NaiveBayes
+
+    model = NaiveBayes.load(REAL_MODEL)
+    model.model_version = "nb-saved"
+    model.threshold = 0.7
+    path = tmp_path / "nb_saved.json"
+    model.save(path)
+    return path
+
+
+def test_threshold_is_read_from_the_model_file_when_not_set(env, model_with_threshold):
+    del env["SHUBHA_THRESHOLD"]
+    _, _, threshold = read_settings({**env, "SHUBHA_MODEL": str(model_with_threshold)})
+    assert threshold == 0.7
+
+
+def test_empty_threshold_counts_as_unset(env, model_with_threshold):
+    _, _, threshold = read_settings({**env, "SHUBHA_THRESHOLD": "  ", "SHUBHA_MODEL": str(model_with_threshold)})
+    assert threshold == 0.7
+
+
+def test_threshold_variable_overrides_the_model_file(env, model_with_threshold):
+    _, _, threshold = read_settings({**env, "SHUBHA_THRESHOLD": "0.3", "SHUBHA_MODEL": str(model_with_threshold)})
+    assert threshold == 0.3
+
+
+def test_broken_model_without_threshold_variable_names_the_model(env, tmp_path):
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    del env["SHUBHA_THRESHOLD"]
+    with pytest.raises(ConfigError, match="SHUBHA_MODEL"):
+        read_settings({**env, "SHUBHA_MODEL": str(broken)})
+
+
+def test_app_uses_the_saved_threshold(env, model_with_threshold):
+    del env["SHUBHA_THRESHOLD"]
+    app = app_from_env({**env, "SHUBHA_MODEL": str(model_with_threshold)})
+    body = {"step": 1, "type": "PAYMENT", "amount": 5.0, "nameOrig": "C1", "oldbalanceOrg": 1000.0,
+            "newbalanceOrig": 995.0, "nameDest": "M2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    data = app.test_client().post("/score", json=body).get_json()
+    assert data["model_version"] == "nb-saved" and data["verdict"] == "NOT_FRAUD"
+
+
+# ---- optional prior correction ----
+
+def test_true_prior_is_optional_and_validated(env):
+    from shubha.web.settings import read_true_prior
+
+    assert read_true_prior(env) is None
+    assert read_true_prior({**env, "SHUBHA_TRUE_PRIOR": "0.00129"}) == 0.00129
+    for bad in ["abc", "0", "1", "-0.1", "nan"]:
+        with pytest.raises(ConfigError, match="SHUBHA_TRUE_PRIOR"):
+            read_true_prior({**env, "SHUBHA_TRUE_PRIOR": bad})
+
+
+def test_app_with_true_prior_returns_smaller_probabilities_and_same_verdict(env):
+    body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
+            "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    plain = app_from_env(env).test_client().post("/score", json=body).get_json()
+    fixed = app_from_env({**env, "SHUBHA_TRUE_PRIOR": "0.0012907"}).test_client().post("/score", json=body).get_json()
+    assert fixed["probability"] < plain["probability"]
+    assert fixed["verdict"] == plain["verdict"] == "FRAUD"
+
+
+@pytest.mark.parametrize("saved", [1.5, -0.1, "abc", float("nan"), True])
+def test_bad_threshold_saved_in_the_model_names_the_model(env, tmp_path, saved):
+    import json
+
+    data = json.loads(REAL_MODEL.read_text(encoding="utf-8"))
+    data["threshold"] = saved
+    path = tmp_path / "bad_threshold.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    del env["SHUBHA_THRESHOLD"]
+    with pytest.raises(ConfigError, match="SHUBHA_MODEL") as error:
+        app_from_env({**env, "SHUBHA_MODEL": str(path)})
+    assert "SHUBHA_TRUE_PRIOR" not in str(error.value)
+
+
+# ---- a model file that cannot score must stop the start-up, not fail on every request ----
+
+def _edited_model(tmp_path, **changes):
+    import json
+
+    data = json.loads(REAL_MODEL.read_text(encoding="utf-8"))
+    data.update(changes)
+    path = tmp_path / "edited.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("changes", [
+    {"feature_set": "v9"},               # no such feature set
+    {"feature_set": "v2"},               # v2 builds 3 values, this file has 4 features
+    {"n_features": 3},                   # width does not match the saved value lists
+    {"feature_values": [["a"]]},         # fewer value lists than features
+])
+def test_unusable_model_file_stops_the_start_with_a_clear_error(env, tmp_path, changes):
+    with pytest.raises(ConfigError, match="SHUBHA_MODEL"):
+        app_from_env({**env, "SHUBHA_MODEL": str(_edited_model(tmp_path, **changes))})
+
+
+@pytest.mark.parametrize("name", ["nb_v1.json", "nb_v2.json", "nb_v3.json"])
+def test_every_shipped_model_loads_and_scores_through_the_api(env, tmp_path, name):
+    import json
+
+    path = ROOT / "models" / name
+    saved = json.loads(path.read_text(encoding="utf-8")).get("threshold")
+    env = {**env, "SHUBHA_MODEL": str(path)}
+    if saved is None:
+        assert name == "nb_v1.json"  # only the first model has no threshold inside
+    else:
+        del env["SHUBHA_THRESHOLD"]
+    fraud = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
+             "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    normal = {**fraud, "type": "PAYMENT", "amount": 9839.64, "oldbalanceOrg": 170136.0,
+              "newbalanceOrig": 160296.36}
+    client = app_from_env(env).test_client()
+    first, second = client.post("/score", json=fraud), client.post("/score", json=normal)
+    assert (first.status_code, first.get_json()["verdict"]) == (200, "FRAUD")
+    assert (second.status_code, second.get_json()["verdict"]) == (200, "NOT_FRAUD")
+    assert first.get_json()["reasons"] and not second.get_json()["reasons"]
