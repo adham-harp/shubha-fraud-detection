@@ -57,11 +57,12 @@ def test_train_model_requires_the_label_column(tmp_path):
 def test_main_prints_the_selected_threshold(tmp_path, monkeypatch, capsys):
     out = tmp_path / "nb.json"
     monkeypatch.setattr("sys.argv", ["train", "--train", str(tiny_train_csv(tmp_path / "train.csv")),
-                                     "--out", str(out)])
+                                     "--out", str(out), "--version", "nb-v1"])
     train.main()
-    printed = capsys.readouterr().out
-    assert "Selected threshold:" in printed
-    assert "version=nb-v1" in printed
+    captured = capsys.readouterr()
+    assert "Selected threshold:" in captured.out
+    assert "version=nb-v1" in captured.out
+    assert "WARNING" not in captured.err  # an explicit version needs no warning
     assert out.exists()
 
 
@@ -141,3 +142,52 @@ def test_main_needs_an_explicit_output_path(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as stop:
         train.main()
     assert stop.value.code != 0
+
+
+def test_main_requires_an_explicit_version(tmp_path, monkeypatch, capsys):
+    """A model must never get a version by accident: without --version nothing is trained or saved."""
+    out = tmp_path / "nb.json"
+    monkeypatch.setattr("sys.argv", ["train", "--train", str(tiny_train_csv(tmp_path / "train.csv")),
+                                     "--out", str(out)])
+    with pytest.raises(SystemExit) as stop:
+        train.main()
+    assert stop.value.code == 2
+    assert "--version" in capsys.readouterr().err
+    assert not out.exists()
+    assert load_runs(tmp_path / "experiments" / "runs.jsonl") == []
+
+
+def test_train_model_rejects_an_empty_version(tmp_path):
+    csv = tiny_train_csv(tmp_path / "train.csv")
+    for bad in ("", "   "):
+        with pytest.raises(ValueError, match="version"):
+            train.train_model(csv, tmp_path / "nb.json", version=bad, runs_path=None)
+    assert not (tmp_path / "nb.json").exists()
+
+
+def test_train_model_rejects_a_version_that_is_already_in_the_log(tmp_path):
+    """Two models with one version would share predictions_log rows and final-test-* rows."""
+    from shubha.tracking import log_run
+
+    csv, runs = tiny_train_csv(tmp_path / "train.csv"), tmp_path / "runs.jsonl"
+    train.train_model(csv, tmp_path / "a.json", version="nb-v9", runs_path=runs)
+    with pytest.raises(ValueError, match="already"):
+        train.train_model(csv, tmp_path / "b.json", version="nb-v9", runs_path=runs)
+    assert not (tmp_path / "b.json").exists()
+    log_run("final-test-nb-v1", {}, {}, path=runs, model_version="nb-v1")  # a version that was only ever evaluated
+    with pytest.raises(ValueError, match="already"):
+        train.train_model(csv, tmp_path / "c.json", version="nb-v1", runs_path=runs)
+    train.train_model(csv, tmp_path / "d.json", version="nb-v10", runs_path=runs)  # a new version is fine
+
+
+def test_main_refuses_a_reused_version_with_a_clear_message(tmp_path, monkeypatch, capsys):
+    csv = str(tiny_train_csv(tmp_path / "train.csv"))
+    monkeypatch.setattr("sys.argv", ["train", "--train", csv, "--out", str(tmp_path / "a.json"), "--version", "nb-v2"])
+    train.main()
+    capsys.readouterr()
+    monkeypatch.setattr("sys.argv", ["train", "--train", csv, "--out", str(tmp_path / "b.json"), "--version", "nb-v2"])
+    with pytest.raises(SystemExit) as stop:
+        train.main()
+    assert stop.value.code == 1
+    assert "already" in capsys.readouterr().err
+    assert not (tmp_path / "b.json").exists()

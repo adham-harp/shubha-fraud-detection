@@ -1,6 +1,14 @@
-# AGREEMENT WITH NASR (confirm in the group chat): the web app only needs, from the model object it is given:
-# .model_name (str), .model_version (str), .threshold (float 0-1) and .score_transaction(tx: dict) -> (probability, reasons).
-"""Scoring API: analyst pages (M4) POST a transaction to /score and get a verdict back."""
+"""Scoring API: analyst pages (M4) POST a transaction to /score and get a verdict back.
+
+The model contract: ``create_app(db_path, model, ...)`` receives the model as a parameter and only needs
+these members from it (``shubha.web.scorer.ScoringModel`` is the real implementation):
+
+- ``.model_name``  (str): stored in predictions_log with every prediction.
+- ``.model_version`` (str): stored in predictions_log and returned to the caller.
+- ``.threshold`` (float from 0 to 1): a probability at or above it gives the verdict FRAUD.
+- ``.score_transaction(tx)`` -> ``(probability, reasons)``: ``tx`` is the validated transaction dict,
+  ``probability`` a finite number from 0 to 1 and ``reasons`` a list of text.
+"""
 
 import hmac
 import json

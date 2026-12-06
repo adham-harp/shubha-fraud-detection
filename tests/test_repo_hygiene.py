@@ -37,3 +37,12 @@ def test_no_notebook_saves_a_file_without_checking_it_does_not_exist():
             source = "".join(cell["source"]) if cell["cell_type"] == "code" else ""
             if ".save(" in source:
                 assert ".exists()" in source, f"{notebook.name} cell {number} saves without an exists() check"
+
+
+def test_claude_md_says_nb_v1_has_no_saved_threshold():
+    """nb_v1.json has no threshold key; 0.5 is given by hand (nb_v1.json:0.5). CLAUDE.md must not say otherwise."""
+    import json
+
+    assert "threshold" not in json.loads((ROOT / "models" / "nb_v1.json").read_text(encoding="utf-8"))
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "nb_v1.json`: first saved model (no threshold inside; use 0.5)" in claude
