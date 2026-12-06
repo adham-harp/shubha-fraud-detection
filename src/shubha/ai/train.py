@@ -110,12 +110,13 @@ def compare_strategies(train_sample: pd.DataFrame, strategies=STRATEGIES, seed: 
     return results, choose_strategy(results, min_recall)
 
 
-def train_model(train_path, output_path, seed: int = 42, min_recall: float = 0.8, version: str = "nb-v1",
+def train_model(train_path, output_path, seed: int = 42, min_recall: float = 0.8, *, version: str,
                 strategies=STRATEGIES, cost_missed: float = 100.0, cost_alert: float = 1.0,
                 runs_path=DEFAULT_PATH, feature_set: str = DEFAULT_SET) -> tuple:
     """Compare strategies on validation data, then fit the chosen one on ALL training rows and save it
     with its threshold. Refuses to overwrite an existing model file, and refuses an empty version or one that
     the experiment log already knows (a train-* or final-test-* run), because two models must never share a version.
+    `version` has no default and must be given by name: a model never gets a version by accident.
     Returns (model, selected, table)."""
     output = Path(output_path)
     if output.exists():
@@ -165,8 +166,9 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        model, selected, table = train_model(args.train, args.out, args.seed, args.min_recall, args.version,
-                                             args.strategies, args.cost_missed, args.cost_alert, args.runs, args.features)
+        model, selected, table = train_model(args.train, args.out, args.seed, args.min_recall, version=args.version,
+                                             strategies=args.strategies, cost_missed=args.cost_missed,
+                                             cost_alert=args.cost_alert, runs_path=args.runs, feature_set=args.features)
     except (FileExistsError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)

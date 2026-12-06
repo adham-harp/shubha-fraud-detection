@@ -19,6 +19,7 @@ The cut is by time, so the held-out range is "the future" for anything learned f
 2. The slider only shows what a threshold would do on the console range. Moving it does not change the model's threshold.
 3. Balancing and synthetic rows are for training data only (see [`extras.md`](extras.md)). Neither range is balanced.
 4. Rows from the held-out range are only scored for the final evaluation report.
+5. `notebooks/03_model_results.ipynb`, cell 5, scores the whole test set (steps 1 to 743) with a model refit from the training sample. To stop "Run All" or a headless re-run from doing that by accident, the cell refuses to run (it raises `RuntimeError`) unless the environment variable `SHUBHA_ALLOW_TEST_SCORING=1` is set. The variable only lifts that guard. It must never be used to score steps 251 to 743 again: the held-out range has already been scored three times (see the last section of this page) and no further model may be scored on it. Leave the variable unset.
 
 ## Effect on reported results
 

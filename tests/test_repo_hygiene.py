@@ -46,3 +46,22 @@ def test_claude_md_says_nb_v1_has_no_saved_threshold():
     assert "threshold" not in json.loads((ROOT / "models" / "nb_v1.json").read_text(encoding="utf-8"))
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     assert "nb_v1.json`: first saved model (no threshold inside; use 0.5)" in claude
+
+
+def test_the_test_scoring_flag_is_documented_where_people_will_look():
+    """The guard on notebook 03 cell 5 is explained in data_split.md (Rules) and in CLAUDE.md (Gotchas)."""
+    flag = "SHUBHA_ALLOW_TEST_SCORING=1"
+    split = (ROOT / "docs" / "data_split.md").read_text(encoding="utf-8")  # read_text turns CRLF into LF
+    rules = split.split("## Rules")[1].split("## Effect on reported results")[0]
+    assert flag in rules and "251 to 743" in rules and "never" in rules.lower() and "cell 5" in rules
+
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    gotchas = claude.split("## Gotchas")[1]
+    line = next(line for line in gotchas.splitlines() if flag in line)
+    assert "251-743" in line and "never" in line.lower() and "cell 5" in line and "refuses" in line
+
+    import json
+
+    cells = json.loads((ROOT / "notebooks" / "03_model_results.ipynb").read_text(encoding="utf-8"))["cells"]
+    scoring = next("".join(c["source"]) for c in cells if c["cell_type"] == "code" and "evaluate_csv(test_path" in "".join(c["source"]))
+    assert "SHUBHA_ALLOW_TEST_SCORING" in scoring.split("evaluate_csv(test_path")[0]  # the guard comes before the scoring

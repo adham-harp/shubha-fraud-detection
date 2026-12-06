@@ -39,7 +39,7 @@ def test_select_threshold_uses_a_validation_split_and_the_0_1_grid(tmp_path):
 
 def test_train_model_saves_a_loadable_model_fit_on_all_rows(tmp_path):
     out = tmp_path / "models" / "nb.json"
-    model, selected, table = train.train_model(tiny_train_csv(tmp_path / "train.csv"), out)
+    model, selected, table = train.train_model(tiny_train_csv(tmp_path / "train.csv"), out, version="nb-v1")
     loaded = NaiveBayes.load(out)
     assert loaded.model_version == "nb-v1"
     assert loaded.class_counts_ == {0: 180, 1: 20}  # final fit uses every training row, not only the fit split
@@ -51,7 +51,7 @@ def test_train_model_requires_the_label_column(tmp_path):
     path = tmp_path / "no_label.csv"
     pd.read_csv(tiny_train_csv(tmp_path / "train.csv")).drop(columns=["isFraud"]).to_csv(path, index=False)
     with pytest.raises(ValueError, match="isFraud"):
-        train.train_model(path, tmp_path / "nb.json")
+        train.train_model(path, tmp_path / "nb.json", version="nb-v1")
 
 
 def test_main_prints_the_selected_threshold(tmp_path, monkeypatch, capsys):
@@ -72,7 +72,7 @@ def test_train_model_refuses_to_overwrite_an_existing_model(tmp_path):
     out = tmp_path / "nb.json"
     out.write_text("keep me", encoding="utf-8")
     with pytest.raises(FileExistsError):
-        train.train_model(tiny_train_csv(tmp_path / "train.csv"), out)
+        train.train_model(tiny_train_csv(tmp_path / "train.csv"), out, version="nb-v1")
     assert out.read_text(encoding="utf-8") == "keep me"
     assert load_runs(tmp_path / "experiments" / "runs.jsonl") == []  # refused before any work
 
@@ -191,3 +191,20 @@ def test_main_refuses_a_reused_version_with_a_clear_message(tmp_path, monkeypatc
     assert stop.value.code == 1
     assert "already" in capsys.readouterr().err
     assert not (tmp_path / "b.json").exists()
+
+
+def test_train_model_has_no_default_version():
+    """A model must always be given its version on purpose, from code as well as from the command line."""
+    import inspect
+
+    parameter = inspect.signature(train.train_model).parameters["version"]
+    assert parameter.default is inspect.Parameter.empty
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+
+
+def test_train_model_without_a_version_fails_before_any_work(tmp_path):
+    out = tmp_path / "nb.json"
+    with pytest.raises(TypeError, match="version"):
+        train.train_model(tiny_train_csv(tmp_path / "train.csv"), out)
+    assert not out.exists()
+    assert load_runs(tmp_path / "experiments" / "runs.jsonl") == []
