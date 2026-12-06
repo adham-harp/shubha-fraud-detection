@@ -45,9 +45,38 @@ def project(tmp_path):
     return tmp_path
 
 
+class _Markdown:
+    """Stand-in for IPython.display.Markdown when IPython is not installed (only .data is used)."""
+
+    def __init__(self, data):
+        self.data = data
+
+
+_Markdown.__name__ = "Markdown"
+
+
+def _ensure_ipython_display(monkeypatch):
+    """The notebook imports IPython.display. IPython comes with ipykernel (requirements.txt), but these tests
+    only need its display() and Markdown, so they also run in an environment without it."""
+    try:
+        import IPython.display  # noqa: F401
+    except ImportError:
+        import sys
+        import types
+
+        package = types.ModuleType("IPython")
+        display_module = types.ModuleType("IPython.display")
+        display_module.Markdown = _Markdown
+        display_module.display = lambda *objects, **kwargs: None
+        package.display = display_module
+        monkeypatch.setitem(sys.modules, "IPython", package)
+        monkeypatch.setitem(sys.modules, "IPython.display", display_module)
+
+
 def run_cells(cells, monkeypatch, project):
     """Execute the code cells like a notebook would, collecting what they display."""
     shown = []
+    _ensure_ipython_display(monkeypatch)
     monkeypatch.setattr("IPython.display.display", lambda *objects, **kwargs: shown.extend(objects))
     monkeypatch.chdir(project / "notebooks")
     namespace = {"__name__": "__main__"}
