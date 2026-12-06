@@ -223,6 +223,8 @@ A decision on a prediction that was linked to a stored transaction (see above) c
 pytest tests/test_web.py tests/test_web_scorer.py
 ```
 
+To check a running API end to end, start it and run `python -m shubha.web.smoke --url http://127.0.0.1:5000 --db data/shubha.db` with the same `SHUBHA_API_KEY`. It prints PASS or FAIL for each scenario. [`docs/testing.md`](docs/testing.md) lists every scenario, how to test by hand and how each task is reviewed.
+
 ## Repository layout
 
 ```
