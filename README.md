@@ -85,10 +85,10 @@ Run these steps in order from the project root.
 
 7. Start the scoring API (Windows PowerShell). Steps 4 and 5 must have run first:
    ```powershell
-   $env:SHUBHA_MODEL="models/nb_v1.json"; $env:SHUBHA_THRESHOLD="0.5"; $env:SHUBHA_DB="data/shubha.db"
+   $env:SHUBHA_MODEL="models/nb_v1.json"; $env:SHUBHA_THRESHOLD="0.5"; $env:SHUBHA_DB="data/shubha.db"; $env:SHUBHA_API_KEY="choose-a-long-secret-here"
    flask --app shubha.web.wsgi run
    ```
-   The API checks these settings before it starts and stops with a clear message if the threshold is not a number from 0 to 1, the model file is missing, or the database file does not exist (it never creates an empty database). It serves `GET /health` and `POST /score`. Every `POST /score` call writes one row to the `predictions_log` table. The analyst pages are not built yet.
+   The API checks these settings before it starts and stops with a clear message if the API key is missing or shorter than 16 characters, the threshold is not a number from 0 to 1, the model file is missing, or the database file does not exist (it never creates an empty database). It serves `GET /health` and `POST /score`. `POST /score` needs the header `Authorization: Bearer <SHUBHA_API_KEY>`; `GET /health` does not. Every authorised `POST /score` call writes one row to the `predictions_log` table. The analyst pages are not built yet.
 
 The statistical analysis is in `notebooks/02_statistics.ipynb` and is explained in [`docs/statistics.md`](docs/statistics.md). Its calculations use the tested functions in `src/shubha/stats.py`. To re-run a notebook from the command line (`nbclient` and `ipykernel` are in `requirements.txt`):
 ```bash
@@ -117,6 +117,7 @@ pip install -e .
 | `SHUBHA_DB` | SQLite file, built by the loader (`python -m shubha.db.load ...`). Default `data/shubha.db`. Never commit it. |
 | `SHUBHA_MODEL` | Path of the trained Naive Bayes JSON file (written by `NaiveBayes.save`). Required. |
 | `SHUBHA_THRESHOLD` | Optional override of the threshold saved in the model file, a number from 0 to 1. `nb_v2.json` saves 0.5; `nb_v1.json` saves none, so it needs this variable. |
+| `SHUBHA_API_KEY` | Required secret for `POST /score` (at least 16 characters, no spaces). Callers send it as `Authorization: Bearer <key>`; a missing or wrong key gets `401 {"error": "Unauthorized"}` and nothing is scored or saved. `GET /health` needs no key. Keep it out of git. For local development only, `SHUBHA_ALLOW_NO_AUTH=1` starts the API without a key (a key, if set, always wins). |
 | `SHUBHA_TRUE_PRIOR` | Optional fraud rate (strictly between 0 and 1) for the prior correction of probabilities, e.g. `0.0012907`. Alerts do not change. See `docs/experiments.md`. |
 
 ### Start the API
@@ -126,6 +127,7 @@ Linux / macOS:
 ```bash
 export SHUBHA_DB=data/shubha.db
 export SHUBHA_MODEL=models/nb_v2.json
+export SHUBHA_API_KEY=choose-a-long-secret-here
 flask --app shubha.web.wsgi run
 ```
 
@@ -134,10 +136,13 @@ Windows PowerShell:
 ```powershell
 $env:SHUBHA_DB="data/shubha.db"
 $env:SHUBHA_MODEL="models/nb_v2.json"
+$env:SHUBHA_API_KEY="choose-a-long-secret-here"
 flask --app shubha.web.wsgi run
 ```
 
-If `SHUBHA_MODEL` is missing, or the model has no saved threshold and `SHUBHA_THRESHOLD` is not set, the app stops and says which one.
+If `SHUBHA_MODEL` or `SHUBHA_API_KEY` is missing, or the model has no saved threshold and `SHUBHA_THRESHOLD` is not set, the app stops and says which one.
+
+Limits of this protection: it is one shared key, sent over plain HTTP by the development server, so use it behind HTTPS and do not treat it as per-user login. There is no rate limit.
 
 ### Linking a prediction to a stored transaction
 
@@ -158,6 +163,7 @@ If a stored transaction is deleted later, the prediction stays and its `transact
 ```bash
 curl -X POST http://127.0.0.1:5000/score \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $SHUBHA_API_KEY" \
   -d '{"step": 1, "type": "TRANSFER", "amount": 181, "nameOrig": "C1305486145",
        "oldbalanceOrg": 181, "newbalanceOrig": 0, "nameDest": "C553264065",
        "oldbalanceDest": 0, "newbalanceDest": 0}'

@@ -6,6 +6,8 @@ Settings come from environment variables, so nothing is hard-coded:
   SHUBHA_THRESHOLD  optional override of the threshold saved in the model file, a number from 0 to 1
                     (required for nb-v1, which has no saved threshold)
   SHUBHA_TRUE_PRIOR optional fraud rate for the prior correction of probabilities
+  SHUBHA_API_KEY    required secret for POST /score (callers send "Authorization: Bearer <key>");
+                    SHUBHA_ALLOW_NO_AUTH=1 turns the check off for local development only
 The checks live in shubha.web.settings; a wrong setting stops the start with a clear message.
 """
 
