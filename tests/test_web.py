@@ -249,6 +249,157 @@ def test_405_keeps_the_allow_header(client):
     assert "POST" in response.headers["Allow"]
 
 
+# ---- linking a prediction to a stored transaction (optional field transaction_id) ----
+
+def store_transaction(db_path, tx=VALID):
+    """Insert one transaction like the loader would; return its transaction_id."""
+    with closing(sqlite3.connect(db_path)) as conn:
+        with conn:
+            conn.execute("INSERT OR IGNORE INTO transaction_types (type_name) VALUES (?)", (tx["type"],))
+            for name in (tx["nameOrig"], tx["nameDest"]):
+                conn.execute("INSERT OR IGNORE INTO accounts (account_name) VALUES (?)", (name,))
+            cursor = conn.execute(
+                "INSERT INTO transactions (step, type_id, amount, sender_id, receiver_id, old_balance_orig, "
+                "new_balance_orig, old_balance_dest, new_balance_dest) VALUES (?, "
+                "(SELECT type_id FROM transaction_types WHERE type_name = ?), ?, "
+                "(SELECT account_id FROM accounts WHERE account_name = ?), "
+                "(SELECT account_id FROM accounts WHERE account_name = ?), ?, ?, ?, ?)",
+                (tx["step"], tx["type"], tx["amount"], tx["nameOrig"], tx["nameDest"], tx["oldbalanceOrg"],
+                 tx["newbalanceOrig"], tx["oldbalanceDest"], tx["newbalanceDest"]),
+            )
+            return cursor.lastrowid
+
+
+def logged_transaction_ids(db_path):
+    with closing(sqlite3.connect(db_path)) as conn:
+        return [row[0] for row in conn.execute("SELECT transaction_id FROM predictions_log ORDER BY prediction_id")]
+
+
+def test_a_stored_transaction_is_linked_in_predictions_log(db_path, client):
+    transaction_id = store_transaction(db_path)
+    response = client.post("/score", json={**VALID, "transaction_id": transaction_id})
+    assert response.status_code == 200
+    assert set(response.get_json()) == {"probability", "verdict", "reasons", "model_version"}  # answer is unchanged
+    assert logged_transaction_ids(db_path) == [transaction_id]
+
+
+def test_a_typed_in_transaction_still_has_no_link(db_path, client):
+    store_transaction(db_path)
+    assert client.post("/score", json=VALID).status_code == 200
+    assert logged_transaction_ids(db_path) == [None]
+
+
+def test_the_model_never_sees_the_transaction_id(db_path):
+    seen = []
+
+    class Spy(FakeModel):
+        def score_transaction(self, tx):
+            seen.append(dict(tx))
+            return super().score_transaction(tx)
+
+    transaction_id = store_transaction(db_path)
+    client = make_client(db_path, Spy())
+    assert client.post("/score", json={**VALID, "transaction_id": transaction_id}).status_code == 200
+    assert seen and "transaction_id" not in seen[0]
+
+
+def test_an_unknown_transaction_id_is_404_and_nothing_is_saved(db_path, client):
+    store_transaction(db_path)
+    response = client.post("/score", json={**VALID, "transaction_id": 999})
+    assert response.status_code == 404
+    assert count_rows(db_path) == 0
+
+
+@pytest.mark.parametrize("change", [
+    {"amount": 182.0}, {"type": "CASH_OUT"}, {"step": 2}, {"nameDest": "C999"}, {"nameOrig": "C999"},
+    {"oldbalanceOrg": 500.0}, {"newbalanceOrig": 1.0}, {"oldbalanceDest": 1.0}, {"newbalanceDest": 1.0},
+])
+def test_a_request_that_does_not_match_the_stored_transaction_is_400(db_path, client, change):
+    transaction_id = store_transaction(db_path)
+    response = client.post("/score", json={**VALID, **change, "transaction_id": transaction_id})
+    assert response.status_code == 400
+    assert "does not match" in response.get_json()["error"]
+    assert count_rows(db_path) == 0
+
+
+def test_rounding_noise_in_the_numbers_is_accepted(db_path, client):
+    tx = {**VALID, "amount": 9839.64, "oldbalanceOrg": 170136.0, "newbalanceOrig": 160296.36}
+    transaction_id = store_transaction(db_path, tx)
+    noisy = {**tx, "amount": 9839.640000001, "transaction_id": transaction_id}
+    assert client.post("/score", json=noisy).status_code == 200
+
+
+@pytest.mark.parametrize("bad", [0, -1, "1", "1; DROP TABLE predictions_log", 1.5, True, None, [1], 2**63])
+def test_a_bad_transaction_id_is_400(db_path, client, bad):
+    store_transaction(db_path)
+    response = client.post("/score", json={**VALID, "transaction_id": bad})
+    assert response.status_code == 400
+    assert "transaction_id" in response.get_json()["error"]
+    assert count_rows(db_path) == 0
+
+
+def test_looking_up_a_transaction_changes_nothing_else(db_path, client):
+    transaction_id = store_transaction(db_path)
+    with closing(sqlite3.connect(db_path)) as conn:
+        before = conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+    client.post("/score", json={**VALID, "transaction_id": transaction_id})
+    with closing(sqlite3.connect(db_path)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == before == 1
+
+
+def test_a_database_without_the_transactions_table_gives_a_safe_500(tmp_path):
+    path = tmp_path / "partial.db"
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript(
+            "CREATE TABLE predictions_log (prediction_id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INTEGER, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, model_name TEXT NOT NULL, model_version TEXT NOT NULL, "
+            "fraud_probability REAL NOT NULL, verdict TEXT NOT NULL, reasons TEXT, analyst_decision TEXT, reviewed_at TEXT);"
+        )
+    response = make_client(path).post("/score", json={**VALID, "transaction_id": 1})
+    assert response.status_code == 500
+    assert response.get_json() == {"error": "The transaction could not be looked up."}
+    assert "sqlite" not in response.get_data(as_text=True).lower() and "no such table" not in response.get_data(as_text=True)
+
+
+def test_deleting_the_transaction_later_keeps_the_prediction_and_clears_the_link(db_path, client):
+    transaction_id = store_transaction(db_path)
+    client.post("/score", json={**VALID, "transaction_id": transaction_id})
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        with conn:
+            conn.execute("DELETE FROM transactions WHERE transaction_id = ?", (transaction_id,))
+    assert count_rows(db_path) == 1
+    assert logged_transaction_ids(db_path) == [None]
+
+
+def test_a_transaction_loaded_by_the_real_loader_can_be_linked(tmp_path):
+    import pandas as pd
+
+    from shubha.db.load import load_csv
+
+    csv = tmp_path / "sample.csv"
+    pd.DataFrame([
+        {"step": 1, "type": "PAYMENT", "amount": 9839.64, "nameOrig": "C100", "oldbalanceOrg": 170136.0,
+         "newbalanceOrig": 160296.36, "nameDest": "M200", "oldbalanceDest": 0.0, "newbalanceDest": 0.0,
+         "isFraud": 0, "isFlaggedFraud": 0},
+        {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1305486145", "oldbalanceOrg": 181.0,
+         "newbalanceOrig": 0.0, "nameDest": "C553264065", "oldbalanceDest": 0.0, "newbalanceDest": 0.0,
+         "isFraud": 1, "isFlaggedFraud": 0},
+    ]).to_csv(csv, index=False)
+    db = tmp_path / "loaded.db"
+    load_csv(csv, db)
+    with closing(sqlite3.connect(db)) as conn:
+        loaded_id = conn.execute(
+            "SELECT t.transaction_id FROM transactions t JOIN accounts a ON a.account_id = t.sender_id "
+            "WHERE a.account_name = ?", (VALID["nameOrig"],)
+        ).fetchone()[0]
+    client = make_client(db)
+    assert client.post("/score", json={**VALID, "transaction_id": loaded_id}).status_code == 200
+    other = 1 if loaded_id != 1 else 2  # the other loaded row is a different transaction: a mismatch
+    assert client.post("/score", json={**VALID, "transaction_id": other}).status_code == 400
+    assert client.post("/score", json={**VALID, "transaction_id": 3}).status_code == 404
+    assert logged_transaction_ids(db)[0] == loaded_id
+
 # ---- API key (Authorization: Bearer) ----
 
 KEY = "test-key-0123456789"
@@ -319,3 +470,13 @@ def test_without_api_key_the_check_is_off(db_path):
 def test_create_app_refuses_an_unusable_api_key(db_path, bad):
     with pytest.raises(ValueError):
         create_app(db_path, FakeModel(), api_key=bad)
+
+
+def test_the_key_is_needed_even_when_a_transaction_id_is_sent(db_path):
+    transaction_id = store_transaction(db_path)
+    client = key_client(db_path)
+    body = {**VALID, "transaction_id": transaction_id}
+    assert client.post("/score", json=body).status_code == 401
+    assert count_rows(db_path) == 0
+    assert client.post("/score", json=body, headers=bearer()).status_code == 200
+    assert logged_transaction_ids(db_path) == [transaction_id]
