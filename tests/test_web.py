@@ -480,3 +480,13 @@ def test_the_key_is_needed_even_when_a_transaction_id_is_sent(db_path):
     assert count_rows(db_path) == 0
     assert client.post("/score", json=body, headers=bearer()).status_code == 200
     assert logged_transaction_ids(db_path) == [transaction_id]
+
+
+def test_the_app_module_documents_the_model_contract():
+    """The module docstring states what create_app needs from a model, in neutral words."""
+    import shubha.web.app as app_module
+
+    for name in (".model_name", ".model_version", ".threshold", ".score_transaction"):
+        assert name in app_module.__doc__, name
+    # the file starts with the docstring: no leftover agreement comment above it
+    assert Path(app_module.__file__).read_text(encoding="utf-8").startswith('"""')

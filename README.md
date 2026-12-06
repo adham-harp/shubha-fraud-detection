@@ -67,12 +67,12 @@ Run these steps in order from the project root.
    ```bash
    python -m shubha.sampling --input data/processed/clean.csv --out data/processed
    ```
-4. Train the Naive Bayes model. The balancing strategy and the threshold are chosen on a validation split of the training sample only, every run is logged to `experiments/runs.jsonl`, and an existing model file is never overwritten (give a new `--out` and `--version`):
+4. Train the Naive Bayes model. The balancing strategy and the threshold are chosen on a validation split of the training sample only, every run is logged to `experiments/runs.jsonl`, and an existing model file is never overwritten (give a new `--out`; `--version` is required, so a model never gets a version by accident):
    ```bash
    python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v4.json --version nb-v4
    ```
    `--features v2` trains on the three features `type`, `amount_band`, `orig_state` (`features_v2.py`); without it the four original features are used. `models/nb_v2.json` was made with the default features and `models/nb_v3.json` with `--features v2` (see `docs/experiments.md` and `docs/feature_search.md`). Each model file records its own feature set, and every scorer reads it from the file.
-   Then open `notebooks/03_model_results.ipynb` to compare never-fraud, the rules and Naive Bayes on the held-out test set. The results are explained in `docs/results.md`.
+   Then open `notebooks/03_model_results.ipynb` to compare never-fraud, the rules and Naive Bayes on the held-out test set. The results are explained in `docs/results.md`. Do not run that notebook from the top again: its scoring cell covers the whole test set, including the held-out range, and refuses to run unless `SHUBHA_ALLOW_TEST_SCORING=1` is set. Its last section only reads the logged `final-test-*` runs and shows nb-v1, nb-v2 and nb-v3 side by side.
 5. Create and load the database:
    ```bash
    python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db

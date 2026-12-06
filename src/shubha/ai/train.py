@@ -18,7 +18,7 @@ from shubha.ai.feature_sets import DEFAULT_SET, FEATURE_SETS, get_extractor
 from shubha.ai.naive_bayes import NaiveBayes
 from shubha.ai.thresholds import best_f1_threshold, cost_threshold
 from shubha.sampling import stratified_split
-from shubha.tracking import DEFAULT_PATH, log_run
+from shubha.tracking import DEFAULT_PATH, load_runs, log_run
 
 LABEL = "isFraud"
 # numeric columns SMOTE may interpolate; text columns (type, names) are copied from the anchor row
@@ -110,14 +110,23 @@ def compare_strategies(train_sample: pd.DataFrame, strategies=STRATEGIES, seed: 
     return results, choose_strategy(results, min_recall)
 
 
-def train_model(train_path, output_path, seed: int = 42, min_recall: float = 0.8, version: str = "nb-v1",
+def train_model(train_path, output_path, seed: int = 42, min_recall: float = 0.8, *, version: str,
                 strategies=STRATEGIES, cost_missed: float = 100.0, cost_alert: float = 1.0,
                 runs_path=DEFAULT_PATH, feature_set: str = DEFAULT_SET) -> tuple:
     """Compare strategies on validation data, then fit the chosen one on ALL training rows and save it
-    with its threshold. Refuses to overwrite an existing model file. Returns (model, selected, table)."""
+    with its threshold. Refuses to overwrite an existing model file, and refuses an empty version or one that
+    the experiment log already knows (a train-* or final-test-* run), because two models must never share a version.
+    `version` has no default and must be given by name: a model never gets a version by accident.
+    Returns (model, selected, table)."""
     output = Path(output_path)
     if output.exists():
         raise FileExistsError(f"{output} already exists; choose a new --out (models are never overwritten)")
+    if not version.strip():
+        raise ValueError("version must not be empty")
+    if runs_path is not None:
+        used = {run["model_version"] for run in load_runs(runs_path) if run["name"].startswith(("train-", "final-test-"))}
+        if version in used:
+            raise ValueError(f"version {version!r} is already used in {runs_path}; give the new model its own version")
     train_sample = pd.read_csv(train_path)
     if LABEL not in train_sample.columns:
         raise ValueError("Training CSV must contain an 'isFraud' column")
@@ -143,9 +152,9 @@ def train_model(train_path, output_path, seed: int = 42, min_recall: float = 0.8
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--train", required=True, help="training sample CSV")
-    parser.add_argument("--out", required=True, help="model JSON output path (must not exist), e.g. models/nb_v3.json")
-    parser.add_argument("--version", default="nb-v1",
-                        help="model version saved in the file, e.g. nb-v3; give a NEW version for every new model")
+    parser.add_argument("--out", required=True, help="model JSON output path (must not exist), e.g. models/nb_v4.json")
+    parser.add_argument("--version", required=True,
+                        help="model version saved in the file, e.g. nb-v4; give a NEW version for every new model")
     parser.add_argument("--features", default=DEFAULT_SET, choices=sorted(FEATURE_SETS),
                         help="feature set: v1 (4 features) or v2 (type, amount_band, orig_state)")
     parser.add_argument("--strategies", nargs="+", default=list(STRATEGIES), choices=STRATEGIES)
@@ -155,13 +164,12 @@ def main() -> None:
     parser.add_argument("--cost-alert", type=float, default=1.0, help="cost of one false alert")
     parser.add_argument("--runs", default=str(DEFAULT_PATH), help="experiment log (JSON lines)")
     args = parser.parse_args()
-    if args.version == "nb-v1":
-        print("WARNING: --version not changed from nb-v1; give each new model its own version.", file=sys.stderr)
 
     try:
-        model, selected, table = train_model(args.train, args.out, args.seed, args.min_recall, args.version,
-                                             args.strategies, args.cost_missed, args.cost_alert, args.runs, args.features)
-    except FileExistsError as exc:
+        model, selected, table = train_model(args.train, args.out, args.seed, args.min_recall, version=args.version,
+                                             strategies=args.strategies, cost_missed=args.cost_missed,
+                                             cost_alert=args.cost_alert, runs_path=args.runs, feature_set=args.features)
+    except (FileExistsError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
     print(f"Chosen strategy: {selected['strategy']}")

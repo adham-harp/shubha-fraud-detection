@@ -22,7 +22,7 @@ python -m pytest
 python -m shubha.cleaning
 python -m shubha.sampling --input data/processed/clean.csv --out data/processed
 python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db   # refuses an existing DB; add --rebuild to delete and reload
-python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v3.json --version nb-v3   # refuses an existing --out
+python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v4.json --version nb-v4   # --version is required; refuses an existing --out; add --features v2 for the 3-feature set
 $env:SHUBHA_MODEL="models/nb_v2.json"; $env:SHUBHA_DB="data/shubha.db"; $env:SHUBHA_API_KEY="a-long-secret-of-16+-chars"   # SHUBHA_THRESHOLD optional override
 flask --app shubha.web.wsgi run
 ```
@@ -47,7 +47,7 @@ flask --app shubha.web.wsgi run
 
 ## Gotchas
 - Test-set split (`docs/data_split.md`): steps 1-250 of `test_natural` = console/replay range, steps 251-743 = held-out (final evaluation only). The threshold comes only from the training validation split.
-- Re-run a notebook headless with `nbclient` (in `requirements.txt`), with the notebook folder as the working directory.
+- Re-run a notebook headless with `nbclient` (in `requirements.txt`), with the notebook folder as the working directory. EXCEPT `notebooks/03_model_results.ipynb`: its cell 5 scores the whole test set, including the held-out range, so it refuses to run (RuntimeError) unless `SHUBHA_ALLOW_TEST_SCORING=1` is set. That flag only lifts the guard; it must never be used on steps 251-743 again (the held-out range has been scored three times, see `docs/data_split.md`), so leave it unset. The last section of that notebook (after the heading "Final test results logged so far") only reads `experiments/runs.jsonl`; it is already executed and saved and needs no re-run.
 - Windows line endings: if `git status` shows whole files changed with no visible edit, it is CRLF/LF noise.
 - `predict_proba` takes a list of feature lists, not one transaction; use `ScoringModel.score_transaction` in the API.
 - Scoring the 1.27 million-row test set takes about 10 to 20 seconds; keep evaluation chunked.
