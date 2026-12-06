@@ -6,6 +6,9 @@ The API refuses to start with a clear message instead of failing later:
   SHUBHA_MODEL      an existing NaiveBayes JSON file (required)
   SHUBHA_THRESHOLD  optional override, a number from 0 to 1; when unset the threshold saved inside
                     the model file is used (nb-v2 and later). nb-v1 has none, so it needs this variable.
+  SHUBHA_API_KEY    required: the secret that POST /score callers send as "Authorization: Bearer <key>"
+                    (at least 16 characters, no spaces). /health needs no key. For local development only,
+                    SHUBHA_ALLOW_NO_AUTH=1 starts the API without a key.
   SHUBHA_TRUE_PRIOR optional, a fraud rate strictly between 0 and 1; when set, probabilities are moved
                     from the training fraud rate to this one (shubha.ai.calibration). Alerts do not change.
 """
@@ -21,6 +24,7 @@ from shubha.web.app import create_app
 from shubha.web.scorer import ScoringModel
 
 DEFAULT_DB = "data/shubha.db"
+MIN_API_KEY_LENGTH = 16
 # a valid transaction, only used to count how many feature values a model's feature set builds
 PROBE_TRANSACTION = {"step": 1, "type": "TRANSFER", "amount": 1.0, "oldbalanceOrg": 1.0, "newbalanceOrig": 0.0,
                      "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
@@ -92,6 +96,26 @@ def read_true_prior(env):
     return value
 
 
+def read_api_key(env):
+    """Return SHUBHA_API_KEY, or None only when SHUBHA_ALLOW_NO_AUTH=1 says to run without one.
+    The key itself is never put into an error message."""
+    key = env.get("SHUBHA_API_KEY", "").strip()
+    allow = env.get("SHUBHA_ALLOW_NO_AUTH", "").strip()
+    if allow not in ("", "1"):
+        raise ConfigError("SHUBHA_ALLOW_NO_AUTH must be 1 or unset.")
+    if not key:
+        if allow == "1":
+            return None
+        raise ConfigError(
+            "Set the environment variable SHUBHA_API_KEY (at least 16 characters) before starting the API. "
+            "For local development only, SHUBHA_ALLOW_NO_AUTH=1 starts it without a key."
+        )
+    if len(key) < MIN_API_KEY_LENGTH or any(ch.isspace() or not ch.isprintable() or ord(ch) > 126 for ch in key):
+        raise ConfigError(f"SHUBHA_API_KEY must be at least {MIN_API_KEY_LENGTH} characters of letters, digits "
+                          "or symbols, with no spaces.")
+    return key
+
+
 def _read_db(env) -> Path:
     """Return the database path after checking, read-only, that it exists and has predictions_log."""
     db_path = Path(env.get("SHUBHA_DB", "").strip() or DEFAULT_DB)
@@ -133,6 +157,7 @@ def app_from_env(env):
     """Build the Flask app from the environment; raise ConfigError with a clear message if a setting is wrong."""
     db_path, model_path, threshold = read_settings(env)
     true_prior = read_true_prior(env)
+    api_key = read_api_key(env)
     classifier = _load_model(model_path)
     try:
         model = ScoringModel(classifier, threshold, true_prior=true_prior)
@@ -140,4 +165,4 @@ def app_from_env(env):
         if true_prior is None:
             raise ConfigError(f"SHUBHA_MODEL: {model_path} cannot be used for scoring.") from None
         raise ConfigError(f"SHUBHA_MODEL: {model_path} cannot be used with SHUBHA_TRUE_PRIOR.") from None
-    return create_app(db_path, model)
+    return create_app(db_path, model, api_key=api_key)
