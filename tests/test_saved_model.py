@@ -31,7 +31,16 @@ def test_saved_model_flags_an_account_emptying_transfer(scorer):
     probability, reasons = scorer.score_transaction(FRAUD_TRANSFER)
     assert probability == pytest.approx(0.9919968091880284, rel=1e-9)  # value from running the saved model
     assert probability >= scorer.threshold
-    assert reasons == [RULE_REASONS[RULE_ACCOUNT_EMPTIED]]
+    # rule reasons first, then the Naive Bayes reasons (largest contribution first), labelled by source
+    assert reasons == [
+        "Rule: " + RULE_REASONS[RULE_ACCOUNT_EMPTIED],
+        "Model: The sender moved 99% to 100% of their balance, emptying the account. "
+        "This value is about 1,220 times more common among fraud than among legitimate transactions.",
+        "Model: The transaction is a TRANSFER to another account. "
+        "This value is about 5.9 times more common among fraud than among legitimate transactions.",
+        "Model: The receiver's balance before the transaction was zero. "
+        "This value is about 1.5 times more common among fraud than among legitimate transactions.",
+    ]
 
 
 def test_saved_model_clears_a_small_payment(scorer):

@@ -6,6 +6,8 @@ The training sample contains 106,570 rows (6.165% fraud). We split it into strat
 
 ## Held-out comparison
 
+> **Range:** the numbers in this section are for the whole test set (steps 1 to 743), computed before the split in [`data_split.md`](data_split.md) was decided. The Phase 1 numbers for the held-out range (steps 251 to 743) and for nb-v2 are in [`experiments.md`](experiments.md), section 2.
+
 The natural-prevalence test set contains 1,272,524 rows and 1,643 fraud cases. Results below were computed in chunks with the project's own metric functions. The model threshold was fixed before test scoring.
 
 | System | TP | FP | FN | TN | Precision | Recall | F1 |
@@ -24,8 +26,10 @@ The never-fraud baseline appears strong only if accuracy is used: it misses all 
 Training and saving the model:
 
 ```bash
-python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v1.json
+python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v4.json --version nb-v4
 ```
+
+(`nb_v1.json` already exists and the trainer never overwrites a model file, so use a new name; this page's numbers are those of `nb_v1.json`.)
 
 The seed defaults to 42. The threshold is selected using the training sample only: use the threshold with the best precision among those reaching at least 80% validation recall; if none reaches the goal, use the threshold with the best validation F1. The final model is fit on the complete training sample. The saved JSON is 1,503 bytes and records model version `nb-v1`.
 

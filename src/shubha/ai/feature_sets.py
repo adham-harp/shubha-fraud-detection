@@ -1,0 +1,19 @@
+"""The feature sets a model can be trained on. A model file records its set name ("v1" if absent)."""
+
+from shubha.ai.features import extract_features
+from shubha.ai.features_v2 import extract_features_v2
+
+FEATURE_SETS = {"v1": extract_features, "v2": extract_features_v2}
+DEFAULT_SET = "v1"
+
+
+def get_extractor(name: str):
+    try:
+        return FEATURE_SETS[name]
+    except KeyError:
+        raise ValueError(f"unknown feature set {name!r}; choose from {sorted(FEATURE_SETS)}") from None
+
+
+def extractor_for(model):
+    """The feature function that matches a trained model."""
+    return get_extractor(getattr(model, "feature_set", DEFAULT_SET))

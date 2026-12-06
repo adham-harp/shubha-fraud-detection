@@ -5,12 +5,13 @@ Shubha is a fraud-triage tool for mobile-wallet operators. It scores each transa
 ## Layout
 - `src/shubha/cleaning.py`, `sampling.py`: clean the raw CSV; cut the natural-rate test set FIRST (20%, stratified, seed 42), then build the train sample (all remaining fraud + 100,000 legitimate rows).
 - `src/shubha/db/schema.sql`, `load.py`: SQLite, 3NF, 5 tables (`transaction_types`, `accounts`, `transactions`, `fraud_labels`, `predictions_log`). Hand-written schema; do not replace it with an ORM.
-- `src/shubha/ai/`: `features.py` (4 categorical features), `naive_bayes.py` (written from scratch), `rules.py` (3 rules with readable reasons), `evaluate.py`, `train.py`, `balancing.py` (incl. SMOTE from scratch), `thresholds.py`.
+- `src/shubha/ai/`: `features.py` (4 categorical features), `features_v2.py` (3 features incl. `orig_state`), `feature_sets.py` (maps a model's recorded feature set to its extractor), `naive_bayes.py` (written from scratch), `rules.py` (3 rules with readable reasons), `evaluate.py` (incl. `step_range`), `train.py` (compares balancing strategies on validation, `--version`, never overwrites, logs runs), `balancing.py` (incl. SMOTE from scratch), `thresholds.py`, `explain.py` (plain-words NB reasons), `calibration.py` (optional prior correction), `final_eval.py` (final test-set check).
 - `src/shubha/stats.py`: Wilson interval, Cohen's d, Welch mean-difference CI, CLES, rank-biserial, Cramer's V (the statistics notebook calls these).
-- `src/shubha/web/`: Flask API. `create_app(db_path, model)`; `GET /health`, `POST /score`; `scorer.py` adapts the model; `settings.py` checks `SHUBHA_DB`, `SHUBHA_MODEL`, `SHUBHA_THRESHOLD` and raises `ConfigError` (never creates a database); `wsgi.py` calls `app_from_env(os.environ)`.
+- `src/shubha/web/`: Flask API. `create_app(db_path, model)`; `GET /health`, `POST /score`; `scorer.py` adapts the model; `settings.py` checks `SHUBHA_DB`, `SHUBHA_MODEL`, optional `SHUBHA_THRESHOLD` (override of the threshold saved in the model) and `SHUBHA_TRUE_PRIOR`, and raises `ConfigError` (never creates a database); `wsgi.py` calls `app_from_env(os.environ)`; `benchmark.py` times `POST /score` (NFR4). Reasons are prefixed `Rule:` / `Model:`.
 - `src/shubha/tracking.py` (experiment log in `experiments/runs.jsonl`), `replay.py` (play stored transactions in `step` order).
 - `notebooks/`: 00 inspection, 01 EDA, 02 statistics, 03 model results. `docs/`: requirements, design, ER diagram, rules, features, statistics, results, extras, reports.
-- `models/nb_v1.json`: saved model (threshold 0.5).
+- `models/nb_v1.json`: first saved model (no threshold inside; use 0.5). `models/nb_v2.json`: same counts as nb-v1, threshold 0.5 saved inside. `models/nb_v3.json`: feature set v2 (`type`, `amount_band`, `orig_state`), threshold 0.9 saved inside. Each file records its feature set; scorers must use it. Never overwrite a model file; train a new version.
+- `experiments/runs.jsonl`: experiment log (tracked); `docs/experiments.md` tables come from it.
 
 ## Commands (Windows PowerShell, from the project root)
 ```
@@ -21,8 +22,8 @@ python -m pytest
 python -m shubha.cleaning
 python -m shubha.sampling --input data/processed/clean.csv --out data/processed
 python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db   # refuses an existing DB; add --rebuild to delete and reload
-python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v1.json
-$env:SHUBHA_MODEL="models/nb_v1.json"; $env:SHUBHA_THRESHOLD="0.5"; $env:SHUBHA_DB="data/shubha.db"
+python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v3.json --version nb-v3   # refuses an existing --out
+$env:SHUBHA_MODEL="models/nb_v2.json"; $env:SHUBHA_DB="data/shubha.db"   # SHUBHA_THRESHOLD optional override
 flask --app shubha.web.wsgi run
 ```
 

@@ -146,3 +146,41 @@ def test_welch_mean_diff_ci_rejects_two_constant_groups():
     """With zero variance in both groups the Welch degrees of freedom are undefined."""
     with pytest.raises(ValueError, match="variance"):
         welch_mean_diff_ci([1.0, 1.0, 1.0], [2.0, 2.0, 2.0])
+
+
+# ---- distribution fit (FR11) ----
+
+def test_fit_distributions_recovers_a_normal_sample():
+    import numpy as np
+
+    from shubha.stats import fit_distributions
+
+    values = np.random.default_rng(42).normal(loc=5.0, scale=0.8, size=20_000)
+    fits = fit_distributions(values)
+    assert list(fits) == ["norm", "skewnorm"]
+    normal = fits["norm"]
+    assert normal["params"]["loc"] == pytest.approx(5.0, abs=0.02)
+    assert normal["params"]["scale"] == pytest.approx(0.8, abs=0.02)
+    assert normal["ks_d"] < 0.01 and normal["ks_p"] > 0.01
+    assert normal["n"] == 20_000
+    # AIC = 2k - 2 log L; skew-normal has one extra parameter, so it cannot be much better here
+    assert fits["skewnorm"]["aic"] > normal["aic"] - 5
+
+
+def test_fit_distributions_shows_a_poor_fit_with_a_large_ks_d():
+    import numpy as np
+
+    from shubha.stats import fit_distributions
+
+    rng = np.random.default_rng(0)
+    two_peaks = np.concatenate([rng.normal(2, 0.3, 5_000), rng.normal(6, 0.3, 5_000)])
+    assert fit_distributions(two_peaks, candidates=("norm",))["norm"]["ks_d"] > 0.1
+
+
+@pytest.mark.parametrize("values, candidates", [([1.0], ("norm",)), ([1.0, float("nan"), 2.0], ("norm",)),
+                                                ([1.0, 2.0, 3.0], ("nope",)), ([], ("norm",))])
+def test_fit_distributions_validates_input(values, candidates):
+    from shubha.stats import fit_distributions
+
+    with pytest.raises(ValueError):
+        fit_distributions(values, candidates=candidates)

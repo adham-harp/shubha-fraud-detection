@@ -16,3 +16,11 @@ data/processed/*
 .claude/worktrees/
 *.zip
 .claude/settings.local.json
+*.db-journal
+*.db-wal
+*.db-shm
+*.db.loading
+*.sqlite
+*.csv
+*.pkl
+*.pickle

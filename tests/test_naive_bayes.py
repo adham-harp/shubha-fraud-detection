@@ -39,3 +39,23 @@ def test_save_then_load_gives_same_probabilities(tmp_path):
     loaded = NaiveBayes.load(path)
     assert loaded.model_version == "nb-test"
     assert loaded.predict_proba(X_TOY) == model.predict_proba(X_TOY)
+
+
+def test_threshold_is_saved_inside_the_model_file(tmp_path):
+    import pytest
+
+    model = NaiveBayes(model_version="nb-t").fit(X_TOY, Y_TOY)
+    assert model.threshold is None
+    model.threshold = 0.7
+    model.save(tmp_path / "m.json")
+    assert NaiveBayes.load(tmp_path / "m.json").threshold == 0.7
+    model.threshold = 1.5
+    with pytest.raises(ValueError):
+        model.save(tmp_path / "bad.json")
+
+
+def test_model_file_without_a_threshold_still_loads():
+    from pathlib import Path
+
+    old = NaiveBayes.load(Path(__file__).resolve().parents[1] / "models" / "nb_v1.json")  # nb-v1 has no threshold
+    assert old.model_version == "nb-v1" and old.threshold is None

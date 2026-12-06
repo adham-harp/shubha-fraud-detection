@@ -98,3 +98,40 @@ Yes, transaction type is strongly associated with fraud. In fact, fraud in this 
 1. **Structural simulation limitation**: In real-world banking, fraud does occur in merchant payments and debit cards (e.g., account takeover, unauthorized merchant debits). The complete absence of fraud in `PAYMENT` and `DEBIT` is an artifact of the PaySim simulator scenario where fraudsters exclusively transfer money to mule accounts and cash out.
 2. **Account correlation**: Fraud transactions frequently occur in paired sequences (a `TRANSFER` immediately followed by a `CASH_OUT` of the same amount). Treating these as independent observations inflates the $\chi^2$ statistic.
 3. **Sample size dominance**: The huge sample size yields an astronomical $\chi^2 = 22,082$, but Cramer's $V$ reminds us that fraud is an ultra-rare event overall.
+
+---
+
+## 4. Distribution Fit of $\log_{10}(\text{amount})$ (FR11)
+
+### Method
+For each class, we fit two candidate distributions by maximum likelihood to $\log_{10}(\text{amount})$ (`shubha.stats.fit_distributions`):
+- the **normal** distribution, which means a log-normal distribution for the raw amount;
+- the **skew-normal** distribution, which adds one shape parameter $a$ for a lopsided bell.
+
+The data is the full `data/processed/clean.csv`. The same 16 zero-amount rows are excluded as in Section 1, which gives the same group sizes.
+
+How well each candidate fits is reported with:
+- **Kolmogorov-Smirnov distance $D$**: the largest gap between the data's cumulative share and the fitted curve. 0 is a perfect fit, and 0.05 means the curves are never more than 5 percentage points apart. This is the main measure.
+- **KS $p$-value**: on millions of rows this test, like Shapiro-Wilk (Section 1), rejects even negligible gaps. A $p$ of about 0 is expected and says little about how *large* the misfit is.
+- **AIC** ($2k - 2\log L$): compares the two candidates for the same class. Lower is better.
+
+The numbers below come from the runs `fit-log10-amount-*` in `experiments/runs.jsonl`.
+
+| Class | Distribution | $n$ | loc | scale | shape $a$ | KS $D$ | KS $p$ | AIC |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Fraud | normal | 8,197 | 5.610 | 0.8074 | | 0.0426 | $2.5 \times 10^{-13}$ | 19,758.6 |
+| Fraud | skew-normal | 8,197 | 6.454 | 1.168 | -2.129 | 0.0248 | $8.0 \times 10^{-5}$ | 19,425.8 |
+| Legit | normal | 6,354,407 | 4.707 | 0.7877 | | 0.0906 | 0.0 | 14,999,563.0 |
+| Legit | skew-normal | 6,354,407 | 5.647 | 1.226 | -3.309 | 0.0438 | 0.0 | 14,496,284.4 |
+
+The normal fit's mean and spread are the sample mean and standard deviation, and they match Section 1 (Fraud $s = 0.8074$, Legit $s = 0.7877$).
+
+### Plain-Words Answer
+- **Fraud amounts:** $\log_{10}(\text{amount})$ is close to a bell curve. A skew-normal with a longer left tail (negative $a$) fits best: its curve is never more than about 2.5 percentage points from the data ($D = 0.025$).
+- **Legitimate amounts:** they fit less well. The best candidate (skew-normal, $D = 0.044$) still misses by up to about 4.4 points, and the plain normal misses by about 9 points. This matches the multimodal shape described in Section 1, which no single bell curve can follow.
+- **Both classes:** the skew-normal has the lower AIC, so its extra parameter is worth it.
+
+### Limitations
+1. With $n$ in the millions, every $p$-value rejects the fit. Neither candidate is the "true" distribution; $D$ tells how good the approximation is.
+2. Only two simple candidates were compared. A mixture of normals would follow the legitimate peaks better, but it would be harder to explain.
+3. Rows are not independent (paired transfer and cash-out fraud), so the $p$-values are optimistic.

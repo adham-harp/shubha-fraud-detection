@@ -30,6 +30,8 @@ class NaiveBayes:
         self.class_counts_ = {}     # label -> number of training rows with that label
         self.feature_values_ = []   # for each feature: list of the values seen in training
         self.feature_counts_ = {}   # label -> one Counter per feature (value -> how many times)
+        self.threshold = None       # alert threshold chosen on validation data; saved with the model
+        self.feature_set = "v1"     # which feature function the rows came from (shubha.ai.feature_sets)
 
     def fit(self, X, y) -> "NaiveBayes":
         """Learn from training rows X and labels y by counting (no other training is needed)."""
@@ -55,28 +57,48 @@ class NaiveBayes:
                 self.feature_counts_[label][i][value] += 1
         return self
 
-    def _log_scores(self, row) -> dict:
-        """Return log P(class) + sum of log P(value | class) for each class, for one row."""
+    def _check_row(self, row) -> tuple:
+        """Return the row as text values after checking the model is trained and the width is right."""
         if not self.classes_:
             raise RuntimeError("call fit (or load) before predicting")
         row = tuple(str(value) for value in row)
         if len(row) != self.n_features_:
             raise ValueError(f"expected {self.n_features_} values per row, got {len(row)}")
+        return row
 
+    def _log_likelihood(self, label, i, value) -> float:
+        """Return log P(feature i = value | class label), with Laplace smoothing."""
+        n_class = self.class_counts_[label]
+        n_values = len(self.feature_values_[i])
+        if value not in self.feature_values_[i]:
+            n_values += 1  # an unseen value counts as one more possible value
+        count = self.feature_counts_[label][i].get(value, 0)
+        # Laplace smoothing: (count + alpha) / (rows in class + alpha x number of values)
+        return math.log((count + self.alpha) / (n_class + self.alpha * n_values))
+
+    def _log_scores(self, row) -> dict:
+        """Return log P(class) + sum of log P(value | class) for each class, for one row."""
+        row = self._check_row(row)
         total_rows = sum(self.class_counts_.values())
         scores = {}
         for label in self.classes_:
-            n_class = self.class_counts_[label]
-            score = math.log(n_class / total_rows)  # log P(class), the "prior"
+            score = math.log(self.class_counts_[label] / total_rows)  # log P(class), the "prior"
             for i, value in enumerate(row):
-                n_values = len(self.feature_values_[i])
-                if value not in self.feature_values_[i]:
-                    n_values += 1  # an unseen value counts as one more possible value
-                count = self.feature_counts_[label][i].get(value, 0)
-                # Laplace smoothing: (count + alpha) / (rows in class + alpha x number of values)
-                score += math.log((count + self.alpha) / (n_class + self.alpha * n_values))
+                score += self._log_likelihood(label, i, value)
             scores[label] = score
         return scores
+
+    def log_likelihood_ratios(self, row) -> list:
+        """Return, for each feature, log P(value | fraud) - log P(value | legit).
+
+        A positive number means the value is more common among fraud; the prior log odds plus
+        the sum of these numbers is exactly the log odds behind predict_proba.
+        """
+        row = self._check_row(row)
+        if set(self.classes_) != {0, 1}:
+            raise RuntimeError("the model needs both classes (0 and 1) to compare them")
+        return [self._log_likelihood(1, i, value) - self._log_likelihood(0, i, value)
+                for i, value in enumerate(row)]
 
     def predict_proba(self, X) -> list:
         """Return the probability of fraud (class 1) for each row in X."""
@@ -100,6 +122,8 @@ class NaiveBayes:
         """Write the learned counts to a JSON file (plain dictionaries, no pickle)."""
         if not self.classes_:
             raise RuntimeError("call fit before save")
+        if self.threshold is not None and not 0 <= self.threshold <= 1:
+            raise ValueError("threshold must be between 0 and 1")
         data = {
             "model_version": self.model_version,
             "alpha": self.alpha,
@@ -111,6 +135,10 @@ class NaiveBayes:
             "feature_counts": {str(label): [dict(counter) for counter in counters]
                                for label, counters in self.feature_counts_.items()},
         }
+        if self.threshold is not None:  # older files (nb-v1) have no threshold key
+            data["threshold"] = float(self.threshold)
+        if self.feature_set != "v1":  # nb-v1 files have no key and mean "v1"
+            data["feature_set"] = self.feature_set
         Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     @classmethod
@@ -125,4 +153,9 @@ class NaiveBayes:
         model.feature_values_ = data["feature_values"]
         model.feature_counts_ = {int(label): [Counter(counts) for counts in counters]
                                  for label, counters in data["feature_counts"].items()}
+        model.threshold = data.get("threshold")
+        model.feature_set = data.get("feature_set", "v1")
+        widths = [len(model.feature_values_)] + [len(c) for c in model.feature_counts_.values()]
+        if any(width != model.n_features_ for width in widths):
+            raise ValueError("the saved value lists and counts do not match n_features")
         return model

@@ -106,3 +106,33 @@ def cramers_v(chi2_statistic: float, n: int, shape) -> float:
     if chi2_statistic < 0:
         raise ValueError("chi2_statistic must not be negative")
     return math.sqrt(chi2_statistic / (n * (min(n_rows, n_cols) - 1)))
+
+
+FIT_CANDIDATES = {"norm": stats.norm, "skewnorm": stats.skewnorm}
+
+
+def fit_distributions(values, candidates=("norm", "skewnorm")) -> dict:
+    """Fit each candidate distribution by maximum likelihood and report how well it fits.
+
+    For each candidate: the fitted params, the Kolmogorov-Smirnov distance D (largest gap between
+    the data's cumulative curve and the fitted one; 0 = perfect, the main measure of fit), the KS
+    p-value (on millions of rows it is ~0 even for tiny gaps, so D matters more), the log-likelihood
+    and the AIC (2k - 2 log L, lower is better) to compare candidates.
+    """
+    data = np.asarray(values, dtype=float)
+    if data.ndim != 1 or len(data) < 2 or not np.all(np.isfinite(data)):
+        raise ValueError("values must be at least 2 finite numbers")
+    unknown = [name for name in candidates if name not in FIT_CANDIDATES]
+    if unknown or not candidates:
+        raise ValueError(f"candidates must be chosen from {tuple(FIT_CANDIDATES)}")
+    results = {}
+    for name in candidates:
+        dist = FIT_CANDIDATES[name]
+        fitted = dist.fit(data)
+        names = ([s.strip() for s in dist.shapes.split(",")] if dist.shapes else []) + ["loc", "scale"]
+        ks = stats.kstest(data, dist.cdf, args=fitted)
+        log_l = float(np.sum(dist.logpdf(data, *fitted)))
+        results[name] = {"n": int(len(data)), "params": dict(zip(names, map(float, fitted))),
+                         "ks_d": float(ks.statistic), "ks_p": float(ks.pvalue),
+                         "log_likelihood": log_l, "aic": 2 * len(fitted) - 2 * log_l}
+    return results
