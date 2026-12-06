@@ -25,6 +25,17 @@ INSERT_SQL = (
 )
 
 
+FIND_TRANSACTION_SQL = (
+    "SELECT t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, t.new_balance_orig, "
+    "r.account_name, t.old_balance_dest, t.new_balance_dest "
+    "FROM transactions t "
+    "JOIN transaction_types tt ON tt.type_id = t.type_id "
+    "JOIN accounts s ON s.account_id = t.sender_id "
+    "JOIN accounts r ON r.account_id = t.receiver_id "
+    "WHERE t.transaction_id = ?"
+)
+
+
 class ModelOutputError(Exception):
     """The model answered, but with something the API cannot use."""
 
@@ -77,7 +88,39 @@ def validate(body):
             return None, f"Field '{name}' must be 0 or more."
         tx[name] = body[name]
 
+    if "transaction_id" in body:  # optional: the id of a stored transaction this request is about
+        transaction_id = body["transaction_id"]
+        if not isinstance(transaction_id, int) or isinstance(transaction_id, bool) or not 1 <= transaction_id <= 2**63 - 1:
+            return None, "Field 'transaction_id' must be a whole number that is 1 or more."
+        tx["transaction_id"] = transaction_id
+
     return tx, None
+
+
+def find_stored_transaction(db_path, transaction_id):
+    """Return the stored transaction as a dict in the same field names the API uses, or None if there is none.
+    The database is opened read-only; the id goes in through a ? placeholder."""
+    uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        row = conn.execute(FIND_TRANSACTION_SQL, (transaction_id,)).fetchone()
+    if row is None:
+        return None
+    names = ("step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig", "nameDest",
+             "oldbalanceDest", "newbalanceDest")
+    return dict(zip(names, row))
+
+
+def matches_stored(tx, stored):
+    """True when the request describes exactly the stored transaction (numbers within rounding noise).
+    This stops an analyst decision about one transaction from being filed under another one's id."""
+    for name, expected in stored.items():
+        value = tx[name]
+        if name in NUMBER_FIELDS:
+            if not math.isclose(value, expected, rel_tol=1e-9, abs_tol=1e-6):
+                return False
+        elif value != expected:
+            return False
+    return True
 
 
 def check_model_output(probability, reasons):
@@ -91,10 +134,10 @@ def check_model_output(probability, reasons):
     return float(probability), list(reasons)
 
 
-def save_prediction(db_path, model_name, model_version, probability, verdict, reasons):
+def save_prediction(db_path, model_name, model_version, probability, verdict, reasons, transaction_id=None):
     """Insert one row into predictions_log. ? placeholders: values never get glued into the SQL text."""
     values = (
-        None,                  # transaction_id: typed-in transaction, not a loaded row
+        transaction_id,        # id of the stored transaction, or None for a transaction typed by the user
         model_name,
         model_version,
         probability,
@@ -147,6 +190,19 @@ def create_app(db_path, model):
         if error:
             return jsonify({"error": error}), 400
 
+        transaction_id = tx.pop("transaction_id", None)  # not a model input
+        if transaction_id is not None:
+            try:
+                stored = find_stored_transaction(db_path, transaction_id)
+            except sqlite3.Error:
+                app.logger.exception("Could not read the transactions table")
+                return jsonify({"error": "The transaction could not be looked up."}), 500
+            if stored is None:
+                return jsonify({"error": "No stored transaction has this transaction_id."}), 404
+            if not matches_stored(tx, stored):
+                return jsonify({"error": "The request does not match the stored transaction with this "
+                                         "transaction_id."}), 400
+
         try:
             probability, reasons = check_model_output(*model.score_transaction(tx))
         except ModelOutputError as exc:
@@ -159,7 +215,8 @@ def create_app(db_path, model):
         verdict = "FRAUD" if probability >= model.threshold else "NOT_FRAUD"
 
         try:
-            save_prediction(db_path, model.model_name, model.model_version, probability, verdict, reasons)
+            save_prediction(db_path, model.model_name, model.model_version, probability, verdict, reasons,
+                            transaction_id)
         except sqlite3.Error:
             app.logger.exception("Could not write to predictions_log")
             return jsonify({"error": "The prediction could not be saved."}), 500

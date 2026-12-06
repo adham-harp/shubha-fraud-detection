@@ -139,6 +139,20 @@ flask --app shubha.web.wsgi run
 
 If `SHUBHA_MODEL` is missing, or the model has no saved threshold and `SHUBHA_THRESHOLD` is not set, the app stops and says which one.
 
+### Linking a prediction to a stored transaction
+
+`POST /score` also accepts one optional field, `transaction_id` (a whole number, 1 or more): the id of a transaction already loaded in the `transactions` table, for example one the analyst opened from the replay. The API checks that the request describes exactly that stored transaction (same step, type, accounts and amounts) and then saves the prediction with that id in `predictions_log.transaction_id`, so the analyst's later decision belongs to a real transaction and can be joined to its `fraud_labels` row. The model never sees this field, and the answer has the same four keys.
+
+| Situation | Answer |
+| --- | --- |
+| No `transaction_id` (a transaction typed in by the analyst) | 200, saved with `transaction_id` empty (NULL), as before |
+| `transaction_id` exists and the request matches it | 200, saved with the id |
+| `transaction_id` is not a whole number of 1 or more | 400 |
+| `transaction_id` does not exist in `transactions` | 404, nothing saved |
+| `transaction_id` exists but the request describes a different transaction | 400, nothing saved |
+
+If a stored transaction is deleted later, the prediction stays and its `transaction_id` becomes NULL (`ON DELETE SET NULL`).
+
 ### Example request
 
 ```bash
