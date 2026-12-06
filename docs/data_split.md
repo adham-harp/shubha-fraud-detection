@@ -21,6 +21,8 @@ The cut is by time, so the held-out range is "the future" for anything learned f
 4. Rows from the held-out range are only scored for the final evaluation report.
 5. `notebooks/03_model_results.ipynb`, cell 5, scores the whole test set (steps 1 to 743) with a model refit from the training sample. To stop "Run All" or a headless re-run from doing that by accident, the cell refuses to run (it raises `RuntimeError`) unless the environment variable `SHUBHA_ALLOW_TEST_SCORING=1` is set. The variable only lifts that guard. It must never be used to score steps 251 to 743 again: the held-out range has already been scored three times (see the last section of this page) and no further model may be scored on it. Leave the variable unset.
 
+6. `data/processed/console_range.csv` (made by `shubha.console_range`) is a copy of steps 1 to 250 only; the tool refuses to write a file with any other step. The console database is loaded from that file, never from `test_natural.csv`. Scoring console-range rows with an existing model through the API (`shubha.replay_score`) is allowed; the tool only sends steps 1 to 250 and refuses a database that holds any other step. Do not set `SHUBHA_ALLOW_TEST_SCORING`, and do not score the held-out range again: it has already been scored three times (see the last section of this page).
+
 ## Effect on reported results
 
 The numbers in [`results.md`](results.md) were computed on the whole test set (steps 1 to 743), before this split was decided. From Phase 1 on, the final evaluation is reported on the held-out range, and `results.md` will say which range each number comes from.
