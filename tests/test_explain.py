@@ -1,22 +1,24 @@
 """Plain-words reasons from the Naive Bayes feature values (src/shubha/ai/explain.py)."""
 
 import math
-from pathlib import Path
 
 import pytest
 
 from shubha.ai.explain import FEATURE_NAMES, describe_feature, explain_reasons
 from shubha.ai.features_v2 import FEATURE_NAMES_V2
 from shubha.ai.naive_bayes import NaiveBayes
+from tests.old_models import write_v1_model
 
-MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "nb_v1.json"
 EMPTIED = ["TRANSFER", "high", "100", "yes"]
 ORDINARY = ["PAYMENT", "low", "0-25", "no"]
 
 
 @pytest.fixture(scope="module")
-def model():
-    return NaiveBayes.load(MODEL_PATH)
+def model(tmp_path_factory):
+    """A 4-feature (feature set v1) model with the old file format, built with the project's own code:
+    the repository keeps only models/nb_v3.json (feature set v2)."""
+    path = write_v1_model(tmp_path_factory.mktemp("old_model") / "nb_v1.json")
+    return NaiveBayes.load(path)
 
 
 def test_ratios_plus_prior_reproduce_predict_proba(model):

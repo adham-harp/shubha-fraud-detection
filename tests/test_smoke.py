@@ -15,7 +15,7 @@ from shubha.web import smoke
 from shubha.web.settings import app_from_env
 
 KEY = "smoke-key-0123456789"
-MODEL = Path(__file__).resolve().parents[1] / "models" / "nb_v2.json"
+MODEL = Path(__file__).resolve().parents[1] / "models" / "nb_v3.json"
 
 
 @pytest.fixture
@@ -96,7 +96,8 @@ def test_scenarios_fail_against_an_api_without_auth(loaded_db):
     from shubha.web.app import create_app
     from shubha.web.scorer import ScoringModel
 
-    model = ScoringModel(NaiveBayes.load(MODEL), 0.5)
+    classifier = NaiveBayes.load(MODEL)
+    model = ScoringModel(classifier, classifier.threshold)  # 0.9, saved inside nb_v3.json
     httpd = _serve(create_app(loaded_db, model))  # no api_key: the 401 scenarios must FAIL
     try:
         results = dict((name, passed) for name, passed, _ in smoke.run_scenarios(

@@ -27,4 +27,3 @@ data/processed/*
 data/console.db
 data/processed/console_range.csv
 build/
-data/run_logs/

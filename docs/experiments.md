@@ -3,6 +3,8 @@
 Every number on this page comes from `experiments/runs.jsonl`. The tables were produced by
 `shubha.tracking.runs_table` from that file, not typed by hand. The run names are given under each table.
 
+> **Retired models:** nb-v1 and nb-v2, which sections 1 to 4 describe, were retired from the repository on 2026-12-11. The repository keeps only the latest model, `models/nb_v3.json`. The text and numbers below are unchanged; they are the historical record of those runs. The two files can be recovered from git history (commit a441247, or `git log --all -- models/nb_v1.json`). The model-specific commands below name the retired files and are kept as they were run; to repeat one today, use `models/nb_v3.json` (it saves its threshold, so no `:0.5` is needed).
+
 ## 1. How the setup was chosen
 
 - **Data:** the training sample only (`data/processed/train_sample.csv`, 106,570 rows). It is split once, stratified 80/20 with seed 42, into a fit part and a validation part.
@@ -39,6 +41,8 @@ Every number on this page comes from `experiments/runs.jsonl`. The tables were p
 
 **What nb-v2 is:** nb-v2 has the same counts as nb-v1 (100,000 legitimate + 6,570 fraud). It differs only in its version and in **saving its threshold (0.5) inside the model file**. The API now reads that threshold, and `SHUBHA_THRESHOLD` is only an optional override.
 
+(nb-v1 and nb-v2 were retired from the repository on 2026-12-11; see the note at the top of this page.)
+
 The validation precision (99.47%) is much higher than the test precision below because the validation part keeps the sample's 6.2% fraud rate, while the test set has the real 0.129%. With rarer fraud, the same false-alert rate gives a lower precision.
 
 ## 2. Final check on the test set (runs `final-test-*`)
@@ -57,7 +61,7 @@ The script ran once, after nb-v2 was saved. Nothing was chosen or tuned on these
 | nb-v2 | all steps (1-743) | 0.5 | 79.03% | 99.09% | 87.93% | 1,628 | 432 | 15 | 1,270,449 |
 | nb-v2 | held-out (251-743) | 0.5 | 83.87% | 99.44% | 90.99% | 1,071 | 206 | 6 | 621,338 |
 
-nb-v1 reproduces the published numbers (precision 79.03%, recall 99.09%, F1 87.93%). nb-v2 gives the same alerts because it has the same counts and threshold.
+nb-v1 reproduces the published numbers (precision 79.03%, recall 99.09%, F1 87.93%). nb-v2 gives the same alerts because it has the same counts and threshold. Both models were retired from the repository on 2026-12-11 (recoverable from git history, commit a441247); the later nb-v3 check is in [`feature_search.md`](feature_search.md).
 
 ## 3. Optional prior correction (`shubha.ai.calibration`)
 
@@ -72,7 +76,10 @@ Training uses 6.165% fraud, but the real rate is about 0.129%, so raw probabilit
 - **Threshold:** the threshold goes through the same formula, so the alerts are the same.
 - **Examples (nb-v2):**
   - The threshold 0.5 becomes 0.0193.
-  - The account-emptying transfer from `tests/test_saved_model.py` goes from 0.9920 to 0.7092.
+  - The account-emptying transfer that `tests/test_saved_model.py` used to score with nb-v2 (same counts as nb-v1) goes from 0.9920 to 0.7092. That test now scores the same transaction with nb-v3.
+- **Examples (nb-v3, the model kept in the repository; computed with `shubha.ai.calibration.correct_prior` on `models/nb_v3.json`):**
+  - The threshold 0.9 becomes 0.1504.
+  - The same transaction goes from 0.9998 to 0.9922.
 - **How to turn it on:** set `SHUBHA_TRUE_PRIOR` (for example `0.0012907`). It is off by default.
 - **Limit:** the corrected value is only as good as the model's own probabilities. Naive Bayes multiplies features as if they were independent, so its probabilities are often too extreme even after the correction.
 
@@ -88,13 +95,15 @@ Each request is a full `POST /score`: input checks, features, Naive Bayes, rules
 | --- | --- | --- | --- | --- | --- | --- |
 | nb-v2 | 2,000 | 0.006565 | 0.006675 | 0.009216 | 0.01645 | True |
 
+This timing was measured with nb-v2, which was retired from the repository on 2026-12-11; the current command is `python -m shubha.web.benchmark --model models/nb_v3.json --n 2000` (not re-run for this page, so the table above is not changed).
+
 NFR4 (under one second per transaction) is met. The slowest of 2,000 requests took about 0.016 s. The numbers come from one Windows laptop, and a real network would add its own delay.
 
 ## 5. Every alert is explained
 
 `/score` returns one `reasons` list, labelled by source:
 - `"Rule: ..."` for each rule that fired (`docs/rules.md`, unchanged).
-- Then `"Model: ..."` for up to three feature values that raised the Naive Bayes score most, largest first (`shubha.ai.explain`). For example: "The sender moved 99% to 100% of their balance, emptying the account. This value is about 1,220 times more common among fraud than among legitimate transactions."
+- Then `"Model: ..."` for up to three feature values that raised the Naive Bayes score most, largest first (`shubha.ai.explain`). For example, from nb-v3 on the transfer in `tests/test_saved_model.py`: "The sender sent exactly their whole balance, emptying the account. This value is about 97,541 times more common among fraud than among legitimate transactions."
 
 Model reasons are added only when the model flags the transaction. If no value looks fraud-like, the value closest to fraud is named, so a flagged transaction never comes back without a reason.
 

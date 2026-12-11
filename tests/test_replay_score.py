@@ -18,7 +18,7 @@ from shubha.web.app import create_app
 from shubha.web.settings import app_from_env
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = str(ROOT / "models" / "nb_v2.json")
+MODEL = str(ROOT / "models" / "nb_v3.json")
 KEY = "test-key-0123456789abcdef"
 COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
            "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud"]
@@ -109,7 +109,7 @@ def key_env(monkeypatch):
     monkeypatch.setenv("SHUBHA_API_KEY", KEY)
 
 
-def cli(capsys, db, url, steps="1-2", version="nb-v2", extra=()):
+def cli(capsys, db, url, steps="1-2", version="nb-v3", extra=()):
     """Run the tool; returns (exit code, stdout, stderr). The key must never be printed."""
     code = main(["--db", str(db), "--api-url", url, f"--model-version={version}", f"--steps={steps}", *extra])
     captured = capsys.readouterr()
@@ -185,7 +185,7 @@ def test_scores_two_rows_in_one_step_and_links_them(db, api, capsys):
     assert code == 0
     assert number(out, "scored") == 2 and number(out, "skipped (already scored with this model version)") == 0
     rows = query(db, "SELECT transaction_id, model_version, analyst_decision FROM predictions_log ORDER BY 1")
-    assert rows == [(1, "nb-v2", None), (2, "nb-v2", None)]
+    assert rows == [(1, "nb-v3", None), (2, "nb-v3", None)]
 
 
 def test_all_types_and_zero_balance_rows_are_accepted(db, api, capsys):

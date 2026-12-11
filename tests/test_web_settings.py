@@ -9,10 +9,11 @@ from pathlib import Path
 import pytest
 
 from shubha.web.settings import ConfigError, app_from_env, read_api_key, read_settings
+from tests.old_models import write_v1_model
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "src" / "shubha" / "db" / "schema.sql"
-REAL_MODEL = ROOT / "models" / "nb_v1.json"
+REAL_MODEL = ROOT / "models" / "nb_v3.json"  # the only model kept in the repository
 API_KEY = "settings-key-0123456789"
 AUTH = {"Authorization": f"Bearer {API_KEY}"}
 
@@ -26,14 +27,27 @@ def db_path(tmp_path):
 
 
 @pytest.fixture
-def env(db_path):
-    return {"SHUBHA_DB": str(db_path), "SHUBHA_MODEL": str(REAL_MODEL), "SHUBHA_THRESHOLD": "0.5",
+def old_model(tmp_path):
+    """An old-format file (4 features, no saved threshold) like the retired nb_v1.json, built with the project's code."""
+    return write_v1_model(tmp_path / "old_nb_v1.json")
+
+
+@pytest.fixture
+def env(db_path, old_model):
+    """Most tests use the old-format file: it has no saved threshold, so SHUBHA_THRESHOLD is needed."""
+    return {"SHUBHA_DB": str(db_path), "SHUBHA_MODEL": str(old_model), "SHUBHA_THRESHOLD": "0.5",
             "SHUBHA_API_KEY": API_KEY}
 
 
-def test_valid_settings_are_read(env, db_path):
+def test_valid_settings_are_read(env, db_path, old_model):
     settings = read_settings(env)
-    assert settings == (db_path, REAL_MODEL, 0.5)
+    assert settings == (db_path, old_model, 0.5)
+
+
+def test_the_real_model_needs_no_threshold_variable(env, db_path):
+    """models/nb_v3.json saves its threshold (0.9), so SHUBHA_THRESHOLD may be left out."""
+    del env["SHUBHA_THRESHOLD"]
+    assert read_settings({**env, "SHUBHA_MODEL": str(REAL_MODEL)}) == (db_path, REAL_MODEL, 0.9)
 
 
 @pytest.mark.parametrize("value", ["", "abc", "0,5", "nan", "inf", "-0.1", "1.01"])
@@ -87,13 +101,22 @@ def test_folder_instead_of_database_is_refused(env, tmp_path):
         read_settings({**env, "SHUBHA_DB": str(tmp_path)})
 
 
-def test_app_from_env_scores_with_the_real_model(env):
+def test_app_from_env_scores_with_an_old_format_model(env):
     client = app_from_env(env).test_client()
     body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
             "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
     response = client.post("/score", json=body, headers=AUTH)
     assert response.status_code == 200
     assert response.get_json()["model_version"] == "nb-v1"
+
+
+def test_app_from_env_scores_with_the_real_model(env):
+    client = app_from_env({**env, "SHUBHA_MODEL": str(REAL_MODEL)}).test_client()
+    body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
+            "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    response = client.post("/score", json=body, headers=AUTH)
+    assert response.status_code == 200
+    assert response.get_json()["model_version"] == "nb-v3"
 
 
 def test_wsgi_module_builds_the_app_from_environment(env, monkeypatch):
@@ -113,13 +136,13 @@ def test_wsgi_module_refuses_to_start_without_database(env, monkeypatch, tmp_pat
     assert not (tmp_path / "missing.db").exists()
 
 
-# ---- threshold saved inside the model file (nb-v2 and later); SHUBHA_THRESHOLD is an override ----
+# ---- threshold saved inside the model file (every model since nb-v2); SHUBHA_THRESHOLD is an override ----
 
 @pytest.fixture
-def model_with_threshold(tmp_path):
+def model_with_threshold(tmp_path, old_model):
     from shubha.ai.naive_bayes import NaiveBayes
 
-    model = NaiveBayes.load(REAL_MODEL)
+    model = NaiveBayes.load(old_model)
     model.model_version = "nb-saved"
     model.threshold = 0.7
     path = tmp_path / "nb_saved.json"
@@ -182,10 +205,10 @@ def test_app_with_true_prior_returns_smaller_probabilities_and_same_verdict(env)
 
 
 @pytest.mark.parametrize("saved", [1.5, -0.1, "abc", float("nan"), True])
-def test_bad_threshold_saved_in_the_model_names_the_model(env, tmp_path, saved):
+def test_bad_threshold_saved_in_the_model_names_the_model(env, tmp_path, old_model, saved):
     import json
 
-    data = json.loads(REAL_MODEL.read_text(encoding="utf-8"))
+    data = json.loads(old_model.read_text(encoding="utf-8"))
     data["threshold"] = saved
     path = tmp_path / "bad_threshold.json"
     path.write_text(json.dumps(data), encoding="utf-8")
@@ -197,10 +220,10 @@ def test_bad_threshold_saved_in_the_model_names_the_model(env, tmp_path, saved):
 
 # ---- a model file that cannot score must stop the start-up, not fail on every request ----
 
-def _edited_model(tmp_path, **changes):
+def _edited_model(tmp_path, base, **changes):
     import json
 
-    data = json.loads(REAL_MODEL.read_text(encoding="utf-8"))
+    data = json.loads(base.read_text(encoding="utf-8"))
     data.update(changes)
     path = tmp_path / "edited.json"
     path.write_text(json.dumps(data), encoding="utf-8")
@@ -213,20 +236,23 @@ def _edited_model(tmp_path, **changes):
     {"n_features": 3},                   # width does not match the saved value lists
     {"feature_values": [["a"]]},         # fewer value lists than features
 ])
-def test_unusable_model_file_stops_the_start_with_a_clear_error(env, tmp_path, changes):
+def test_unusable_model_file_stops_the_start_with_a_clear_error(env, tmp_path, old_model, changes):
     with pytest.raises(ConfigError, match="SHUBHA_MODEL"):
-        app_from_env({**env, "SHUBHA_MODEL": str(_edited_model(tmp_path, **changes))})
+        app_from_env({**env, "SHUBHA_MODEL": str(_edited_model(tmp_path, old_model, **changes))})
 
 
-@pytest.mark.parametrize("name", ["nb_v1.json", "nb_v2.json", "nb_v3.json"])
-def test_every_shipped_model_loads_and_scores_through_the_api(env, tmp_path, name):
+@pytest.mark.parametrize("kind", ["old_no_threshold", "old_with_threshold", "nb_v3.json"])
+def test_every_kind_of_model_file_loads_and_scores_through_the_api(env, tmp_path, kind):
+    """The shipped nb_v3.json, and the two old formats (nb-v1: no threshold; nb-v2: threshold, 4 features)
+    built in tmp_path, because the repository keeps only the latest model."""
     import json
 
-    path = ROOT / "models" / name
+    path = ROOT / "models" / kind if kind.endswith(".json") else write_v1_model(
+        tmp_path / f"{kind}.json", threshold=None if kind == "old_no_threshold" else 0.5)
     saved = json.loads(path.read_text(encoding="utf-8")).get("threshold")
     env = {**env, "SHUBHA_MODEL": str(path)}
     if saved is None:
-        assert name == "nb_v1.json"  # only the first model has no threshold inside
+        assert kind == "old_no_threshold"  # then SHUBHA_THRESHOLD supplies the 0.5
     else:
         del env["SHUBHA_THRESHOLD"]
     fraud = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,

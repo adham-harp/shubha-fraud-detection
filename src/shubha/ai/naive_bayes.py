@@ -135,9 +135,9 @@ class NaiveBayes:
             "feature_counts": {str(label): [dict(counter) for counter in counters]
                                for label, counters in self.feature_counts_.items()},
         }
-        if self.threshold is not None:  # older files (nb-v1) have no threshold key
+        if self.threshold is not None:  # older files (such as the retired nb-v1) have no threshold key
             data["threshold"] = float(self.threshold)
-        if self.feature_set != "v1":  # nb-v1 files have no key and mean "v1"
+        if self.feature_set != "v1":  # older files (nb-v1, nb-v2) have no key and mean "v1"
             data["feature_set"] = self.feature_set
         Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
 

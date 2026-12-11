@@ -9,7 +9,7 @@ import pytest
 from shubha.web.benchmark import build_timing_app, time_scoring
 
 ROOT = Path(__file__).resolve().parents[1]
-REAL_MODEL = ROOT / "models" / "nb_v1.json"
+REAL_MODEL = ROOT / "models" / "nb_v3.json"
 BODY = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
         "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
 

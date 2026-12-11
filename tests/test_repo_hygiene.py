@@ -29,7 +29,8 @@ def test_no_data_or_database_file_is_tracked():
 
 
 def test_no_notebook_saves_a_file_without_checking_it_does_not_exist():
-    """CLAUDE.md: model files are never overwritten (re-running a notebook headless must not replace nb_v1.json)."""
+    """CLAUDE.md: model files are never overwritten (re-running a notebook headless must not replace a model file).
+    No notebook may save to models/nb_v3.json, the only model kept in the repository."""
     import json
 
     for notebook in sorted((ROOT / "notebooks").glob("*.ipynb")):
@@ -37,15 +38,39 @@ def test_no_notebook_saves_a_file_without_checking_it_does_not_exist():
             source = "".join(cell["source"]) if cell["cell_type"] == "code" else ""
             if ".save(" in source:
                 assert ".exists()" in source, f"{notebook.name} cell {number} saves without an exists() check"
+                assert "nb_v3" not in source, f"{notebook.name} cell {number} could overwrite models/nb_v3.json"
 
 
-def test_claude_md_says_nb_v1_has_no_saved_threshold():
-    """nb_v1.json has no threshold key; 0.5 is given by hand (nb_v1.json:0.5). CLAUDE.md must not say otherwise."""
+# sha256 of models/nb_v3.json (line endings normalised to LF). A model file is never overwritten: a changed
+# model is a NEW file (nb_v4.json), so this value only changes if someone overwrites nb_v3.json by mistake.
+NB_V3_SHA256 = "595af56f9118553b9027e2b9227265b99756bac9b9b290b85fbbd830c5026eb9"
+
+
+def test_the_latest_model_file_is_unchanged():
+    import hashlib
+
+    data = (ROOT / "models" / "nb_v3.json").read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(data).hexdigest() == NB_V3_SHA256, "models/nb_v3.json was overwritten; train a new version"
+
+
+def test_the_retired_models_stay_out_of_the_repository():
+    """nb_v1.json and nb_v2.json were retired on 2026-12-11 (they stay in git history). Re-running the training cell of
+    notebook 03 or an old command must not bring them back unnoticed."""
+    for name in ("nb_v1.json", "nb_v2.json"):
+        assert not (ROOT / "models" / name).exists(), f"models/{name} is retired; recover it from git history if needed"
+
+
+def test_claude_md_describes_the_latest_model():
+    """CLAUDE.md names models/nb_v3.json with its feature set and saved threshold, and no retired file as present."""
     import json
 
-    assert "threshold" not in json.loads((ROOT / "models" / "nb_v1.json").read_text(encoding="utf-8"))
+    saved = json.loads((ROOT / "models" / "nb_v3.json").read_text(encoding="utf-8"))
+    assert saved["threshold"] == 0.9 and saved["feature_set"] == "v2" and saved["model_version"] == "nb-v3"
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert "nb_v1.json`: first saved model (no threshold inside; use 0.5)" in claude
+    assert "`models/nb_v3.json`: feature set v2 (`type`, `amount_band`, `orig_state`), threshold 0.9 saved inside" in claude
+    assert "Never overwrite a model file; train a new version." in claude
+    assert 'SHUBHA_MODEL="models/nb_v3.json"' in claude and "--model-version nb-v3" in claude
+    assert "`models/nb_v1.json`" not in claude and "`models/nb_v2.json`" not in claude and "models/nb_v2.json\"" not in claude
 
 
 def test_the_test_scoring_flag_is_documented_where_people_will_look():

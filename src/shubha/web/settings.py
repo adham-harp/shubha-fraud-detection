@@ -5,7 +5,7 @@ The API refuses to start with a clear message instead of failing later:
                     it is never created here, so a wrong path cannot leave an empty database behind
   SHUBHA_MODEL      an existing NaiveBayes JSON file (required)
   SHUBHA_THRESHOLD  optional override, a number from 0 to 1; when unset the threshold saved inside
-                    the model file is used (nb-v2 and later). nb-v1 has none, so it needs this variable.
+                    the model file is used. An older file without a saved threshold needs this variable.
   SHUBHA_API_KEY    required: the secret that POST /score callers send as "Authorization: Bearer <key>"
                     (at least 16 characters, no spaces). /health needs no key. For local development only,
                     SHUBHA_ALLOW_NO_AUTH=1 starts the API without a key.

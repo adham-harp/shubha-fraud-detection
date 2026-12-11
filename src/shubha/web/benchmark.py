@@ -5,7 +5,7 @@ Naive Bayes, rules, reasons and the INSERT into predictions_log. It runs in-proc
 test client (no network), on a NEW temporary database built from schema.sql, so the project
 database is never touched.
 
-    python -m shubha.web.benchmark --model models/nb_v2.json --n 2000
+    python -m shubha.web.benchmark --model models/nb_v3.json --n 2000
 """
 
 import argparse
