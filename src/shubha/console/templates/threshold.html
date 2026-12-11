@@ -2,7 +2,7 @@
 {% block title %}Threshold - Shubha console{% endblock %}
 {% macro pct(x) %}{{ 'n/a' if x is none else '{:.1f}%'.format(x * 100) }}{% endmacro %}
 {% block body %}
-<h2>Threshold explorer</h2>
+<h1>Threshold explorer</h1>
 {% if not version %}
 <p>No predictions have been logged yet. Score some transactions first (see the README, "Console data").</p>
 {% elif empty %}
@@ -36,7 +36,11 @@ This page shows label counts, and the queue shows every alert's probability, so 
       {% if chosen.alerts_per_day is none %}needs at least {{ min_steps }} hours of data
       {% else %}{{ '{:,.1f}'.format(chosen.alerts_per_day) }} in this sample (the console range is only a part of the wallet's volume){% endif %}</div>
   </div>
+  {% set bar = chosen.true_alerts + chosen.false_alerts + chosen.missed %}
+  {% if bar > 0 %}<svg class="strip" viewBox="0 0 100 3" preserveAspectRatio="none" role="img" aria-label="{{ chosen.true_alerts }} real fraud caught, {{ chosen.false_alerts }} false alarms, {{ chosen.missed }} fraud missed"><rect x="0" width="{{ '{:.2f}'.format(chosen.true_alerts / bar * 100) }}" height="3" class="caught"/><rect x="{{ '{:.2f}'.format(chosen.true_alerts / bar * 100) }}" width="{{ '{:.2f}'.format(chosen.false_alerts / bar * 100) }}" height="3" class="false"/><rect x="{{ '{:.2f}'.format((chosen.true_alerts + chosen.false_alerts) / bar * 100) }}" width="{{ '{:.2f}'.format(chosen.missed / bar * 100) }}" height="3" class="missed"/></svg>
+  <p class="legend"><span class="k caught">Real fraud caught</span><span class="k false">False alarms</span><span class="k missed">Fraud missed</span></p>{% endif %}
 </section>
+<div class="scroll" tabindex="0" role="region" aria-label="Common thresholds">
 <table>
   <caption>Some common thresholds</caption>
   <thead><tr><th>Threshold</th><th>Alerts</th><th>Real</th><th>Missed</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
@@ -49,6 +53,7 @@ This page shows label counts, and the queue shows every alert's probability, so 
       <td>{{ pct(stored.precision) }}</td><td>{{ pct(stored.recall) }}</td><td>{{ pct(stored.f1) }}</td></tr>
   </tbody>
 </table>
+</div>
 <script src="{{ url_for('static', filename='slider.js') }}"></script>
 {% endif %}
 {% endblock %}

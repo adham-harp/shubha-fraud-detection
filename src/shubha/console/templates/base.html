@@ -6,19 +6,24 @@
 <title>{% block title %}Shubha console{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}">
 </head>
-<body>
-<header>
-  <h1>Shubha analyst console</h1>
+<body class="{% block bodyclass %}app{% endblock %}">
+{% block shell %}
+<header class="bar">
+  <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark"></span>Shubha</a>
   {% if session.get('user') %}
-  <nav><a href="{{ url_for('queue') }}">Alert queue</a> <a href="{{ url_for('threshold') }}">Threshold</a></nav>
+  <nav aria-label="Pages">
+    <a href="{{ url_for('queue') }}"{% if request.endpoint in ('queue', 'home') %} aria-current="page"{% endif %}>Alert queue</a>
+    <a href="{{ url_for('threshold') }}"{% if request.endpoint == 'threshold' %} aria-current="page"{% endif %}>Threshold</a>
+  </nav>
   <form class="inline" method="post" action="{{ url_for('logout') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit">Log out</button>
+    <button class="quiet" type="submit">Log out</button>
   </form>
   {% endif %}
 </header>
 <main>
 {% block body %}{% endblock %}
 </main>
+{% endblock %}
 </body>
 </html>
