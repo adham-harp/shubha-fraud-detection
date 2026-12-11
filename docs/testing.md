@@ -20,6 +20,7 @@ What the suite covers, by file:
 | Model, features, rules, explanations, calibration | `test_naive_bayes.py`, `test_features*.py`, `test_feature_sets.py`, `test_rules.py`, `test_explain.py`, `test_calibration.py`, `test_saved_model.py` |
 | Training, evaluation, final test-set check, experiment log | `test_train.py`, `test_evaluate.py`, `test_final_eval.py`, `test_feature_search.py`, `test_extras.py` |
 | Statistics | `test_stats.py` |
+| Error analysis (offline script: confusion counts, slices, Wilson intervals, file-name and content guard, no row data in the output) | `test_error_analysis.py` |
 | API: scoring, API key, transaction link, analyst decisions | `test_web.py`, `test_web_scorer.py`, `test_scenarios_api.py` |
 | API start-up settings | `test_web_settings.py` |
 | Analyst console: queue, login, CSRF, decisions through a real API, settings | `test_console.py`, `test_scenarios_console.py`, `test_threshold.py`, `test_scenarios_threshold.py` (threshold page), `test_dashboard.py` (dashboard: label counts per type, probability histogram, logged results, settings) |

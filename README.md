@@ -111,6 +111,16 @@ python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:50
 
 Limits to keep in mind when you read the console: PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud.
 
+## Error analysis
+
+An offline script looks at where the model and the rules go wrong, on the validation split of the training sample only (never the test set, never the held-out range):
+
+```bash
+python -m shubha.ai.error_analysis --train data/processed/train_sample.csv --out docs/error_analysis_tables.md --features v2
+```
+
+It reproduces the training validation split (stratified 80/20, seed 42), picks the strategy and threshold on that split as `shubha.ai.train` does, and writes markdown tables only: the confusion matrix, errors and precision / recall / F1 (with Wilson intervals) per transaction type, amount band, sender-account state and rule, the cases where the model and the rules disagree, and the plain-words reasons shown on the false positives. It never writes a row, an amount or an account name, refuses a file named `test_natural`, `console_range` or `clean`, and never overwrites `--out`. PaySim has no demographic attributes, so only these slices can be checked, not fairness across people.
+
 ## Analyst console
 
 The first analyst pages: log in, see the open alerts of one model version ranked by probability with their reasons, and record "fraud" or "legitimate". It is a separate Flask app (`src/shubha/console/`): it reads the database read-only and saves a decision only by calling the API's `POST /decisions` with the API key, which stays on the server and never reaches the browser. Start the scoring API first (see "Web API" below) on the console database, score some rows (see "Console data"), then, from the project root in Windows PowerShell:
