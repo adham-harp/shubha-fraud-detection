@@ -31,6 +31,7 @@ The probability is inflated because the model was trained on a sample with 6.2% 
       <button class="fraud" type="submit" name="decision" value="fraud">Confirm fraud</button>
       <button class="legit" type="submit" name="decision" value="legitimate">Mark legitimate</button>
     </form>
+    <a class="button case-link" href="{{ url_for('casefile', prediction_id=a.prediction_id, version=version) }}">Open case file</a>
   </div>
 </section>
 {% else %}

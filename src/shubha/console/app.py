@@ -16,7 +16,7 @@ from datetime import timedelta
 from flask import Flask, abort, flash, get_flashed_messages, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
 
-from shubha.console import about, dashboard, overview, queries, results, statistics_page, threshold, try_ai
+from shubha.console import about, casefile, dashboard, overview, queries, results, statistics_page, threshold, try_ai
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, make_opener, request_json
 
 MAX_BODY_BYTES = 8 * 1024
@@ -163,6 +163,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     about.register(app, needs_login)
     dashboard.register(app, db_path, needs_login, read_version, runs_log or results.DEFAULT_RUNS_LOG)
     statistics_page.register(app, needs_login)
+    casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
 
     @app.route("/queue/<int:prediction_id>/decision", methods=["POST"])
     @needs_login
