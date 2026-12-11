@@ -14,17 +14,18 @@ Rules for this video (same rules as everywhere else in the project):
 
 ## Check before recording
 
-The analyst console on the final branch (11 Dec 2026) has the login page, the alert queue with the decision buttons, the threshold page, the dashboard, "Try the AI", the statistics page and the about page (requirements FR6 to FR12 in `docs/requirements.md`). If the branch is not merged into `main` yet, record from the branch that holds them. Tick each line only after you have opened the page in the exact version you will record.
+The analyst console on the final branch (11 Dec 2026) has the login page, the Overview (pulse strip and counts), the alert queue (nav label "Alerts") with the decision buttons, the threshold page, the dashboard, "Try the AI", the statistics page and the about page (requirements FR6 to FR12 in `docs/requirements.md`). If the branch is not merged into `main` yet, record from the branch that holds them. Tick each line only after you have opened the page in the exact version you will record.
 
 | Page or item | Requirement | Tick when it exists and works in the recorded version |
 | --- | --- | --- |
 | Login page (shared password) | FR8 (access to the queue) | [ ] |
-| Alert queue with reasons and the buttons "Confirm fraud" and "Mark legitimate" | FR8, FR9 | [ ] |
-| Threshold page (slider) | FR10 | [ ] |
-| Dashboard (fraud rate by transaction type, precision, recall and F1 against the baselines) | FR6 | [ ] |
-| "Try the AI" page (enter a transaction, see verdict, probability, reasons) | FR7 | [ ] |
-| Statistics page (distribution fit, confidence intervals, tests, interpretation) | FR11 | [ ] |
-| About page (how the model works, limits, data is synthetic) | FR12 | [ ] |
+| Overview (pulse strip, four counts, decisions collected) | FR8 (home page of the queue) | [ ] |
+| Alert queue ("Alerts" in the menu) with reasons and the buttons "Confirm fraud" and "Mark legitimate" | FR8, FR9 | [ ] |
+| Threshold page ("What-if" in the menu; slider) | FR10 | [ ] |
+| Dashboard ("Performance" in the menu; fraud rate by transaction type, precision, recall and F1 against the baselines) | FR6 | [ ] |
+| "Try the AI" page ("Try it" in the menu; enter a transaction, see verdict, probability, reasons) | FR7 | [ ] |
+| Statistics page ("Evidence" in the menu; distribution fit, confidence intervals, tests, interpretation) | FR11 | [ ] |
+| About page ("How it works" in the menu; how the model works, limits, data is synthetic) | FR12 | [ ] |
 | Every number on the dashboard and statistics pages matches the project documents (`docs/results.md`, `docs/feature_search.md`, `docs/statistics.md`) | rule 9 in `CLAUDE.md` | [ ] |
 
 If a page is missing in the version you record, do not show a mock-up. Cut its shot, say nothing about it, and use the time for a longer look at the queue or a second "Try the AI" example (see "If something fails" below). Do not claim a requirement that the video does not show.

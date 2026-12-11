@@ -26,6 +26,7 @@ What the suite covers, by file:
 | API start-up settings | `test_web_settings.py` |
 | Analyst console: queue, login, CSRF, decisions through a real API, settings | `test_console.py`, `test_scenarios_console.py`, `test_threshold.py`, `test_scenarios_threshold.py` (threshold page), `test_dashboard.py` (dashboard: label counts per type, probability histogram, logged results, settings) |
 | Console "Try the AI" page (strict number parsing, CSRF, every kind of API trouble, PRG, examples, real model and API) and "About" page (limits stated, no numbers) | `test_try_ai.py`, `test_about.py` |
+| Console shell and design: Overview page and sidebar sparkline (counts, pulse bars, empty states, held-out steps never shown, cache), design-independent page rules, layout rules, self-hosted fonts and the CSP word `font-src`, AA colour contrast read from `console.css` | `test_console_overview.py`, `test_console_sparkline.py`, `test_console_shell_rules.py`, `test_console_layout.py`, `test_console_fonts.py`, `test_console_contrast.py` |
 | Timing (NFR4) and the smoke-test command | `test_benchmark.py`, `test_smoke.py` |
 | Results notebook reads only the experiment log | `test_notebook_results.py` |
 | Repository hygiene (no data, no secrets) | `test_repo_hygiene.py` |

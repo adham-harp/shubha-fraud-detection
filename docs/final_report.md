@@ -263,17 +263,20 @@ A test checks that the console package does not import the model packages. The l
 
 ### 8.1 The pages
 
-The console has seven pages. Every page needs the login.
+The console has eight pages. Every page needs the login. The sidebar groups them as Work (Overview, Alerts), Analysis (Performance, What-if, Evidence) and Learn (Try it, How it works); the page titles below are the headings on the pages.
 
 | Page | Requirement | What it does |
 | --- | --- | --- |
-| Alert queue `/queue` | FR8, FR9 | Open FRAUD alerts of one model version, highest probability first (first 50 and the total), with the sender and receiver balances before and after, and the reasons. "Confirm fraud" and "Mark legitimate" save a decision through the API |
-| Dashboard `/dashboard` | FR6 | Fraud rate by type with Wilson intervals; histogram of the logged probabilities; precision, recall and F1 of the baselines and nb-v3 read from the logged final test runs. Each chart is drawn on the server as SVG and has a table |
-| Threshold `/threshold` | FR10 | A slider shows alerts, false alarms, missed fraud, precision, recall, F1 and alerts per day for a threshold. It explores; it does not change the model |
-| Statistics `/statistics` | FR11 | Distribution fits, intervals, the tests, the correlation and the regression of Section 5, each with a plain-words reading; read from a file written by `stats_report` |
-| Try the AI `/try` | FR7 | A plain-words form (type, amount, balances) sent to `POST /score`; shows the verdict, the probability with a note that it is inflated, and the reasons |
-| About `/about` | FR12 | Fixed text: how the model works, the limits, the data is synthetic |
+| Overview `/overview` | FR8 (home page) | The pulse strip (one bar per scored transaction of the newest model version, the newest on the right, alerts tall with a cap), four counts read from `predictions_log` and `transactions` for steps 1 to 250 only (scored, alerts raised, alerts decided, and the share that needed a person with its formula), the Score / Triage / Learn sequence, and the decisions collected. It never reads the labels |
+| Alert queue `/queue` (menu: Alerts) | FR8, FR9 | Open FRAUD alerts of one model version, highest probability first (first 50 and the total), with the sender and receiver balances before and after, and the reasons. "Confirm fraud" and "Mark legitimate" save a decision through the API |
+| Dashboard `/dashboard` (menu: Performance) | FR6 | Fraud rate by type with Wilson intervals; histogram of the logged probabilities; precision, recall and F1 of the baselines and nb-v3 read from the logged final test runs. Each chart is drawn on the server as SVG and has a table |
+| Threshold `/threshold` (menu: What-if) | FR10 | A slider shows alerts, false alarms, missed fraud, precision, recall, F1 and alerts per day for a threshold. It explores; it does not change the model |
+| Statistics `/statistics` (menu: Evidence) | FR11 | Distribution fits, intervals, the tests, the correlation and the regression of Section 5, each with a plain-words reading; read from a file written by `stats_report` |
+| Try the AI `/try` (menu: Try it) | FR7 | A plain-words form (type, amount, balances) sent to `POST /score`; shows the verdict, the probability with a note that it is inflated, and the reasons |
+| About `/about` (menu: How it works) | FR12 | Fixed text: how the model works, the limits, the data is synthetic |
 | Login `/login` | | Shared password |
+
+![Overview. Made with the demo data set (invented, synthetic, NOT PaySim): the strip and the counts are those of the invented rows and the three decisions were made by hand for the screenshot.](figures/console_overview.png){width=12cm}
 
 ::: pair
 ![Alert queue. Made with the demo data set (invented, synthetic, NOT PaySim): the numbers on it are not results of this project.](figures/console_queue.png){width=100%}
