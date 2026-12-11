@@ -111,16 +111,6 @@ python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:50
 
 Limits to keep in mind when you read the console: PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud.
 
-## One-command console
-
-For a local demo, one command starts the API, scores the first steps of the console range and starts the analyst console (double-click `run_console.bat`, or from the project root):
-
-```bash
-python -m shubha.run_console
-```
-
-It builds `data/console.db` from the console range if it does not exist (it needs `data/processed/test_natural.csv` from the sampling step), starts the API with a fresh random key, scores steps 1 to 100 (`--steps`, rows already scored are skipped), starts the console on `http://127.0.0.1:5001`, prints this run's random password (or uses `SHUBHA_CONSOLE_PASSWORD` if you set it, 12+ characters) and opens the browser. Ctrl+C stops the two programs it started; the database and the decisions stay. Logs are in `data/run_logs/`. Options: `--model`, `--db`, `--steps`, `--no-replay`, `--no-browser`, `--api-port`, `--console-port`. It is a local demo launcher only (127.0.0.1, cookie allowed over plain http): for anything else use the separate commands below.
-
 ## Analyst console
 
 The first analyst pages: log in, see the open alerts of one model version ranked by probability with their reasons, and record "fraud" or "legitimate". It is a separate Flask app (`src/shubha/console/`): it reads the database read-only and saves a decision only by calling the API's `POST /decisions` with the API key, which stays on the server and never reaches the browser. Start the scoring API first (see "Web API" below) on the console database, score some rows (see "Console data"), then, from the project root in Windows PowerShell:
