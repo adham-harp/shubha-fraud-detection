@@ -7,7 +7,6 @@ Every message shown to the analyst is a fixed sentence: nothing from the API, th
 is ever put into a page.
 """
 import hmac
-import re
 import secrets
 import sqlite3
 import time
@@ -23,7 +22,7 @@ MAX_BODY_BYTES = 8 * 1024
 MAX_ID = 2**63 - 1
 SESSION_HOURS = 8
 DECISIONS = ("fraud", "legitimate")
-VERSION_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,100}", re.ASCII)
+VERSION_PATTERN = queries.VERSION_PATTERN
 MESSAGES = {
     200: ("ok", "Decision saved."),
     404: ("bad", "This alert is not in the queue any more."),

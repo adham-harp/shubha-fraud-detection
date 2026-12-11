@@ -28,6 +28,8 @@ def register(app, db_path, needs_login, read_version):
     @app.route("/threshold")
     @needs_login
     def threshold():
+        if len(request.args.getlist("version")) > 1:
+            abort(400)
         version = read_version()
         text, value = read_threshold()
         if not version:
@@ -35,10 +37,11 @@ def register(app, db_path, needs_login, read_version):
         grid = [value, *metrics.PRESETS]
         found = metrics.counts(db_path, version, grid)
         if found["rows"] == 0:
-            return render_template("threshold.html", version=version, empty=True, t=text)
+            return render_template("threshold.html", version=version, empty=True, t=text, first_step=metrics.CONSOLE_STEPS[0],
+                                   last_step=metrics.CONSOLE_STEPS[1])
 
         def row(alerts, true_alerts):
-            return metrics.summarize(found["rows"], found["fraud"], found["steps"], alerts, true_alerts)
+            return metrics.summarize(found["fraud"], found["steps"], alerts, true_alerts)
 
         chosen = row(*found["at"][0])
         presets = [{"t": f"{p:g}", "link": url_for("threshold", t=f"{p:g}", version=version),
@@ -46,4 +49,5 @@ def register(app, db_path, needs_login, read_version):
         return render_template(
             "threshold.html", version=version, empty=False, t=text, rows=found["rows"], fraud=found["fraud"],
             steps=found["steps"], chosen=chosen, presets=presets, stored=row(*found["stored"]),
-            few_fraud=found["fraud"] < 10, min_steps=metrics.MIN_STEPS_PER_DAY)
+            few_fraud=found["fraud"] < 10, min_steps=metrics.MIN_STEPS_PER_DAY, first_step=metrics.CONSOLE_STEPS[0],
+            last_step=metrics.CONSOLE_STEPS[1])

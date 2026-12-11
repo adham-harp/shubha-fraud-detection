@@ -758,8 +758,9 @@ def test_the_count_matches_the_alerts_that_can_be_shown(tmp_path):
     assert gone.status_code == 404 and "This alert is not in the queue any more." in gone.get_data(as_text=True)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a model_version outside [A-Za-z0-9._-]{1,100} (the API accepts any) is "
-                                      "chosen as the default queue, its alerts are shown, but every decision is a 400")
+@pytest.mark.xfail(strict=True, reason="KNOWN LIMIT: a model_version outside [A-Za-z0-9._-]{1,100} (the API accepts any) is "
+                                      "skipped when the default version is chosen and cannot be opened, so its alerts "
+                                      "are never shown or decided (fix: train.py refuses such names)")
 def test_an_alert_of_the_default_version_can_always_be_decided(tmp_path):
     path = tmp_path / "w.db"
     build(path, [{"p": 0.9, "version": "nb v1 (final)"}])
@@ -1206,7 +1207,7 @@ def test_a_tampered_cookie_is_ignored_and_means_logged_out(db, how):
     app = console_app_for(db)
     good = forge(app, {"user": True, "csrf": "abc"})
     payload, stamp, signature = good.split(".")
-    flip = lambda s: s[:-1] + ("A" if s[-1] != "A" else "B")
+    flip = lambda s: s[:-3] + ("A" if s[-3] != "A" else "B") + s[-2:]  # not the last character: it holds unused padding bits
     value = {
         "flip_signature": f"{payload}.{stamp}.{flip(signature)}",
         "flip_payload": f"{flip(payload)}.{stamp}.{signature}",

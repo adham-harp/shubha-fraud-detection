@@ -22,12 +22,12 @@ What the suite covers, by file:
 | Statistics | `test_stats.py` |
 | API: scoring, API key, transaction link, analyst decisions | `test_web.py`, `test_web_scorer.py`, `test_scenarios_api.py` |
 | API start-up settings | `test_web_settings.py` |
-| Analyst console: queue, login, CSRF, decisions through a real API, settings | `test_console.py`, `test_scenarios_console.py`, `test_threshold.py` (threshold page) |
+| Analyst console: queue, login, CSRF, decisions through a real API, settings | `test_console.py`, `test_scenarios_console.py`, `test_threshold.py`, `test_scenarios_threshold.py` (threshold page) |
 | Timing (NFR4) and the smoke-test command | `test_benchmark.py`, `test_smoke.py` |
 | Results notebook reads only the experiment log | `test_notebook_results.py` |
 | Repository hygiene (no data, no secrets) | `test_repo_hygiene.py` |
 
-`test_scenarios_console.py` has 4 strict `xfail` tests that document known limits of the console, to be fixed in later tasks: a model version outside `[A-Za-z0-9._-]{1,100}` cannot be decided, a text value in a numeric database column or a lone surrogate in a reason breaks the queue page, and a copied session cookie stays valid until it expires. A strict `xfail` fails the suite as soon as the bug is fixed, so the mark must then be removed.
+`test_scenarios_console.py` has 4 strict `xfail` tests that document known limits of the console, to be fixed in later tasks: a model version outside `[A-Za-z0-9._-]{1,100}` is never shown or decided, a text value in a numeric database column or a lone surrogate in a reason breaks the queue page, and a copied session cookie stays valid until it expires. A strict `xfail` fails the suite as soon as the bug is fixed, so the mark must then be removed.
 
 `test_scenarios_api.py` and `test_scenarios_data.py` hold the long scenarios: the full analyst workflow, an auth matrix over every route and method, seeded random fuzzing of the request bodies, concurrent decisions, broken databases and every combination of start-up settings.
 

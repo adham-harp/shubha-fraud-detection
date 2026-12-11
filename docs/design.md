@@ -6,7 +6,7 @@ The sources below are Mermaid, which GitHub draws automatically. When the code c
 
 ## Use-case diagram
 
-Status at M3: UC8 and UC9 exist as command-line steps (see the README). UC2 exists only as the `POST /score` API, with no page yet. UC4 exists as the `POST /decisions` API (one decision per prediction) and, with UC3, as the analyst console pages (`src/shubha/console/`: login, alert queue, decision buttons, threshold slider (FR10); the console reads the database read-only and saves decisions by calling the API). UC1, UC5 to UC7 and a page for UC2 are planned and not built.
+Status at M3: UC8 and UC9 exist as command-line steps (see the README). UC2 exists only as the `POST /score` API, with no page yet. UC4 exists as the `POST /decisions` API (one decision per prediction) and, with UC3, as the analyst console pages (`src/shubha/console/`: login, alert queue, decision buttons, threshold slider (UC5, exploratory: it does not change the model's threshold); the console reads the database read-only and saves decisions by calling the API). UC1, UC6, UC7 and a page for UC2 are planned and not built.
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
         UC2("Try the AI on a transaction (API only: POST /score)")
         UC3("Review alert queue (built: console page)")
         UC4("Record decision: fraud or legitimate (built: console page and POST /decisions)")
-        UC5("Change alert threshold (planned)")
+        UC5("Explore alert thresholds (built: console page, read-only)")
         UC6("Read statistics (planned page)")
         UC7("Read about the model (planned page)")
         UC8("Build sample and load database (built: CLI)")

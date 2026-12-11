@@ -12,7 +12,10 @@ from pathlib import Path
 from shubha.console.queries import SLICE_FILTER, TIMEOUT_SECONDS
 
 PRESETS = (0.5, 0.7, 0.9, 0.95, 0.99)
+CONSOLE_STEPS = (1, 250)     # data_split.md: only the console range is counted, never the held-out steps 251 to 743
 MIN_STEPS_PER_DAY = 24       # a daily figure needs at least one full day of steps in the slice
+# SQLite sorts text above every number: a damaged non-numeric cell must never count as an alert
+NUMERIC = "typeof(p.fraud_probability) IN ('real', 'integer')"
 ALLOWED_LABEL_COLUMNS = ("transaction_id", "is_fraud")
 
 
@@ -34,20 +37,22 @@ def _build_sql(count):
     parts = ["COUNT(*)", "COALESCE(SUM(f.is_fraud = 1), 0)", "COUNT(DISTINCT t.step)",
              "COALESCE(SUM(p.verdict = 'FRAUD'), 0)", "COALESCE(SUM(p.verdict = 'FRAUD' AND f.is_fraud = 1), 0)"]
     for _ in range(count):
-        parts.append("COALESCE(SUM(p.fraud_probability >= ?), 0)")
-        parts.append("COALESCE(SUM(p.fraud_probability >= ? AND f.is_fraud = 1), 0)")
+        parts.append("COALESCE(SUM(" + NUMERIC + " AND p.fraud_probability >= ?), 0)")
+        parts.append("COALESCE(SUM(" + NUMERIC + " AND p.fraud_probability >= ? AND f.is_fraud = 1), 0)")
     return ("SELECT " + ", ".join(parts) + " FROM predictions_log p "
             "JOIN transactions t ON t.transaction_id = p.transaction_id "
-            "JOIN fraud_labels f ON f.transaction_id = p.transaction_id WHERE " + SLICE_FILTER)
+            "JOIN fraud_labels f ON f.transaction_id = p.transaction_id WHERE t.step BETWEEN ? AND ? AND " + SLICE_FILTER)
 
 
 def counts(db_path, version, thresholds):
     """Counts for one model version at each threshold (a float; an alert is probability >= threshold).
 
+    Only transactions of the console range (steps 1 to 250) are counted, whatever the database holds.
+
     Returns {"rows", "fraud", "steps", "stored": (alerts, true_alerts), "at": [(alerts, true_alerts), ...]}.
     """
     thresholds = [float(t) for t in thresholds]
-    params = [value for t in thresholds for value in (t, t)] + [version, version]
+    params = [value for t in thresholds for value in (t, t)] + list(CONSOLE_STEPS) + [version, version]
     with closing(_connect(db_path)) as conn:
         row = conn.execute(_build_sql(len(thresholds)), params).fetchone()
     rows, fraud, steps, stored_alerts, stored_true = (int(v) for v in row[:5])
@@ -55,7 +60,7 @@ def counts(db_path, version, thresholds):
     return {"rows": rows, "fraud": fraud, "steps": steps, "stored": (stored_alerts, stored_true), "at": at}
 
 
-def summarize(rows, fraud, steps, alerts, true_alerts):
+def summarize(fraud, steps, alerts, true_alerts):
     """Numbers for one threshold. A ratio with an empty denominator is None (shown as 'n/a'), never 0."""
     false_alerts = alerts - true_alerts
     missed = fraud - true_alerts

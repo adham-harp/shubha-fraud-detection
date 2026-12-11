@@ -6,21 +6,21 @@
 {% if not version %}
 <p>No predictions have been logged yet. Score some transactions first (see the README, "Console data").</p>
 {% elif empty %}
-<p>Model version {{ version }} has no scored transactions with a known label in this database yet.</p>
+<p>Model version {{ version }} has no scored transactions with a known label in steps {{ first_step }} to {{ last_step }} of this database yet.</p>
 {% else %}
 <p class="note">Model version {{ version }}. An alert is a transaction whose fraud probability is at or above the threshold.
-Counts come from {{ rows }} scored transactions of this sample, {{ fraud }} of them real fraud.
-This sample is part of the test set, and the model's own threshold was chosen on the training validation split, so
+Counts come from {{ rows }} scored transactions of steps {{ first_step }} to {{ last_step }} (the console range), {{ fraud }} of them real fraud.
+The console range is part of the natural-rate test set, and the model's own threshold was chosen on the training validation split, so
 use this page to explore, not to choose a new threshold. Thresholds per client and cost-based thresholds are not covered here.
 The probability is inflated because the model was trained on a sample with 6.2% fraud, and PaySim is synthetic.
-Looking at this page shows you label counts: after that you no longer decide on the queue blind.</p>
+This page shows label counts, and the queue shows every alert's probability, so by comparing two neighbouring thresholds you can work out the true label of single alerts. Decisions made after looking at this page are not independent of the labels and should not be used as training labels.</p>
 {% if few_fraud %}<p class="msg bad">Only {{ fraud }} fraud cases in this sample: percentages are very uncertain.</p>{% endif %}
 <form id="threshold-form" method="get" action="{{ url_for('threshold') }}">
   <input type="hidden" name="version" value="{{ version }}">
   <label for="t">Threshold <output id="t-out">{{ '{:.2f}'.format(t | float) }}</output></label>
   <input id="t" name="t" type="range" min="0" max="1" step="0.01" value="{{ t }}">
   <button type="submit">Show</button>
-  <span class="note">Starting value 0.50 is not the model's saved threshold.</span>
+  <span class="note">The slider always starts at 0.50; it is not read from the model.</span>
 </form>
 <section class="alert">
   <h2>At {{ '{:.2f}'.format(t | float) }}</h2>
@@ -34,7 +34,7 @@ Looking at this page shows you label counts: after that you no longer decide on 
     <div><span>F1</span> {{ pct(chosen.f1) }}</div>
     <div><span>Alerts per day</span>
       {% if chosen.alerts_per_day is none %}needs at least {{ min_steps }} hours of data
-      {% else %}{{ '{:,.1f}'.format(chosen.alerts_per_day) }} in this sample (20% of the wallet's volume){% endif %}</div>
+      {% else %}{{ '{:,.1f}'.format(chosen.alerts_per_day) }} in this sample (the console range is only a part of the wallet's volume){% endif %}</div>
   </div>
 </section>
 <table>
