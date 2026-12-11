@@ -7,6 +7,7 @@ leak check, the page without JavaScript, and slider.js itself (run under node wh
 Everything lives in tmp_path; no test reads data/ or a real database, none sleeps, all randomness is seeded.
 """
 import json
+import os
 import random
 import re
 import shutil
@@ -464,7 +465,8 @@ def test_garbage_file_is_a_friendly_error_on_the_threshold_page(tmp_path):
 def test_database_path_with_odd_characters(tmp_path):
     folder = tmp_path / "we ird #dir"
     folder.mkdir()
-    path = folder / "q?%20é#.db"
+    mark = "" if os.name == "nt" else "?"      # a question mark is not allowed in a Windows file name
+    path = folder / f"q{mark}%20é#.db"
     build_db(path, HAND)
     got = chosen(console_for(path).get("/threshold?t=0.8").get_data(as_text=True))
     assert got[:4] == ("3", "2", "1", "1")
@@ -775,7 +777,7 @@ def test_headers_on_the_static_script(tmp_path):
     assert "javascript" in response.content_type
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert "script-src 'self'" in response.headers["Content-Security-Policy"]
-    assert response.get_data(as_text=True) == (CONSOLE / "static" / "slider.js").read_text("utf-8")
+    assert response.data == (CONSOLE / "static" / "slider.js").read_bytes()   # bytes: a Windows checkout may have CRLF
 
 
 def test_static_is_open_without_login_but_threshold_redirects(tmp_path):
