@@ -12,6 +12,8 @@
                            the working directory). A missing file is not an error: the dashboard then says that no
                            results are logged. It must be a file path, not a folder.
   SHUBHA_CONSOLE_INSECURE_COOKIE=1  lets the session cookie travel over plain http (local development only)
+  SHUBHA_DEMO              optional, 1 or 0 (default 0): 1 shows the banner "DEMO DATA - not PaySim" on every page
+                           (set by the Docker demo, whose database holds invented rows)
 The three secrets must differ from each other. A wrong setting stops the start; messages never contain a secret.
 """
 import sqlite3
@@ -90,6 +92,14 @@ def load_settings(env):
             "secure_cookie": env.get("SHUBHA_CONSOLE_INSECURE_COOKIE") != "1"}
 
 
+def read_demo(env):
+    """SHUBHA_DEMO: True for 1, False for 0 or unset; anything else stops the start (a typo must not hide the banner)."""
+    value = env.get("SHUBHA_DEMO", "").strip()
+    if value not in ("", "0", "1"):
+        raise ConfigError("SHUBHA_DEMO must be 1 or 0 (or unset).")
+    return value == "1"
+
+
 def warn_if_api_down(api_url, log):
     """One GET /health with a short wait: log a warning and go on. The queue still works without the API."""
     try:
@@ -103,6 +113,6 @@ def warn_if_api_down(api_url, log):
 
 def app_from_env(env):
     settings = load_settings(env)
-    app = create_console(**settings, runs_log=load_runs_log(env))
+    app = create_console(**settings, runs_log=load_runs_log(env), demo=read_demo(env))
     warn_if_api_down(settings["api_url"], app.logger)
     return app

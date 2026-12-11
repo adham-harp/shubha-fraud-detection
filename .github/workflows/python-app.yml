@@ -36,3 +36,46 @@ jobs:
 
       - name: Run tests
         run: pytest
+
+  docker:
+    # builds the image and starts the whole stack with the DEMO data and random secrets made on the runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make three different random secrets (.env is not committed and never printed)
+        run: |
+          {
+            echo "SHUBHA_API_KEY=$(openssl rand -hex 24)"
+            echo "SHUBHA_CONSOLE_SECRET=$(openssl rand -hex 32)"
+            echo "SHUBHA_CONSOLE_PASSWORD=$(openssl rand -hex 12)"
+          } > .env
+
+      - name: Check the compose file
+        run: docker compose --profile setup config --quiet
+
+      - name: Build the image
+        run: docker compose build
+
+      - name: Build the demo database in the named volume
+        run: docker compose run --rm build-db
+
+      - name: Start the stack and wait until it is healthy
+        run: docker compose up --wait --wait-timeout 240
+
+      - name: Check the API and the console
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:5000/health
+          echo
+          curl --fail --silent --show-error http://127.0.0.1:5001/login | grep --quiet "DEMO DATA - not PaySim"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST http://127.0.0.1:5000/score)" = "401"
+          docker compose ps
+
+      - name: Show the logs if something failed
+        if: failure()
+        run: docker compose logs --no-color --tail 100
+
+      - name: Stop everything and delete the volume
+        if: always()
+        run: docker compose down -v

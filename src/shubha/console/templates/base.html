@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}">
 </head>
 <body class="{% block bodyclass %}app{% endblock %}">
+{% if demo_mode %}<div class="demo-banner" role="status">DEMO DATA - not PaySim</div>{% endif %}
 {% block shell %}
 <header class="bar">
   <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark"></span>Shubha</a>

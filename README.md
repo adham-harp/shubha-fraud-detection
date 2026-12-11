@@ -43,7 +43,7 @@ Reference: E. A. Lopez-Rojas, A. Elmir and S. Axelsson, "PaySim: A financial mob
 
 ## Requirements
 
-Python 3.12 or later (the tests pass on 3.12, 3.13 and 3.14).
+Python 3.12 or later (the tests pass on 3.12, 3.13 and 3.14). (`requirements.txt` is the development set; the Docker image installs only `requirements-runtime.txt`, see "Docker".)
 
 ## Installation
 
@@ -275,13 +275,83 @@ pytest tests/test_web.py tests/test_web_scorer.py
 
 To check a running API end to end, start it and run `python -m shubha.web.smoke --url http://127.0.0.1:5000 --db data/shubha.db` with the same `SHUBHA_API_KEY`. It prints PASS or FAIL for each scenario. [`docs/testing.md`](docs/testing.md) lists every scenario, how to test by hand and how each task is reviewed.
 
+## Docker
+
+A reproducible local demo of the whole stack (API, scoring, analyst console) in containers. Needs Docker with the Compose plugin (`docker compose version`). Nothing from your Python installation or your `data/` folder is used: the image is built from `Dockerfile`, installs the exact versions in `requirements-runtime.txt` + `constraints.txt` (the runtime packages only: no pytest, notebooks or plotting libraries), installs `shubha` as a normal package (not editable), contains `models/nb_v3.json` and `experiments/runs.jsonl`, and makes its own DEMO data while it is built.
+
+**Local demo only.** The demo data is invented (`python -m shubha.demo_data`, 5,000 rows, steps 1 to 250, seed 7): it has the same columns as PaySim but is NOT PaySim, its fraud is a made-up 3% of the rows, and nothing shown by the demo console may be quoted as a result of this project. The console shows the banner "DEMO DATA - not PaySim" on every page. There is no HTTPS, the console has one shared password, and the login cookie is allowed over plain http (`SHUBHA_CONSOLE_INSECURE_COOKIE=1`, local use only). Do not put this on a server.
+
+### Start (Linux, macOS, Windows PowerShell: the Docker commands are the same)
+
+1. Make the settings file and put three different random secrets into it:
+   ```bash
+   cp .env.example .env            # PowerShell: Copy-Item .env.example .env
+   ```
+   Open `.env` and replace the three `REPLACE_ME` values (`SHUBHA_API_KEY` 16+ characters, `SHUBHA_CONSOLE_SECRET` 32+, `SHUBHA_CONSOLE_PASSWORD` 12+, all different; `.env.example` shows ways to make them). The placeholders are too short on purpose: nothing starts until you replace them. `.env` is ignored by git and by the image build.
+2. Build the image (the first build downloads the base image and the packages):
+   ```bash
+   docker compose build
+   ```
+3. Build the database once, in the named volume `shubha_db`, from the DEMO data inside the image. It refuses to run again on an existing database, so analyst decisions are never overwritten:
+   ```bash
+   docker compose run --rm build-db
+   ```
+4. Start the API, score the first 100 steps through it and start the console, and wait until everything is healthy:
+   ```bash
+   docker compose up --wait
+   ```
+5. Open http://127.0.0.1:5001 and log in with the value of `SHUBHA_CONSOLE_PASSWORD` from your `.env`. The API answers on http://127.0.0.1:5000 (`GET /health` needs no key; `POST /score` needs `Authorization: Bearer <SHUBHA_API_KEY>`). Logs: `docker compose logs -f api console`; what the scorer did: `docker compose logs scorer`.
+
+Running `docker compose up --wait` again keeps the database and the decisions; the scorer skips rows that already have a prediction.
+
+### Stop and clean up
+
+```bash
+docker compose down        # stops and removes the containers; the database volume (and every decision) stays
+docker compose down -v     # also deletes the database volume: the next start needs `run --rm build-db` again
+docker image rm shubha:local
+```
+
+### Use your own CSV instead of the DEMO data
+
+Only the console range is allowed (steps 1 to 250 of the natural-rate test set, made by `python -m shubha.console_range`, see "Console data"; `replay_score` refuses a database with other steps). The folder holding the CSV is mounted read-only at `/input`; use the second compose file on every command, and start from an empty volume (`docker compose down -v` first if you already ran the demo):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.real-data.yml run --rm build-db
+docker compose -f docker-compose.yml -f docker-compose.real-data.yml up --wait
+```
+
+By default it reads `./data/processed/console_range.csv`; set `SHUBHA_INPUT_DIR` and `SHUBHA_INPUT_CSV` (path inside the container, `/input/...`) in `.env` for another place. The banner is off in this mode. Real data stays on your computer: `.dockerignore` keeps `data/`, `*.csv` and `*.db` out of the image.
+
+### Ports, settings and mounts
+
+| What | Value |
+| --- | --- |
+| API | `127.0.0.1:5000` on your computer (change with `SHUBHA_API_PORT`); not reachable from other computers |
+| Console | `127.0.0.1:5001` (change with `SHUBHA_CONSOLE_PORT`); not reachable from other computers |
+| `SHUBHA_API_KEY` (required) | API key, 16+ characters; the console and the scorer send it to the API |
+| `SHUBHA_CONSOLE_SECRET` (required) | signs the console session cookie, 32+ characters |
+| `SHUBHA_CONSOLE_PASSWORD` (required) | the analysts' shared password, 12+ characters |
+| `SHUBHA_REPLAY_STEPS` | steps the scorer sends through the API, default `1-100` (1 to 250) |
+| `SHUBHA_CONSOLE_INSECURE_COOKIE` | default `1` (plain http on this computer). Set `0` only behind an https proxy |
+| Set by the compose file, not by you | `SHUBHA_DB=/data/shubha.db`, `SHUBHA_MODEL=/app/models/nb_v3.json`, `SHUBHA_API_URL=http://api:5000` with `SHUBHA_CONSOLE_ALLOW_REMOTE_API=1` (plain http on the private compose network), `SHUBHA_DEMO=1`, `SHUBHA_RUNS_LOG=/app/experiments/runs.jsonl` (the experiment log inside the image, for the dashboard page) |
+| Volume `shubha_db` at `/data` | the SQLite file; read-write for `build-db` and the API, read-only for the scorer and the console. A named volume on purpose: do not bind-mount the database from a Windows or network folder (SQLite locking) |
+| `/demo/demo.csv` | the DEMO data inside the image (read-only) |
+| `./data/processed` at `/input` | only with `docker-compose.real-data.yml`; read-only, used by `build-db` only |
+
+The containers run as a non-root user with a read-only file system, no extra Linux capabilities and no new privileges. The API and the console each run one gunicorn worker with four threads (SQLite allows one writer at a time). Secrets are visible to anyone who can run `docker inspect` on your machine. `requirements-runtime.txt` lists what the image installs (the app's imports only); `requirements.txt` is the development set.
+
+CI builds the image and starts this stack with random secrets on every pull request (`docker` job in `.github/workflows/python-app.yml`).
+
 ## Repository layout
 
 ```
 README.md          Installation and execution instructions
 CONTRIBUTING.md    Team rules: Git, pull requests, code review
 ROADMAP.md         What is built now and what comes next
-requirements.txt   Python dependencies
+requirements.txt   Python dependencies (development)
+requirements-runtime.txt, constraints.txt   What the Docker image installs, with exact versions
+Dockerfile, docker-compose*.yml, .env.example, .dockerignore   Docker demo (see "Docker")
 pyproject.toml     Package metadata (pip install -e .)
 .github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary

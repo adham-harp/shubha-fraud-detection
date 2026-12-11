@@ -223,3 +223,9 @@ svg.chart .s2, .swatch.s2 { fill:var(--s2); background:var(--s2); }
 svg.chart .s3, .swatch.s3 { fill:var(--s3); background:var(--s3); }
 ul.legend { list-style:none; display:flex; flex-wrap:wrap; gap:4px 16px; padding:0; margin:4px 0; font-size:14px; }
 .swatch { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:middle; }
+
+/* Demo banner */
+:root { --demo-bg:#fff3cd; --demo-text:#664d03; }
+@media (prefers-color-scheme: dark) { :root { --demo-bg:#4d3b00; --demo-text:#ffe69c; } }
+.demo-banner { background:var(--demo-bg); color:var(--demo-text); text-align:center; font-weight:700; padding:6px 12px;
+               border-bottom:1px solid var(--demo-text); }

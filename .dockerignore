@@ -1,0 +1,37 @@
+# The build context holds only what the image needs (see the Dockerfile). Everything else stays out,
+# in particular data, databases, secrets and the git history.
+# (In a .dockerignore a pattern without "**/" only matches at the top level of the folder.)
+.git
+.gitignore
+.github
+.claude
+.venv
+venv
+.env
+.env.*
+!.env.example
+data/
+docs/
+docs/*.pdf
+notebooks/
+tests/
+build/
+dist/
+experiments/feature_search/
+bundles/
+**/bundles
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/.pytest_cache
+**/.ipynb_checkpoints
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite3
+**/*.csv
+**/*.pkl
+**/*.pickle
+**/*.zip
+.vscode/
+.idea/

@@ -34,10 +34,11 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
 
 
 def create_console(db_path, api_url, api_key, secret_key, password, *, opener=None, secure_cookie=True,
-                   login_delay=1.0, runs_log=None):
+                   login_delay=1.0, runs_log=None, demo=False):
     """opener is for tests; the default never uses a proxy and never follows a redirect (the key must not leave).
 
     runs_log is the experiment log file the dashboard reads (default experiments/runs.jsonl); it may be missing.
+    demo=True puts the banner "DEMO DATA - not PaySim" on every page (the Docker demo database is invented).
     """
     for name, value in (("api_url", api_url), ("api_key", api_key), ("secret_key", secret_key),
                         ("password", password)):
@@ -95,6 +96,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         return bool(saved) and hmac.compare_digest(sent.encode("utf-8"), saved.encode("utf-8"))
 
     app.jinja_env.globals["csrf_token"] = csrf_token
+    app.jinja_env.globals["demo_mode"] = bool(demo)
 
     def needs_login(view):
         def wrapped(*args, **kwargs):

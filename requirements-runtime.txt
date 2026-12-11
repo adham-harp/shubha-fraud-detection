@@ -1,0 +1,9 @@
+# What the Docker image installs (the API, the console and the one-shot tools). requirements.txt is for development:
+# it adds pytest, notebooks, plotting and model-comparison packages that the running app never imports.
+# statsmodels and scikit-learn are only used by notebooks and are not installed in the image.
+# Exact versions come from constraints.txt (pip install -r requirements-runtime.txt -c constraints.txt).
+flask>=3.0
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+gunicorn==23.0.0
