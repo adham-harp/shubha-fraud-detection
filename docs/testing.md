@@ -10,7 +10,7 @@ From the project root, with the virtual environment active:
 python -m pytest
 ```
 
-Every test must pass before a commit (CLAUDE.md rule 3). GitHub Actions runs the same suite on Python 3.10 for every pull request.
+Every test must pass before a commit (CLAUDE.md rule 3). GitHub Actions runs the same suite on Python 3.12 and 3.14 for every pull request.
 
 What the suite covers, by file:
 
@@ -104,4 +104,4 @@ Each task goes through the same steps. The agent definitions are in `.claude/age
 | Before the commit | `judge` | Opus | Checks every finding against the code, rules each one confirmed or rejected, and gives READY TO COMMIT or NOT READY |
 | Searching | `Explore` | Haiku | Finds files and usages; never judges code |
 
-Nothing is committed until the judge says READY TO COMMIT and the full suite passes on Python 3.10.
+Nothing is committed until the judge says READY TO COMMIT and the full suite passes on Python 3.12 and 3.14.

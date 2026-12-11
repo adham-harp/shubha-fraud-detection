@@ -58,7 +58,7 @@ If `git status` shows one of them, stop and tell Adham.
 
 ## 6. Code style
 
-- Python 3.10+, clear names, short functions, a one-line docstring on each function.
+- Python 3.12+, clear names, short functions, a one-line docstring on each function.
 - Code lives in `src/shubha/`, tests in `tests/` (file names start with `test_`).
 - Notebooks go in `notebooks/` and must run top to bottom.
 - Every new function that has logic gets a test. The project needs at least 10 tests in total.
