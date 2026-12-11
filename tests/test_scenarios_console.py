@@ -10,6 +10,7 @@ import http.client
 import http.cookiejar
 import io
 import json
+import os
 import logging
 import re
 import sqlite3
@@ -813,9 +814,11 @@ def test_database_file_removed_while_the_console_runs_gives_a_503_not_a_500(tmp_
 
 
 def test_database_path_with_spaces_unicode_and_url_characters(tmp_path):
-    folder = tmp_path / "we ird #? %41 \u00e9\u0627"
+    # Windows file names cannot hold a question mark; '#' and '%' are the URL-special ones that matter here
+    mark = "" if os.name == "nt" else "?"
+    folder = tmp_path / f"we ird #{mark} %41 \u00e9\u0627"
     folder.mkdir()
-    path = folder / "d b#1?.db"
+    path = folder / f"d b#1{mark}.db"
     build(path, [{"p": 0.9, "sender": "CODD"}])
     client = make_console(path)
     login(client)
