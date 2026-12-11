@@ -701,6 +701,7 @@ def metrics_axis_width():
 
 def test_the_charts_have_aria_labels_and_a_table_each(data_db, runs):
     page = open_page(data_db[0], runs)[1].get_data(as_text=True)
+    page = re.sub(r'<figure class="spark">.*?</figure>', "", page, flags=re.S)  # the sparkline is no chart
     assert page.count('role="img"') == 3 and page.count("<table>") == 4
     for n in (1, 2, 3):
         assert (f'aria-labelledby="c{n}-title c{n}-desc"' in page and f'id="c{n}-title"' in page

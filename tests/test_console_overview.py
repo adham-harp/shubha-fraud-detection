@@ -153,7 +153,13 @@ def test_only_typed_predictions_is_the_same_empty_state(tmp_path):
 
 # ---------------------------------------------------------------- the pulse strip
 
-def bars(html):
+def bars(html, scope="pulse-svg"):
+    """The bars of one strip: the Overview's pulse strip by default, or the sidebar sparkline (scope 'spark')."""
+    pattern = r'<svg class="pulse-svg".*?</svg>' if scope == "pulse-svg" else r'<figure class="spark">.*?</figure>'
+    block = re.search(pattern, html, re.S)
+    if block is None:
+        return []
+    html = block.group(0)
     pattern = r'<rect class="bar (r0|r1|r2|hit)" x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/>'
     return re.findall(pattern, html)
 
