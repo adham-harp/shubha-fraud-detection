@@ -15,7 +15,18 @@ import math
 from flask import abort, render_template, request
 
 from shubha.console import metrics, queries, results
-from shubha.stats import wilson_interval
+
+
+_Z95 = 1.959963984540054  # the 97.5th percentile of the normal curve; the console does not import scipy
+
+
+def wilson_interval(successes, rows):
+    """The 95% Wilson interval of a proportion. It matches shubha.stats.wilson_interval (a test compares the two)."""
+    p = successes / rows
+    den = 1 + _Z95 * _Z95 / rows
+    centre = (p + _Z95 * _Z95 / (2 * rows)) / den
+    spread = _Z95 / den * math.sqrt(p * (1 - p) / rows + _Z95 * _Z95 / (4 * rows * rows))
+    return max(0.0, centre - spread), min(1.0, centre + spread)
 
 MAX_LABEL_CHARS = 24
 NICE_RATES = (0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0)

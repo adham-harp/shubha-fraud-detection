@@ -21,6 +21,7 @@ What the suite covers, by file:
 | Training, evaluation, final test-set check, experiment log | `test_train.py`, `test_evaluate.py`, `test_final_eval.py`, `test_feature_search.py`, `test_extras.py` |
 | Statistics | `test_stats.py` |
 | Error analysis (offline script: confusion counts, slices, Wilson intervals, file-name and content guard, no row data in the output) | `test_error_analysis.py` |
+| Correlation and regression (against scipy, statsmodels, hand values, seeded simulations), statistics report command, Statistics page (login, empty states, hostile JSON, CSP rules, wheel contents) | `test_stats_regression.py`, `test_stats_report.py`, `test_statistics_page.py` |
 | API: scoring, API key, transaction link, analyst decisions | `test_web.py`, `test_web_scorer.py`, `test_scenarios_api.py` |
 | API start-up settings | `test_web_settings.py` |
 | Analyst console: queue, login, CSRF, decisions through a real API, settings | `test_console.py`, `test_scenarios_console.py`, `test_threshold.py`, `test_scenarios_threshold.py` (threshold page), `test_dashboard.py` (dashboard: label counts per type, probability histogram, logged results, settings) |

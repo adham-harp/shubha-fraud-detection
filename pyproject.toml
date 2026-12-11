@@ -11,7 +11,7 @@ requires-python = ">=3.12"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js"]
+"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js", "data/*.json"]
 "shubha.db" = ["schema.sql"]
 
 [tool.pytest.ini_options]

@@ -136,6 +136,12 @@ def test_every_third_party_import_of_the_package_is_in_the_runtime_requirements(
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 imported.add(node.module.split(".")[0])
     third_party = {name for name in imported if name not in sys.stdlib_module_names}
+    # statsmodels is imported lazily by shubha.stats for the offline regression only; the image does not install it
+    # and nothing the API or console loads may import it (the next test checks that for the console).
+    users = [str(path.relative_to(ROOT)) for path in (ROOT / "src" / "shubha").rglob("*.py")
+             if "statsmodels" in path.read_text(encoding="utf-8") and re.search(r"^\s*(import|from) statsmodels", path.read_text(encoding="utf-8"), re.M)]
+    assert users == [str(Path("src/shubha/stats.py"))], users
+    third_party.discard("statsmodels")
     assert third_party <= allowed, f"not in requirements-runtime.txt: {sorted(third_party - allowed)}"
 
 
@@ -159,7 +165,7 @@ def test_package_data_lists_the_non_python_files_the_installed_package_reads():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"shubha.db" = ["schema.sql"]' in pyproject
     assert (ROOT / "src" / "shubha" / "db" / "schema.sql").is_file()
-    assert '"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js"]' in pyproject
+    assert '"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js", "data/*.json"]' in pyproject
 
 
 # ---------------------------------------------------------------- docker-compose.yml

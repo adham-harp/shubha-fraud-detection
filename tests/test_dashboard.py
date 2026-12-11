@@ -857,3 +857,11 @@ def test_a_database_with_100k_scored_rows(tmp_path, runs, capsys):
     assert [int(r[1]) for r in histogram[1:]] == want_hist
     with capsys.disabled():
         print(f"\n[dashboard] {n + 1} scored rows: GET /dashboard took {elapsed:.2f} s")
+
+
+def test_the_console_wilson_interval_matches_the_statistics_module():
+    from shubha.console.dashboard import wilson_interval as console_wilson
+    from shubha.stats import wilson_interval as reference
+
+    for k, n in [(0, 5), (1, 5), (5, 5), (3, 250), (0, 1), (1, 1), (7, 10_000), (9_999, 10_000), (131, 10_000_000)]:
+        assert console_wilson(k, n) == pytest.approx(reference(k, n), abs=1e-12)
