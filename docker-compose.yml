@@ -58,6 +58,7 @@ services:
   # One-shot: sends the stored rows (steps 1-100 by default) through POST /score, so the console has alerts.
   # Rows that already have a prediction of this model version are skipped, so running it again is safe.
   scorer:
+    &scorer
     <<: *shubha
     command:
       - python
@@ -81,6 +82,30 @@ services:
         condition: service_healthy
     healthcheck:
       disable: true
+
+  # Optional, for a live demo (profile "live", so `docker compose up --wait` never starts it): the same scorer,
+  # read-only on the same database like `scorer`, but slow (0.2 seconds after each row) and over steps 101-250, so
+  # the console's Overview and Alerts pages visibly fill while it runs. Start it once the stack is up:
+  #   docker compose run --rm scorer-live
+  # Rows that already have a prediction of this model version are skipped, so running it again is safe.
+  scorer-live:
+    <<: *scorer
+    profiles: ["live"]
+    command:
+      - python
+      - -m
+      - shubha.replay_score
+      - --db
+      - /data/shubha.db
+      - --api-url
+      - http://api:5000
+      - --allow-remote
+      - --model-version
+      - nb-v3
+      - --steps
+      - 101-250
+      - --pace
+      - "0.2"
 
   console:
     <<: *shubha

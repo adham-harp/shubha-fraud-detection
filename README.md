@@ -110,7 +110,7 @@ python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:50
 
 1. `shubha.console_range` reads `data/processed/test_natural.csv`, keeps only steps 1 to 250 and writes a new CSV. It refuses an input named `train_sample.csv` or `clean.csv` (also through a link), an existing output file and an output folder that does not exist, and a bad output never gets the final file name.
 2. `data/console.db` is a separate database from `data/shubha.db` (the training sample): the transaction ids differ, so never point one tool at the other file. The loader only creates a new database. `--rebuild` deletes the whole file, including `predictions_log` and every analyst decision stored in it, so do not use it on a console database that analysts have already worked on.
-3. `shubha.replay_score` sends each stored transaction to `POST /score` with its `transaction_id`, so every prediction is saved linked to its row. Start the API first, with `SHUBHA_DB` set to the same `data/console.db`, and with `SHUBHA_API_KEY` set in both terminals (the tool reads the key only from that variable and never prints it). `--model-version` must be the version the API runs; rows that already have a prediction of that version are skipped, so a stopped run can simply be started again. Run one copy at a time: nothing in the database stops two parallel runs from logging the same transaction twice. The tool does not use a proxy, does not follow redirects, and refuses plain `http` to a non-local host unless you add `--allow-remote`. At the end it prints how many rows were scored, how many alerts (`FRAUD`) it raised and how many fraud labels the scored rows hold; with very few fraud labels, the threshold-slider numbers from that slice are unreliable.
+3. `shubha.replay_score` sends each stored transaction to `POST /score` with its `transaction_id`, so every prediction is saved linked to its row. Start the API first, with `SHUBHA_DB` set to the same `data/console.db`, and with `SHUBHA_API_KEY` set in both terminals (the tool reads the key only from that variable and never prints it). `--model-version` must be the version the API runs; rows that already have a prediction of that version are skipped, so a stopped run can simply be started again. Run one copy at a time: nothing in the database stops two parallel runs from logging the same transaction twice. The tool does not use a proxy, does not follow redirects, and refuses plain `http` to a non-local host unless you add `--allow-remote`. `--pace SECONDS` (0 to 5, default 0) waits that long after each scored transaction, for a live demo (see "Live demo" below); any other value is refused. At the end it prints how many rows were scored, how many alerts (`FRAUD`) it raised and how many fraud labels the scored rows hold; with very few fraud labels, the threshold-slider numbers from that slice are unreliable.
 
 Limits to keep in mind when you read the console: PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud.
 
@@ -315,6 +315,22 @@ A reproducible local demo of the whole stack (API, scoring, analyst console) in 
 5. Open http://127.0.0.1:5001 and log in with the value of `SHUBHA_CONSOLE_PASSWORD` from your `.env`. The API answers on http://127.0.0.1:5000 (`GET /health` needs no key; `POST /score` needs `Authorization: Bearer <SHUBHA_API_KEY>`). Logs: `docker compose logs -f api console`; what the scorer did: `docker compose logs scorer`.
 
 Running `docker compose up --wait` again keeps the database and the decisions; the scorer skips rows that already have a prediction.
+
+### Live demo (optional)
+
+To watch the console fill while rows are being scored, start the stack as above, open the Overview (`/overview`) and the Alerts page in a browser, and then, in a second terminal:
+
+```bash
+docker compose run --rm scorer-live
+```
+
+`scorer-live` is the same read-only scorer as `scorer`, but it scores steps 101 to 250 and waits 0.2 seconds after each row (`--pace 0.2`). It belongs to the compose profile `live`, so the plain `docker compose up --wait` and `docker compose config` never include it. The Overview figures and the pulse strip then move every 4 seconds, and the Alerts page shows a "N new alerts" link. Without Docker, the same thing in a second terminal (the API must run on the same database, `SHUBHA_API_KEY` set):
+
+```bash
+python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v3 --steps 101-250 --pace 0.2
+```
+
+Stop it with Ctrl+C; run it again later and it skips the rows that already have a prediction.
 
 ### Stop and clean up
 
