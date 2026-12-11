@@ -18,6 +18,7 @@
       {% if session.get('user') %}
       <details class="menu">
         <summary>{{ icon('menu') }}Menu</summary>
+        <div class="menu-panel">
         <nav class="nav" aria-label="Pages">
           <div class="nav-group"><p class="nav-label">Work</p><ul>
             {{ nav_item('overview', 'Overview', 'overview', ('overview', 'home')) }}
@@ -34,10 +35,19 @@
           </ul></div>
         </nav>
         <div class="side-foot">
+          {% set spark = sparkline() %}
+          {% if spark %}<figure class="spark">
+            <svg viewBox="0 0 120 32" preserveAspectRatio="none" role="img" aria-label="The last {{ spark.count }} scored transactions: {{ spark.alerts }} alerts">
+              <line class="base" x1="0" x2="120" y1="30.5" y2="30.5"/>
+              {% for b in spark.bars %}<rect class="bar {{ b.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% endfor %}
+            </svg>
+            <figcaption>Last {{ spark.count }} scored, {{ spark.alerts }} alert{{ '' if spark.alerts == 1 else 's' }}</figcaption>
+          </figure>{% endif %}
           <form class="inline" method="post" action="{{ url_for('logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="quiet" type="submit">{{ icon('logout') }}Log out</button>
           </form>
+        </div>
         </div>
       </details>
       {% endif %}

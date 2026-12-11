@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% from "_icons.html" import brand_mark %}
 {% block title %}Log in - Shubha console{% endblock %}
 {% block bodyclass %}entry{% endblock %}
 {% block shell %}
 <main class="entry-grid">
   <section class="entry-story" aria-label="About Shubha">
-    <p class="brand"><span class="brand-mark"></span>Shubha</p>
+    <p class="brand">{{ brand_mark() }}Shubha</p>
     <h1>Every alert explained. Every decision kept.</h1>
     <p class="lead">Shubha scores each wallet transaction, says in plain words why it looks risky, and saves your decision so the next model can learn from it.</p>
     <figure class="drain">

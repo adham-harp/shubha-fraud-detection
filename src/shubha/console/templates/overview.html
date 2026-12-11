@@ -20,19 +20,23 @@
   <h2 id="pulse-title">The latest {{ view.shown }} scored transactions</h2>
   <p class="note">Model version {{ view.version }}. Each bar is one transaction, the newest on the right. A bar is as tall as its fraud probability; an alert is the tall bar with a cap.</p>
   <div class="pulse-frame">
+    <div class="pulse-plot">
+    <div class="scale" aria-hidden="true"><span class="s100">100%</span><span class="s50">50%</span><span class="s0">0%</span></div>
     <svg class="pulse-svg" viewBox="0 0 900 180" preserveAspectRatio="none" role="img" aria-label="Pulse strip of the latest {{ view.shown }} scored transactions of model version {{ view.version }}: {{ view.shown_alerts }} alerts and {{ view.shown - view.shown_alerts }} without an alert. Alerts are the tall bars with a cap.">
       <line class="guide" x1="0" x2="900" y1="22" y2="22"/>
+      <line class="guide" x1="0" x2="900" y1="96" y2="96"/>
       {% for b in view.bars %}<rect class="bar {{ b.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% if b.cap %}<rect class="cap" x="{{ b.x }}" y="{{ b.cap.y }}" width="{{ b.width }}" height="{{ b.cap.height }}"/>{% endif %}{% endfor %}
       <line class="base" x1="0" x2="900" y1="170" y2="170"/>
     </svg>
+    </div>
+    <p class="pulse-axis"><span>Step {{ view.first_step }}</span><span>Step {{ view.last_step }}</span></p>
+    <ul class="key" aria-label="Colours of the pulse strip">
+      <li><i class="k0"></i>Probability under 25%</li>
+      <li><i class="k1"></i>25% to 60%</li>
+      <li><i class="k2"></i>60% or more, no alert</li>
+      <li><i class="khit"></i>Alert, with a cap</li>
+    </ul>
   </div>
-  <p class="pulse-axis"><span>Step {{ view.first_step }}</span><span>Step {{ view.last_step }}</span></p>
-  <ul class="key" aria-label="Colours of the pulse strip">
-    <li><i class="k0"></i>Probability under 25%</li>
-    <li><i class="k1"></i>25% to 60%</li>
-    <li><i class="k2"></i>60% or more, no alert</li>
-    <li><i class="khit"></i>Alert, with a cap</li>
-  </ul>
   <details class="table-toggle">
     <summary>Show the numbers behind the strip</summary>
     <div class="scroll" tabindex="0" role="region" aria-label="The scored transactions of the pulse strip">
@@ -52,7 +56,7 @@
   <div><dt>Transactions scored</dt><dd>{{ '{:,}'.format(view.scored) }}</dd></div>
   <div><dt>Alerts raised</dt><dd>{{ '{:,}'.format(view.alerts) }}</dd></div>
   <div><dt>Alerts decided</dt><dd>{{ '{:,}'.format(view.decided) }}</dd></div>
-  <div class="share"><dt>Needed a person</dt><dd>{{ view.share }}<small>{{ view.alerts }} alerts &divide; {{ view.scored }} scored</small></dd></div>
+  <div class="share"><dt>Needed a person</dt><dd>{{ view.share }}</dd><dd class="sub">{{ view.alerts }} alerts &divide; {{ view.scored }} scored</dd></div>
 </dl>
 
 <h2>What happens to a transaction</h2>
