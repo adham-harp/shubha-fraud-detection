@@ -2,15 +2,15 @@
 {% block title %}About - Shubha console{% endblock %}
 {% block body %}
 <div class="prose">
-<h2>About Shubha</h2>
+<h1>About Shubha</h1>
 
-<h3>What Shubha does</h3>
+<h2>What Shubha does</h2>
 <p>Shubha helps a person who looks after a mobile wallet find payments that may be fraud. It gives every transaction a
 fraud probability, says in plain words why a payment looks suspicious, and puts the suspicious ones in the alert queue,
 highest risk first. The analyst reads the reasons and decides: fraud or legitimate. Shubha stores that decision, so future
 models can learn from the analysts' work.</p>
 
-<h3>How the model works</h3>
+<h2>How the model works</h2>
 <p>The model is a Naive Bayes classifier. It looks at only three things about a payment: the type of the payment, the size
 band of the amount (low, medium, high or very high) and the state of the sender's account afterwards (emptied, nearly
 emptied, mostly spent or kept). For each of these, it compares how often that value appears in known fraud and in known
@@ -25,7 +25,7 @@ missed. The threshold page lets you explore this trade-off.</p>
 <p>Every alert comes with reasons. A reason starting with "A screening rule fired" comes from one of the three rules. A reason
 starting with "The model noticed" names a value of the payment that made the model's probability go up.</p>
 
-<h3>What you should not trust</h3>
+<h2>What you should not trust</h2>
 <ul>
   <li>The data is synthetic. Shubha was trained and tested on PaySim, a simulated data set, so nothing here says anything
       about real customers, real wallets or real fraudsters.</li>

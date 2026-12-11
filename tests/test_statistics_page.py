@@ -90,7 +90,7 @@ def test_post_is_not_allowed(tmp_path):
 def test_the_nav_has_a_statistics_link_after_the_existing_ones_and_marks_the_current_page(show):
     html = show(None).get_data(as_text=True)
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", html, re.S).group(1)
-    assert nav.index("Alert queue") < nav.index("Threshold") < nav.index("Statistics")
+    assert nav.index("Alerts") < nav.index("What-if") < nav.index("Evidence")
     assert 'href="/statistics" aria-current="page"' in nav
 
 

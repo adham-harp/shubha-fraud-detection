@@ -480,15 +480,16 @@ def test_the_dashboard_needs_login(data_db, runs):
 def test_the_queue_stays_the_home_page_and_the_nav_marks_the_current_page(data_db, runs):
     client = make_console(data_db[0], runs_log=runs)
     response = login(client)
-    assert response.headers["Location"].endswith("/queue")
+    assert response.headers["Location"].endswith("/overview")
     page = client.get("/dashboard").get_data(as_text=True)
-    assert re.search(r'<a href="/dashboard" aria-current="page">Dashboard</a>', page)
+    assert re.search(r'<a href="/dashboard" aria-current="page"><svg\b.*?</svg><span>Performance</span></a>',
+                     page, re.S)
     assert page.count("aria-current") == 1
-    assert '<a href="/queue">Alert queue</a>' in page
+    assert re.search(r'<a href="/queue"><svg\b.*?</svg><span>Alerts</span></a>', page, re.S)
     queue = client.get("/queue").get_data(as_text=True)
-    assert re.search(r'<a href="/queue" aria-current="page">Alert queue</a>',
-                     queue) and "/dashboard\" aria-current" not in queue
-    assert client.get("/").headers["Location"].endswith("/queue")
+    assert re.search(r'<a href="/queue" aria-current="page"><svg\b.*?</svg><span>Alerts</span></a>',
+                     queue, re.S) and "/dashboard\" aria-current" not in queue
+    assert client.get("/").headers["Location"].endswith("/overview")
 
 
 def test_the_label_note_and_the_honesty_texts_are_on_the_page(data_db, runs):
@@ -556,7 +557,7 @@ def test_empty_database_gives_friendly_empty_states(tmp_path, runs):
     _, response = open_page(tmp_path / "e.db", runs, "/dashboard")
     page = response.get_data(as_text=True)
     assert response.status_code == 200 and "No predictions have been logged yet" in page
-    assert "<svg" in page and page.count("<svg") == 1                 # only chart 3 (it does not need predictions)
+    assert "<svg" in page and page.count('<svg class="chart"') == 1   # only chart 3 (it does not need predictions)
 
 
 def test_version_without_rows_and_unknown_version(tmp_path, runs):
@@ -637,7 +638,7 @@ def test_hostile_type_names_are_escaped_and_nothing_is_executable(tmp_path, runs
     assert response.status_code == 200
     assert "<script" not in page and "<svg onload" not in page
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page and "&#34;&gt;&lt;svg onload=x&gt;" in page
-    assert len(re.findall(r"<svg\b", page)) == 3
+    assert len(re.findall(r'<svg class="chart"', page)) == 3
     labels = re.findall(r'<text class="label"[^>]*>([^<]*)</text>', page)
     assert labels and all(len(htmllib.unescape(label)) <= 24 for label in labels)
     assert "x" * 200 in [row[0] for row in tables(page)[0]]                          # the table keeps the full name

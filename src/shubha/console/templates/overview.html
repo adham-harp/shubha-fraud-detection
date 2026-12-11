@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Overview - Shubha console{% endblock %}
+{% block body %}
+<h1>Overview</h1>
+<p class="lead">Shubha scores every wallet transaction, explains each alert in plain words and keeps the analyst's decision, so the next model can learn from it.</p>
+{% if state == 'none' %}
+<div class="empty">
+  <p><strong>No predictions have been logged yet.</strong> Score some transactions first (see the README, "Console data"). For example, with the scoring service running:</p>
+  <p><code>{{ command }}</code></p>
+  <p class="note">Reload this page afterwards. The pulse strip fills with one bar per scored transaction.</p>
+</div>
+{% elif state == 'nothing' %}
+<div class="empty">
+  <p><strong>Model version {{ version }} has no scored transactions in steps {{ first_step }} to {{ last_step }} of this database yet.</strong></p>
+  <p>Score some rows of the console range first (see the README, "Console data"). For example, with the scoring service running:</p>
+  <p><code>{{ command }}</code></p>
+</div>
+{% else %}
+<section class="pulse" aria-labelledby="pulse-title">
+  <h2 id="pulse-title">The latest {{ view.shown }} scored transactions</h2>
+  <p class="note">Model version {{ view.version }}. Each bar is one transaction, the newest on the right. A bar is as tall as its fraud probability; an alert is the tall bar with a cap.</p>
+  <div class="pulse-frame">
+    <svg class="pulse-svg" viewBox="0 0 900 180" preserveAspectRatio="none" role="img" aria-label="Pulse strip of the latest {{ view.shown }} scored transactions of model version {{ view.version }}: {{ view.shown_alerts }} alerts and {{ view.shown - view.shown_alerts }} without an alert. Alerts are the tall bars with a cap.">
+      <line class="guide" x1="0" x2="900" y1="22" y2="22"/>
+      {% for b in view.bars %}<rect class="bar {{ b.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% if b.cap %}<rect class="cap" x="{{ b.x }}" y="{{ b.cap.y }}" width="{{ b.width }}" height="{{ b.cap.height }}"/>{% endif %}{% endfor %}
+      <line class="base" x1="0" x2="900" y1="170" y2="170"/>
+    </svg>
+  </div>
+  <p class="pulse-axis"><span>Step {{ view.first_step }}</span><span>Step {{ view.last_step }}</span></p>
+  <ul class="key" aria-label="Colours of the pulse strip">
+    <li><i class="k0"></i>Probability under 25%</li>
+    <li><i class="k1"></i>25% to 60%</li>
+    <li><i class="k2"></i>60% or more, no alert</li>
+    <li><i class="khit"></i>Alert, with a cap</li>
+  </ul>
+  <details class="table-toggle">
+    <summary>Show the numbers behind the strip</summary>
+    <div class="scroll" tabindex="0" role="region" aria-label="The scored transactions of the pulse strip">
+    <table>
+      <caption>The latest {{ view.shown }} scored transactions, newest first</caption>
+      <thead><tr><th>Prediction</th><th>Step</th><th>Fraud probability</th><th>Result</th></tr></thead>
+      <tbody>
+      {% for r in view.table %}<tr><td>#{{ r.id }}</td><td>{{ r.step }}</td><td>{{ r.percent }}</td><td>{{ 'Alert' if r.alert else 'No alert' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+</section>
+
+<dl class="figures">
+  <div><dt>Transactions scored</dt><dd>{{ '{:,}'.format(view.scored) }}</dd></div>
+  <div><dt>Alerts raised</dt><dd>{{ '{:,}'.format(view.alerts) }}</dd></div>
+  <div><dt>Alerts decided</dt><dd>{{ '{:,}'.format(view.decided) }}</dd></div>
+  <div class="share"><dt>Needed a person</dt><dd>{{ view.share }}<small>{{ view.alerts }} alerts &divide; {{ view.scored }} scored</small></dd></div>
+</dl>
+
+<h2>What happens to a transaction</h2>
+<ol class="steps">
+  <li><h3>Score</h3><p>The model gives the transaction a fraud probability. Three plain rules are checked next to it.</p></li>
+  <li><h3>Triage</h3><p>A probability at or above the threshold becomes an alert. An analyst reads the reasons and confirms fraud or marks it legitimate.</p></li>
+  <li><h3>Learn</h3><p>The decision is saved with the prediction. It is the training signal for the next model version.</p></li>
+</ol>
+
+<section class="decisions" aria-labelledby="decisions-title">
+  <h2 id="decisions-title">Decisions collected</h2>
+  <dl class="counts">
+    <div><dt>Confirmed as fraud</dt><dd>{{ '{:,}'.format(view.fraud) }}</dd></div>
+    <div><dt>Marked legitimate</dt><dd>{{ '{:,}'.format(view.legitimate) }}</dd></div>
+  </dl>
+  <p>These decisions are the training signal for the next model version. They are kept with each prediction in the database.</p>
+</section>
+
+<p class="links">
+  <a class="button solid" href="{{ url_for('queue', version=view.version) }}">Open the alerts</a>
+  <a class="button" href="{{ url_for('try_ai') }}">Try it</a>
+  <a class="button" href="{{ url_for('about') }}">How it works</a>
+</p>
+<p class="note">The counts and the strip use steps {{ first_step }} to {{ last_step }} of the database (the console range). The data is PaySim, which is synthetic, and the fraud in it almost always empties the sender's account. The probabilities are inflated because the model was trained on a sample with 6.2% fraud.</p>
+{% endif %}
+{% endblock %}

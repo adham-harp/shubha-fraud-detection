@@ -16,7 +16,7 @@ from datetime import timedelta
 from flask import Flask, abort, flash, get_flashed_messages, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
 
-from shubha.console import about, dashboard, queries, results, statistics_page, threshold, try_ai
+from shubha.console import about, dashboard, overview, queries, results, statistics_page, threshold, try_ai
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, make_opener, request_json
 
 MAX_BODY_BYTES = 8 * 1024
@@ -120,12 +120,12 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
                 session["user"] = True
                 session.permanent = True
                 csrf_token()
-                return redirect(url_for("queue"))
+                return redirect(url_for("overview"))
             time.sleep(login_delay)                  # slows guessing without locking real analysts out
             flash("Wrong password.")
             return render_template("login.html", messages=get_flashed_messages()), 401
         if logged_in():
-            return redirect(url_for("queue"))
+            return redirect(url_for("overview"))
         return render_template("login.html", messages=get_flashed_messages())
 
     @app.route("/logout", methods=["POST"])
@@ -137,7 +137,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     @app.route("/")
     @needs_login
     def home():
-        return redirect(url_for("queue"))
+        return redirect(url_for("overview"))
 
     def read_version():
         """The ?version= value: valid text, or the newest model version, or None when nothing is logged yet."""
@@ -156,6 +156,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         return render_template("queue.html", version=version, alerts=rows, total=total, limit=queries.QUEUE_LIMIT,
                                messages=get_flashed_messages(with_categories=True))
 
+    overview.register(app, db_path, needs_login, read_version)
     threshold.register(app, db_path, needs_login, read_version)
     try_ai.register(app, api_url, api_key, opener, needs_login, csrf_ok)
     about.register(app, needs_login)
@@ -179,6 +180,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         except (ApiAnswerError, ValueError) + CONNECTION_ERRORS:
             status = None
         category, text = MESSAGES.get(status, SAVE_FAILED)
+        overview.clear_cache()                       # the counts on the Overview must show this decision at once
         flash(text, category)
         return redirect(url_for("queue", version=version))
 

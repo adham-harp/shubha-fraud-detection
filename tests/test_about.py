@@ -37,7 +37,7 @@ def client(db):
 def main_text(response):
     """The text of <main>, tags removed, spaces collapsed."""
     html = response.get_data(as_text=True)
-    inner = re.search(r"<main>(.*)</main>", html, re.S).group(1)
+    inner = re.search(r"<main\b[^>]*>(.*)</main>", html, re.S).group(1)
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", inner)).strip()
 
 
@@ -119,16 +119,16 @@ def test_about_ignores_query_text(client):
 def test_navigation_lists_every_page_and_ends_with_the_try_and_about_links(client):
     html = client.get("/queue").get_data(as_text=True)
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", html, re.S).group(1)
-    labels = re.findall(r">([^<]+)</a>", nav)
-    assert labels == ["Alert queue", "Dashboard", "Threshold", "Statistics", "Try the AI", "About"]
+    labels = re.findall(r"<span>([^<]+)</span></a>", nav)
+    assert labels == ["Overview", "Alerts", "Performance", "What-if", "Evidence", "Try it", "How it works"]
     assert 'href="/try"' in nav and 'href="/about"' in nav
 
 
-@pytest.mark.parametrize("path, label", [("/queue", "Alert queue"), ("/threshold", "Threshold"), ("/try", "Try the AI"),
-                                         ("/about", "About")])
+@pytest.mark.parametrize("path, label", [("/queue", "Alerts"), ("/threshold", "What-if"), ("/try", "Try it"),
+                                         ("/about", "How it works")])
 def test_the_current_page_is_marked_in_the_navigation(client, path, label):
     html = client.get(path).get_data(as_text=True)
-    marked = re.findall(r'<a [^>]*aria-current="page"[^>]*>([^<]+)</a>', html)
+    marked = re.findall(r'<a [^>]*aria-current="page"[^>]*>(?:<svg\b.*?</svg>)?<span>([^<]+)</span></a>', html, re.S)
     assert marked == [label]
 
 
@@ -139,5 +139,5 @@ def test_the_navigation_is_not_shown_before_login(db):
 
 def test_the_queue_is_still_the_home_page_after_login(db):
     c = make_console(db)
-    assert c.post("/login", data={"password": "analyst-password-1"}).headers["Location"].endswith("/queue")
-    assert c.get("/").headers["Location"].endswith("/queue")
+    assert c.post("/login", data={"password": "analyst-password-1"}).headers["Location"].endswith("/overview")
+    assert c.get("/").headers["Location"].endswith("/overview")

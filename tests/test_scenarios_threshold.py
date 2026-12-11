@@ -655,6 +655,7 @@ def test_hostile_t_is_a_400_and_never_reflected(tmp_path, bad):
     before = snapshot(path)
     response = client.get("/threshold", query_string={"t": bad})
     body = without_csrf_token(response.get_data(as_text=True))
+    body = re.sub(r"<svg\b.*?</svg>", "", body, flags=re.S)   # decorative icons: fixed path data, never a reflection
     assert response.status_code == 400
     assert "Traceback" not in body and str(tmp_path) not in body and "sqlite" not in body.lower()
     if len(bad) < 100 and not bad.isspace():
