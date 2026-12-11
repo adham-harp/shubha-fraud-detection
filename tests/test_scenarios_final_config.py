@@ -419,20 +419,13 @@ def test_the_console_and_api_agree_on_a_key_the_console_can_use(small_db):
 LONG_NAME = "x" * 300 + ".db"      # one path component over the 255-byte limit of most file systems
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a path name over the file-system limit makes Path.is_file() raise "
-                   "OSError(ENAMETOOLONG), which is not turned into the fixed ConfigError message (the traceback "
-                   "also holds the whole path). src/shubha/console/settings.py:49")
 def test_a_too_long_console_database_name_is_a_config_error(small_db):
     refuse(console_settings.app_from_env, console_env(small_db, SHUBHA_DB=LONG_NAME))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: same ENAMETOOLONG OSError escapes for SHUBHA_DB in the API settings. "
-                   "src/shubha/web/settings.py:_read_db (db_path.is_file())")
 def test_a_too_long_api_database_name_is_a_config_error(small_db):
     refuse(api_settings.app_from_env, api_env(small_db, SHUBHA_DB=LONG_NAME), ApiConfigError)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: same ENAMETOOLONG OSError escapes for SHUBHA_MODEL in the API settings. "
-                   "src/shubha/web/settings.py:_read_model_path (model_path.is_file())")
 def test_a_too_long_api_model_name_is_a_config_error(small_db):
     refuse(api_settings.app_from_env, api_env(small_db, SHUBHA_MODEL=LONG_NAME), ApiConfigError)

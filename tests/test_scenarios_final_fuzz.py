@@ -6,9 +6,21 @@ import re
 
 import pytest
 
-from tests.test_scenarios_final_helpers import (  # noqa: F401
-    KEY, PASSWORD, SECRET, VERSION, alert_ids, csrf, day, make_console, scored_template, sql, text, viewer)
 from shubha.console.queries import VERSION_PATTERN
+from tests.test_scenarios_final_helpers import (  # noqa: F401
+    KEY,
+    PASSWORD,
+    SECRET,
+    VERSION,
+    alert_ids,
+    csrf,
+    day,
+    make_console,
+    scored_template,
+    sql,
+    text,
+    viewer,
+)
 
 PAYLOADS = [
     "<script>alert(1)</script>", "\"><img src=x onerror=alert(1)>", "' OR 1=1 --", "'; DROP TABLE predictions_log;--",
@@ -438,9 +450,6 @@ def raw_get(port, host, path="/login"):
     return lines[0], "\n".join(lines[1:]), body.decode("utf-8", "replace")
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a Host header with a label over 63 characters (idna limit) makes "
-                   "Flask build no URL adapter, so the 400 error page (error.html calls url_for) crashes: a bare 500 "
-                   "without the CSP header. src/shubha/console/app.py:62-64 (http_error renders error.html)")
 @pytest.mark.parametrize("host", ["a" * 64, "a" * 300, "x." + "b" * 70])
 def test_a_very_long_host_label_gets_a_400_page_with_the_security_headers(day, host):
     from tests.test_scenarios_final_helpers import Served

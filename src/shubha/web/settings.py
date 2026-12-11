@@ -116,12 +116,26 @@ def read_api_key(env):
     return key
 
 
+def _is_file(path: Path) -> bool:
+    """True for an existing file; a name over the file-system limit (or with a NUL character) is simply not a file."""
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def _shown(path: Path) -> str:
+    """The path as shown in a message, cut so a very long name does not fill the screen."""
+    text = str(path)
+    return text if len(text) <= 120 else text[:117] + "..."
+
+
 def _read_db(env) -> Path:
     """Return the database path after checking, read-only, that it exists and has predictions_log."""
     db_path = Path(env.get("SHUBHA_DB", "").strip() or DEFAULT_DB)
-    if not db_path.is_file():
+    if not _is_file(db_path):
         raise ConfigError(
-            f"SHUBHA_DB: database file {db_path} does not exist. Create it first with "
+            f"SHUBHA_DB: database file {_shown(db_path)} does not exist. Create it first with "
             "python -m shubha.db.load (the API never creates an empty database)."
         )
     try:
@@ -140,8 +154,8 @@ def _read_db(env) -> Path:
 def _read_model_path(env) -> Path:
     """Return SHUBHA_MODEL as a path to an existing file."""
     model_path = Path(_required(env, "SHUBHA_MODEL"))
-    if not model_path.is_file():
-        raise ConfigError(f"SHUBHA_MODEL: model file {model_path} does not exist.")
+    if not _is_file(model_path):
+        raise ConfigError(f"SHUBHA_MODEL: model file {_shown(model_path)} does not exist.")
     return model_path
 
 

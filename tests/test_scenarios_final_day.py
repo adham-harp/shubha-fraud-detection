@@ -7,8 +7,22 @@ import re
 import pytest
 
 from tests.test_scenarios_final_helpers import (  # noqa: F401  (fixtures are used by name)
-    KEY, PAGES, VERSION, alert_ids, alert_percents, csrf, day, decide, histogram_rows, open_count, scored_template,
-    sql, text, threshold_alerts, type_rows)
+    KEY,
+    PAGES,
+    VERSION,
+    alert_ids,
+    alert_percents,
+    csrf,
+    day,
+    decide,
+    histogram_rows,
+    open_count,
+    scored_template,
+    sql,
+    text,
+    threshold_alerts,
+    type_rows,
+)
 
 EMPTYING = {"type": "TRANSFER", "amount": "25000.00", "sender_before": "25000.00", "receiver_before": "0"}
 NORMAL = {"type": "PAYMENT", "amount": "250.00", "sender_before": "8000.00", "receiver_before": "0"}
@@ -175,7 +189,7 @@ def test_deciding_alerts_does_not_change_the_dashboard(day):
 
 def test_a_transaction_scored_twice_still_counts_once_in_the_histogram(day):
     """The API accepts a second score for the same stored transaction; the page counts its latest prediction only."""
-    from shubha.replay_score import make_opener, request_json
+    from shubha.replay_score import request_json
     tid, step, kind, amount, sender, ob, nb, receiver, od, nd = sql(
         day.db, "SELECT t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, "
                 "t.new_balance_orig, r.account_name, t.old_balance_dest, t.new_balance_dest FROM transactions t "

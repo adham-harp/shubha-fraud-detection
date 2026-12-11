@@ -58,7 +58,11 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     )
 
     def error_page(status, text):
-        return render_template("error.html", status=status, text=text), status
+        try:
+            return render_template("error.html", status=status, text=text), status
+        except Exception:   # for example a Host header Flask cannot build URLs for: answer in plain text instead
+            app.logger.warning("The error page could not be rendered (status %s)", status)
+            return f"{status} {text}", status, {"Content-Type": "text/plain; charset=utf-8"}
 
     @app.errorhandler(HTTPException)
     def http_error(error):

@@ -17,8 +17,24 @@ from shubha import replay_score
 from shubha.console import metrics, queries
 from shubha.db.load import load_csv
 from tests.test_scenarios_final_helpers import (  # noqa: F401
-    CONSOLE_SRC, KEY, PAGES, PASSWORD, ROOT, SECRET, SRC, VERSION, Served, csrf, day,
-    make_console, real_api, scored_template, sql, text, viewer)
+    CONSOLE_SRC,
+    KEY,
+    PAGES,
+    PASSWORD,
+    ROOT,
+    SECRET,
+    SRC,
+    VERSION,
+    Served,
+    csrf,
+    day,
+    make_console,
+    real_api,
+    scored_template,
+    sql,
+    text,
+    viewer,
+)
 
 CONSOLE_FILES = sorted(CONSOLE_SRC.rglob("*.py"))
 TEMPLATES = sorted((CONSOLE_SRC / "templates").rglob("*.html"))

@@ -14,7 +14,18 @@ from shubha import replay_score
 from shubha.console import app as console_app
 from shubha.console import try_ai
 from tests.test_scenarios_final_helpers import (  # noqa: F401
-    KEY, VERSION, alert_ids, csrf, decide, login, make_console, open_count, scored_template, sql, text)
+    KEY,
+    VERSION,
+    alert_ids,
+    csrf,
+    decide,
+    login,
+    make_console,
+    open_count,
+    scored_template,
+    sql,
+    text,
+)
 
 LEAK = "LEAK-FROM-THE-API-77c1"
 GOOD = {"prediction_id": 5, "probability": 0.8, "verdict": "FRAUD", "model_version": VERSION,

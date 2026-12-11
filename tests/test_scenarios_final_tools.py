@@ -456,9 +456,6 @@ def test_check_fails_when_the_markdown_tables_differ(fresh, tmp_path, capsys):
     assert run_sr(capsys, "--input", str(csv), "--out", str(out), "--markdown", str(changed), "--check")[0] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: --check with a --markdown file that does not exist crashes with a "
-                   "TypeError (_without_date(None)) instead of reporting a difference. "
-                   "src/shubha/stats_report.py:466-469")
 def test_check_with_a_missing_markdown_file_reports_a_difference(fresh, tmp_path, capsys):
     folder, csv, out, md = fresh
     code, _, err = run_sr(capsys, "--input", str(csv), "--out", str(out), "--markdown", str(tmp_path / "none.md"),
@@ -490,9 +487,6 @@ def test_a_rerun_with_the_same_input_gives_the_same_numbers(fresh, tmp_path):
     assert R.differences(json.loads(out.read_text(encoding="utf-8")), json.loads(again.read_text(encoding="utf-8"))) == []
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: --out equal to --input is not refused: the report is written over the "
-                   "cleaned CSV (the 6.3 million row clean.csv would be destroyed), exit code 0. "
-                   "src/shubha/stats_report.py:444-488 (main has no same-file check, unlike error_analysis/console_range)")
 def test_stats_report_refuses_an_output_that_is_the_input_file(tmp_path, capsys):
     csv = write_csv(tmp_path / "clean.csv", n=600, seed=8)
     before = sha(csv)
@@ -500,8 +494,6 @@ def test_stats_report_refuses_an_output_that_is_the_input_file(tmp_path, capsys)
     assert code == 2 and sha(csv) == before
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: --markdown equal to --input is not refused: the tables are written "
-                   "over the input CSV. src/shubha/stats_report.py:490-492")
 def test_stats_report_refuses_a_markdown_file_that_is_the_input_file(tmp_path, capsys):
     csv = write_csv(tmp_path / "clean.csv", n=600, seed=9)
     before = sha(csv)
@@ -509,10 +501,6 @@ def test_stats_report_refuses_a_markdown_file_that_is_the_input_file(tmp_path, c
     assert code == 2 and sha(csv) == before
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: an existing file that is not a statistics file (here a CSV that looks "
-                   "like a training sample) is silently replaced by --out; error_analysis, demo_data and "
-                   "console_range refuse every existing output. src/shubha/stats_report.py:488 "
-                   "(write_text_atomically uses os.replace)")
 def test_stats_report_does_not_replace_an_existing_file_that_is_not_a_statistics_file(tmp_path, capsys):
     csv = write_csv(tmp_path / "clean.csv", n=600, seed=10)
     precious = tmp_path / "train_sample.csv"

@@ -27,6 +27,7 @@ select = ["E", "F", "W", "I", "D100", "D101", "D102", "D103"]   # style, unused 
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D"]   # test names are the documentation
+"tests/test_scenarios_final_*.py" = ["D", "F811"]   # pytest fixtures are imported from the helper file by name
 
 [tool.ruff.lint.isort]
 known-first-party = ["shubha", "tests"]

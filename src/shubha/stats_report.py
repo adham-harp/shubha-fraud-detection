@@ -448,9 +448,26 @@ def _same_file(a, b) -> bool:
     return Path(a).resolve() == Path(b).resolve()
 
 
+def _may_replace(path: Path, kind: str) -> bool:
+    """A new file may always be written; an existing one only when this command wrote it (stats file or tables)."""
+    if not path.exists():
+        return True
+    try:
+        if kind == "json":
+            stored = json.loads(path.read_text(encoding="utf-8"))
+            return isinstance(stored, dict) and "schema_version" in stored
+        return path.read_text(encoding="utf-8").startswith("# Statistics tables")
+    except (OSError, ValueError):
+        return False
+
+
 def main(argv=None) -> int:
     """Run the command. Returns 0 on success, 1 when --check finds a difference, 2 for a usage or input problem."""
     args = _build_parser().parse_args(argv)
+    for flag, target in (("--out", args.out), ("--markdown", args.markdown)):
+        if target and _same_file(target, args.input):
+            print(f"Error: {flag} is the input file; the report would be written over the data", file=sys.stderr)
+            return 2
     try:
         document = build_report(args.input)
     except ReportError as error:
@@ -472,7 +489,7 @@ def main(argv=None) -> int:
             try:
                 saved = Path(args.markdown).read_text(encoding="utf-8").replace("\r\n", "\n")
             except OSError:
-                saved = None
+                saved = ""
             if _without_date(saved) != _without_date(markdown):
                 problems.append(f"{args.markdown}: the markdown tables differ from the recomputed ones")
         if problems:
@@ -492,6 +509,11 @@ def main(argv=None) -> int:
               f"not from an input with {document['meta']['rows']:,} rows (use --allow-small only for a test run)",
               file=sys.stderr)
         return 2
+    for target, kind in ((args.out, "json"), (args.markdown, "markdown")):
+        if target and not _may_replace(Path(target), kind):
+            print(f"Error: {target} already exists and is not a file this command wrote; it is not replaced",
+                  file=sys.stderr)
+            return 2
     write_text_atomically(args.out, dumps(document))
     print(f"Wrote {args.out}")
     if args.markdown:

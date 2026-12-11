@@ -46,7 +46,11 @@ def _text(env, name, minimum=None):
 def check_database(path):
     """Return the database path when it is an existing file, else raise ConfigError with a fixed message."""
     db = Path(path)
-    if not db.is_file():
+    try:
+        exists = db.is_file()
+    except (OSError, ValueError):   # a name over the file-system limit, or a NUL character
+        exists = False
+    if not exists:
         raise ConfigError("SHUBHA_DB does not point to an existing file.")
     try:
         with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as conn:

@@ -10,7 +10,18 @@ import pytest
 
 from shubha.replay_score import make_opener, request_json
 from tests.test_scenarios_final_helpers import (  # noqa: F401
-    KEY, VERSION, alert_ids, csrf, day, login, make_console, open_count, scored_template, sql, text)
+    KEY,
+    VERSION,
+    alert_ids,
+    csrf,
+    day,
+    login,
+    make_console,
+    open_count,
+    scored_template,
+    sql,
+    text,
+)
 
 THREADS = 12
 PAYMENT = {"step": 1, "type": "PAYMENT", "amount": 100.0, "nameOrig": "CNEW1", "oldbalanceOrg": 500.0,
