@@ -334,7 +334,8 @@ def test_check_covers_the_markdown_file(csv_path, tmp_path):
     assert R.main(["--input", str(csv_path), "--out", str(out), "--markdown", str(md), "--check"]) == 0
     md.write_text(md.read_text(encoding="utf-8").replace("Cramer", "Kramer"), encoding="utf-8")
     assert R.main(["--input", str(csv_path), "--out", str(out), "--markdown", str(md), "--check"]) == 1
-    md.write_bytes(md.read_bytes().replace(b"Kramer", b"Cramer").replace(b"\n", b"\r\n"))   # CRLF is not a change
+    text = md.read_bytes().replace(b"Kramer", b"Cramer").replace(b"\r\n", b"\n")   # Windows text mode may have added CR
+    md.write_bytes(text.replace(b"\n", b"\r\n"))   # CRLF is not a change
     assert R.main(["--input", str(csv_path), "--out", str(out), "--markdown", str(md), "--check"]) == 0
 
 

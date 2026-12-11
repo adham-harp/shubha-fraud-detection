@@ -74,7 +74,10 @@ def test_error_analysis_refuses_a_symlink_that_points_at_a_test_file(work, capsy
     hidden = folder / "test_natural.csv"
     source.rename(hidden)
     link = folder / "innocent.csv"
-    link.symlink_to(hidden)
+    try:
+        link.symlink_to(hidden)
+    except OSError:   # no symbolic links on this machine (Windows without the privilege)
+        pytest.skip("symbolic links are not available")
     code, _, err = run_ea(capsys, "--train", str(link), "--out", str(folder / "o.md"))
     assert code == 2 and not (folder / "o.md").exists()
 
@@ -110,7 +113,10 @@ def test_error_analysis_refuses_a_leftover_part_file_and_a_symlink_output(work, 
     assert (folder / "r.md.part").read_text(encoding="utf-8") == "old" and not (folder / "r.md").exists()
     target = folder / "elsewhere.md"
     target.write_text("keep", encoding="utf-8")
-    (folder / "link.md").symlink_to(target)
+    try:
+        (folder / "link.md").symlink_to(target)
+    except OSError:   # no symbolic links on this machine (Windows without the privilege)
+        pytest.skip("symbolic links are not available")
     assert run_ea(capsys, "--train", str(source), "--out", str(folder / "link.md"))[0] == 2
     assert target.read_text(encoding="utf-8") == "keep"
 
