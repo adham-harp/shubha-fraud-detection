@@ -49,7 +49,8 @@ def test_banner_is_on_error_pages_and_after_a_failed_login_in_demo_mode(db):
 def test_banner_is_the_first_thing_in_the_body_and_appears_once(db):
     html = client_for(db, True).get("/login").get_data(as_text=True)
     assert html.count(TEXT) == 1
-    assert html.index("<body>") < html.index(BANNER) < html.index("<header>")
+    body_end = html.index(">", html.index("<body")) + 1
+    assert html[body_end:].lstrip().startswith("<div " + BANNER) and html.index(BANNER) < html.index("<main")
 
 
 def test_no_banner_without_demo_mode(db):
