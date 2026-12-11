@@ -153,8 +153,11 @@ def test_a_redirect_is_not_followed_and_the_key_is_not_forwarded():
 
     class Redirect(http.server.BaseHTTPRequestHandler):
         def _answer(self):
+            # read the request body first: closing a socket with unread data makes Windows reset the connection
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
             self.send_response(302)
             self.send_header("Location", f"http://127.0.0.1:{sink.server_port}/elsewhere")
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
         do_GET = do_POST = _answer
