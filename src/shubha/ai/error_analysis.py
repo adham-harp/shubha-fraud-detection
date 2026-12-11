@@ -101,9 +101,9 @@ def check_content(rows: pd.DataFrame) -> None:
     labels = pd.to_numeric(rows[LABEL], errors="coerce")
     if steps.isna().any() or labels.isna().any() or not labels.isin([0, 1]).all():
         raise ProcessingError("The step and isFraud columns must hold numbers (isFraud only 0 or 1).")
-    if steps.max() > CONSOLE_LAST_STEP and labels.mean() < NATURAL_RATE_LIMIT:
-        raise RefusedError("This file looks like the natural-rate test set (steps above 250 and a fraud share "
-                           "under 1%); the error analysis reads the training sample only.")
+    if labels.mean() < NATURAL_RATE_LIMIT:
+        raise RefusedError("This file has a fraud share under 1%, like the natural-rate test set or the console "
+                           "range; the error analysis reads the training sample only (about 6% fraud).")
 
 
 # ---- analysis ----

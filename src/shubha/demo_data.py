@@ -156,7 +156,12 @@ def write_demo(out_path, rows: int = DEFAULT_ROWS, seed: int = DEFAULT_SEED) -> 
     try:
         with open(part_path, "x", encoding="utf-8", newline="") as handle:  # "x": never opens an existing file
             frame.to_csv(handle, index=False, float_format="%.2f", lineterminator="\n")
-        os.link(part_path, out_path)  # fails if another run created out_path meanwhile; never overwrites
+        try:
+            os.link(part_path, out_path)  # fails if another run created out_path meanwhile; never overwrites
+        except OSError as error:
+            if isinstance(error, FileExistsError) or out_path.exists():
+                raise FileExistsError from None
+            raise RefusedError(f"Could not create {out_path} (no hard links here?); nothing was changed.") from None
     except FileExistsError:
         raise RefusedError(f"{out_path} already exists; nothing was changed. Choose another --out.") from None
     finally:

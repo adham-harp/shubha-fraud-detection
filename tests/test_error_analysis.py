@@ -292,7 +292,19 @@ def test_a_file_that_looks_like_the_natural_rate_test_set_is_refused(tmp_path):
     frame["step"] = [300 + i % 400 for i in range(len(frame))]
     path = tmp_path / "some_sample.csv"
     frame.to_csv(path, index=False)
-    with pytest.raises(ea.RefusedError, match="natural-rate"):
+    with pytest.raises(ea.RefusedError, match="fraud share under 1%"):
+        ea.run(path, tmp_path / "out.md", "v2")
+    assert not (tmp_path / "out.md").exists()
+
+
+@pytest.mark.parametrize("steps", ["console", "any"])
+def test_a_file_with_a_natural_fraud_share_is_refused_whatever_its_steps_and_name(tmp_path, steps):
+    """A renamed console_range.csv (steps 1-250, about 0.13% fraud) must be refused as well."""
+    frame = synthetic_sample(n_fraud=1, n_legit=800)
+    frame["step"] = [1 + i % 250 for i in range(len(frame))] if steps == "console" else [1 + i % 743 for i in range(len(frame))]
+    path = tmp_path / "x.csv"
+    frame.to_csv(path, index=False)
+    with pytest.raises(ea.RefusedError, match="under 1%"):
         ea.run(path, tmp_path / "out.md", "v2")
     assert not (tmp_path / "out.md").exists()
 

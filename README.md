@@ -323,14 +323,14 @@ docker image rm shubha:local
 
 ### Use your own CSV instead of the DEMO data
 
-Only the console range is allowed (steps 1 to 250 of the natural-rate test set, made by `python -m shubha.console_range`, see "Console data"; `replay_score` refuses a database with other steps). The folder holding the CSV is mounted read-only at `/input`; use the second compose file on every command, and start from an empty volume (`docker compose down -v` first if you already ran the demo):
+Only the console range is allowed (steps 1 to 250 of the natural-rate test set, made by `python -m shubha.console_range`, see "Console data"; `replay_score` refuses a database with other steps). The CSV file is mounted read-only at `/input/console_range.csv`; use the second compose file on every command, and start from an empty volume (`docker compose down -v` first if you already ran the demo):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.real-data.yml run --rm build-db
 docker compose -f docker-compose.yml -f docker-compose.real-data.yml up --wait
 ```
 
-By default it reads `./data/processed/console_range.csv`; set `SHUBHA_INPUT_DIR` and `SHUBHA_INPUT_CSV` (path inside the container, `/input/...`) in `.env` for another place. The banner is off in this mode. Real data stays on your computer: `.dockerignore` keeps `data/`, `*.csv` and `*.db` out of the image.
+By default it reads `./data/processed/console_range.csv`; set `SHUBHA_INPUT_FILE` in `.env` for another file (only that one file is mounted, read-only, so the held-out test set in the same folder is never visible to the container). The banner is off in this mode. Real data stays on your computer: `.dockerignore` keeps `data/`, `*.csv` and `*.db` out of the image.
 
 ### Ports, settings and mounts
 

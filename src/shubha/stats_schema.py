@@ -63,15 +63,23 @@ SCHEMA = {
 }
 
 
+def is_finite_number(value) -> bool:
+    """True for an int or float that is a finite number (a bool, text, NaN, infinity or a huge integer is not)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:   # an integer too large for a float, such as 10**400
+        return False
+
+
 def _leaf(value, tag):
     """Return value when it is a valid leaf of this tag (finite numbers only), else None."""
     if tag == "bool":
         return value if isinstance(value, bool) else None
     if tag == "str":
         return value if isinstance(value, str) and len(value) <= MAX_TEXT else None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if isinstance(value, float) and not math.isfinite(value):
+    if not is_finite_number(value):
         return None
     if tag == "int":
         if isinstance(value, float):
@@ -121,28 +129,28 @@ def unexpected_keys(data, schema=SCHEMA, path="") -> list:
 
 def format_number(value, digits: int = 4) -> str:
     """Text for a number with a fixed count of decimals; 'n/a' for None or a value that is not a finite number."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if not is_finite_number(value):
         return "n/a"
     return f"{value:.{digits}f}"
 
 
 def format_count(value) -> str:
     """Text for a whole number with thousands separators; 'n/a' when it is not a number."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if not is_finite_number(value):
         return "n/a"
     return f"{int(round(value)):,}"
 
 
 def format_percent(value, digits: int = 2) -> str:
     """Text for a share (0 to 1) as a percentage; 'n/a' when it is not a finite number."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if not is_finite_number(value):
         return "n/a"
     return f"{value * 100:.{digits}f}%"
 
 
 def format_p(value) -> str:
     """Text for a p-value: 'below 1e-300' when it is 0 (the computer cannot store a smaller number), else scientific."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if not is_finite_number(value):
         return "n/a"
     if value <= 0:
         return "below 1e-300"
@@ -153,7 +161,7 @@ def format_p(value) -> str:
 
 def format_ratio(value) -> str:
     """Text for an odds ratio or a ratio: three decimals, or scientific notation when it is tiny or huge."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if not is_finite_number(value):
         return "n/a"
     if value != 0 and (abs(value) < 0.001 or abs(value) >= 1e6):
         return f"{value:.3e}"

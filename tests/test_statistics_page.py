@@ -470,3 +470,15 @@ def test_a_built_wheel_contains_templates_css_js_and_the_data_mapping(tmp_path):
                      "shubha/console/data/statistics.json", "shubha/console/statistics_page.py",
                      "shubha/stats_report.py", "shubha/stats_schema.py"):
         assert expected in names, expected
+
+
+def test_a_huge_integer_is_not_a_number_for_the_page(tmp_path):
+    """10**400 is an int, but math.isfinite raises OverflowError for it: it must read as n/a, never a 500."""
+    from shubha import stats_schema as schema
+
+    huge = 10 ** 400
+    assert schema.is_finite_number(huge) is False and schema.is_finite_number(-huge) is False
+    assert schema.is_finite_number(3) and schema.is_finite_number(2.5)
+    assert not schema.is_finite_number(True) and not schema.is_finite_number("1") and not schema.is_finite_number(float("nan"))
+    for formatter in (schema.format_number, schema.format_count, schema.format_percent, schema.format_p, schema.format_ratio):
+        assert formatter(huge) == "n/a"

@@ -40,7 +40,7 @@ MAX_NUMBER_CHARS = 14
 MAX_NUMBER = Decimal("10000000000")
 TWO_PLACES = Decimal("0.01")
 TIMEOUT_SECONDS = 5
-MAX_REASONS = 10          # the result lives in a cookie of about 4 KB: keep it small
+MAX_REASONS = 5           # the result lives in a cookie of about 4 KB: keep it small
 MAX_REASON_CHARS = 200
 
 EXAMPLES = {

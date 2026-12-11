@@ -351,6 +351,7 @@ def test_the_guard_lets_a_large_enough_input_write_the_shipped_file(csv_path, tm
     shipped = tmp_path / "statistics.json"
     monkeypatch.setattr(R, "SHIPPED_JSON", shipped)
     monkeypatch.setattr(R, "MIN_ROWS_FOR_SHIPPED_FILE", 8000)
+    monkeypatch.setattr(R, "PAYSIM_ROWS", 8000)
     assert R.main(["--input", str(csv_path), "--out", str(shipped)]) == 0
     monkeypatch.setattr(R, "MIN_ROWS_FOR_SHIPPED_FILE", 8001)
     shipped.unlink()
@@ -391,3 +392,27 @@ def test_the_command_runs_as_a_module(csv_path, tmp_path):
                           capture_output=True, text=True, env=env, cwd=tmp_path)
     assert done.returncode == 0, done.stderr
     assert json.loads(out.read_text(encoding="utf-8"))["meta"]["rows"] == 8000
+
+
+def test_the_shipped_file_is_made_only_from_exactly_the_paysim_rows(csv_path, tmp_path, monkeypatch, capsys):
+    """A renamed copy of another large file (for example the 1.27 million-row test set) must not replace it."""
+    shipped = tmp_path / "statistics.json"
+    monkeypatch.setattr(R, "SHIPPED_JSON", shipped)
+    monkeypatch.setattr(R, "MIN_ROWS_FOR_SHIPPED_FILE", 100)
+    assert R.PAYSIM_ROWS == 6_362_620
+    assert R.main(["--input", str(csv_path), "--out", str(shipped)]) == 2
+    assert not shipped.exists() and "6,362,620" in capsys.readouterr().err
+
+
+def test_the_temporary_file_is_new_and_a_link_at_the_old_fixed_name_is_not_followed(tmp_path):
+    target = tmp_path / "victim.txt"
+    target.write_text("keep", encoding="utf-8")
+    link = tmp_path / "out.json.tmp"
+    try:
+        link.symlink_to(target)
+    except OSError:   # no symbolic links on this machine
+        pytest.skip("symbolic links are not available")
+    R.write_text_atomically(tmp_path / "out.json", "{}\n")
+    assert target.read_text(encoding="utf-8") == "keep"
+    assert (tmp_path / "out.json").read_text(encoding="utf-8") == "{}\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out.json", "out.json.tmp", "victim.txt"]

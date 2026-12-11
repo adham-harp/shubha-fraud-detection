@@ -419,7 +419,7 @@ def test_real_data_override_adds_one_read_only_bind_mount_to_build_db_only():
     services = json.loads(result.stdout)["services"]
     binds = [(name, v) for name, s in services.items() for v in s.get("volumes", []) if v["type"] == "bind"]
     assert [name for name, _ in binds] == ["build-db"]
-    assert binds[0][1]["target"] == "/input" and binds[0][1]["read_only"] is True
+    assert binds[0][1]["target"] == "/input/console_range.csv" and binds[0][1]["read_only"] is True
     assert "/input/console_range.csv" in services["build-db"]["command"]
     assert services["console"]["environment"]["SHUBHA_DEMO"] == "0"
 
@@ -438,3 +438,11 @@ def test_ci_has_a_docker_job_that_builds_starts_checks_and_cleans_up():
     # the secrets are made on the runner, never written into the workflow
     assert not re.search(r"SHUBHA_(API_KEY|CONSOLE_SECRET|CONSOLE_PASSWORD)=[A-Za-z0-9]{8,}", job)
     assert job.index("docker compose build") < job.index("build-db") < job.index("up --wait") < job.index("down -v")
+
+
+def test_real_data_override_mounts_one_file_never_a_folder():
+    """The folder data/processed also holds the held-out test set; only console_range.csv may be visible."""
+    text = "\n".join(code_lines(REAL_DATA))
+    assert "target: /input/console_range.csv" in text
+    assert "target: /input\n" not in text + "\n"
+    assert "SHUBHA_INPUT_FILE" in text and "SHUBHA_INPUT_DIR" not in text

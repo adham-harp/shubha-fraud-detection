@@ -21,6 +21,7 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
@@ -35,6 +36,7 @@ from shubha.stats_schema import (SCHEMA_VERSION, format_count, format_number, fo
 
 CONFIDENCE = 0.95
 MIN_ROWS_FOR_SHIPPED_FILE = 1_000_000
+PAYSIM_ROWS = 6_362_620   # the cleaned PaySim file; the shipped file is only ever made from exactly this many rows
 SHIPPED_JSON = Path(__file__).resolve().parent / "console" / "data" / "statistics.json"
 COLUMNS = ["type", "amount", "oldbalanceOrg", "newbalanceOrig", "isFraud"]
 DTYPES = {"type": "category", "amount": "float64", "oldbalanceOrg": "float64", "newbalanceOrig": "float64",
@@ -266,9 +268,15 @@ def write_text_atomically(path, text: str) -> None:
     """Write a file through a temporary file in the same folder, so a stopped run never leaves a half file."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(temporary, path)
+    handle, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)   # new file, never a link
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
+            out.write(text)
+        os.replace(name, path)
+    except BaseException:
+        if os.path.exists(name):
+            os.unlink(name)
+        raise
 
 
 def flatten(value, prefix: str = "") -> dict:
@@ -465,6 +473,11 @@ def main(argv=None) -> int:
             and not args.allow_small:
         print(f"Error: the input has {document['meta']['rows']:,} rows; the shipped file needs at least "
               f"{MIN_ROWS_FOR_SHIPPED_FILE:,} (use --allow-small only for a test run)", file=sys.stderr)
+        return 2
+    if _same_file(args.out, SHIPPED_JSON) and document["meta"]["rows"] != PAYSIM_ROWS and not args.allow_small:
+        print(f"Error: the shipped file is made only from the cleaned PaySim file ({PAYSIM_ROWS:,} rows), "
+              f"not from an input with {document['meta']['rows']:,} rows (use --allow-small only for a test run)",
+              file=sys.stderr)
         return 2
     write_text_atomically(args.out, dumps(document))
     print(f"Wrote {args.out}")
