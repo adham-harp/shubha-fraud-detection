@@ -424,7 +424,9 @@ def logistic_fit(x, y, names=None, confidence: float = 0.95, max_iter: int = 100
     cov = np.asarray(fitted.cov_params(), dtype=float)
     finite = bool(np.all(np.isfinite(coef)) and np.all(np.isfinite(cov)))
     se = np.sqrt(np.clip(np.diag(cov), 0, None)) if finite else np.full(len(coef), np.nan)
-    unstable = (not finite) or bool(np.max(np.abs(coef)) > LARGE_COEFFICIENT) or bool(np.max(se) > LARGE_STANDARD_ERROR)
+    # The intercept is left out of the size check: with a predictor such as log10(amount) (about 5 on average) the
+    # intercept is large (about -17 on the real data) without any separation. Only the slopes can show separation.
+    unstable = (not finite) or bool(np.max(np.abs(coef[1:])) > LARGE_COEFFICIENT) or bool(np.max(se[1:]) > LARGE_STANDARD_ERROR)
     if not converged:
         with np.errstate(all="ignore"):
             probability = 1.0 / (1.0 + np.exp(-(design @ coef)))

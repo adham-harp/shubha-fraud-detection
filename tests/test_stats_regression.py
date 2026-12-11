@@ -534,3 +534,19 @@ def test_analysis_when_every_emptied_row_is_fraud_still_returns_statuses_and_a_f
     assert result["ml"]["status"] in ("quasi_separation", "perfect_separation")
     assert result["within_emptied"]["status"] == "single_class"
     assert result["penalised"]["status"] in ("ok", "not_converged")
+
+
+def test_a_large_intercept_alone_is_not_separation():
+    """With log10(amount) around 5 the intercept is far from zero; that is not a sign of separation (real PaySim: about -17)."""
+    rng = np.random.default_rng(5)
+    n = 200_000
+    amount_log = rng.normal(5.0, 0.8, n)
+    emptied = (rng.random(n) < 0.4).astype(float)
+    logit = -17.0 + 1.5 * amount_log + 3.5 * emptied
+    y = (rng.random(n) < 1 / (1 + np.exp(-logit))).astype(float)
+    assert 100 < y.sum() < n / 5
+    fit = S.logistic_fit(np.column_stack([amount_log, emptied]), y, ["log10_amount", "account_emptied"])
+    assert fit["status"] == "ok" and fit["converged"]
+    assert abs(fit["terms"][0]["coef"]) > S.LARGE_COEFFICIENT
+    assert fit["terms"][1]["coef"] == pytest.approx(1.5, abs=0.25)
+    assert fit["terms"][2]["coef"] == pytest.approx(3.5, abs=0.4)
