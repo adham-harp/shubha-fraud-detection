@@ -26,3 +26,4 @@ data/processed/*
 *.pickle
 data/console.db
 data/processed/console_range.csv
+build/

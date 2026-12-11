@@ -11,7 +11,8 @@ def quiet_werkzeug():
     '--- Logging error ---' and breaks output checks when pytest runs with -p no:logging."""
     # also the API's own error log (Flask names it after the module): in-process servers in the tests
     # write expected server-side tracebacks there, which are not the client's output
-    loggers = [logging.getLogger("werkzeug"), logging.getLogger("shubha.web.app")]
+    loggers = [logging.getLogger("werkzeug"), logging.getLogger("shubha.web.app"),
+               logging.getLogger("shubha.console.app")]
     old = [logger.disabled for logger in loggers]
     for logger in loggers:
         logger.disabled = True

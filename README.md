@@ -88,7 +88,7 @@ Run these steps in order from the project root.
    $env:SHUBHA_MODEL="models/nb_v1.json"; $env:SHUBHA_THRESHOLD="0.5"; $env:SHUBHA_DB="data/shubha.db"; $env:SHUBHA_API_KEY="choose-a-long-secret-here"
    flask --app shubha.web.wsgi run
    ```
-   The API checks these settings before it starts and stops with a clear message if the API key is missing or shorter than 16 characters, the threshold is not a number from 0 to 1, the model file is missing, or the database file does not exist (it never creates an empty database). It serves `GET /health` and `POST /score`. `POST /score` needs the header `Authorization: Bearer <SHUBHA_API_KEY>`; `GET /health` does not. Every authorised `POST /score` call writes one row to the `predictions_log` table. The analyst pages are not built yet.
+   The API checks these settings before it starts and stops with a clear message if the API key is missing or shorter than 16 characters, the threshold is not a number from 0 to 1, the model file is missing, or the database file does not exist (it never creates an empty database). It serves `GET /health` and `POST /score`. `POST /score` needs the header `Authorization: Bearer <SHUBHA_API_KEY>`; `GET /health` does not. Every authorised `POST /score` call writes one row to the `predictions_log` table. The analyst console (alert queue and decisions) is a separate app, see "Analyst console" below.
 
 The statistical analysis is in `notebooks/02_statistics.ipynb` and is explained in [`docs/statistics.md`](docs/statistics.md). Its calculations use the tested functions in `src/shubha/stats.py`. To re-run a notebook from the command line (`nbclient` and `ipykernel` are in `requirements.txt`):
 ```bash
@@ -110,6 +110,23 @@ python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:50
 3. `shubha.replay_score` sends each stored transaction to `POST /score` with its `transaction_id`, so every prediction is saved linked to its row. Start the API first, with `SHUBHA_DB` set to the same `data/console.db`, and with `SHUBHA_API_KEY` set in both terminals (the tool reads the key only from that variable and never prints it). `--model-version` must be the version the API runs; rows that already have a prediction of that version are skipped, so a stopped run can simply be started again. Run one copy at a time: nothing in the database stops two parallel runs from logging the same transaction twice. The tool does not use a proxy, does not follow redirects, and refuses plain `http` to a non-local host unless you add `--allow-remote`. At the end it prints how many rows were scored, how many alerts (`FRAUD`) it raised and how many fraud labels the scored rows hold; with very few fraud labels, the threshold-slider numbers from that slice are unreliable.
 
 Limits to keep in mind when you read the console: PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud.
+
+## Analyst console
+
+The first analyst pages: log in, see the open alerts of one model version ranked by probability with their reasons, and record "fraud" or "legitimate". It is a separate Flask app (`src/shubha/console/`): it reads the database read-only and saves a decision only by calling the API's `POST /decisions` with the API key, which stays on the server and never reaches the browser. Start the scoring API first (see "Web API" below) on the console database, score some rows (see "Console data"), then, from the project root in Windows PowerShell:
+
+```powershell
+$env:SHUBHA_DB="data/console.db"; $env:SHUBHA_API_KEY="the-same-key-as-the-api"
+$env:SHUBHA_CONSOLE_SECRET="a-different-random-text-of-32-or-more-characters"; $env:SHUBHA_CONSOLE_PASSWORD="the-analysts-shared-password"
+$env:SHUBHA_CONSOLE_INSECURE_COOKIE="1"   # only for http on this computer; leave it unset behind https
+flask --app shubha.console.wsgi run --port 5001
+```
+
+Open `http://127.0.0.1:5001`. The console refuses to start with a missing or weak setting (key 16+, secret 32+, password 12+ characters, all three different, an existing database that has the tables it needs); it never creates a database. It also refuses an `http` API address that is not on this computer unless `SHUBHA_CONSOLE_ALLOW_REMOTE_API=1`. Do not use it with an API started with `SHUBHA_ALLOW_NO_AUTH=1`: decisions would still be saved, but so could anyone who reaches that API. If the API is not running, the console still shows the queue and says that a decision could not be saved.
+
+What the queue shows: predictions with verdict `FRAUD` that have no decision yet, linked to a stored transaction (predictions typed by hand have none and are not queued), the newest prediction of each transaction only, for the model version of the latest prediction in the log (or `?version=`), highest probability first, the first 50 and the total. The fraud labels of the database are never read by the console, so the analyst decides without the answer key.
+
+Limits: one shared password and no analyst name (the API stores no analyst identity yet); a wrong password waits one second, but there is no rate limit and no lock-out, so parallel guesses are not slowed; a session ends 8 hours after the last page request and is a signed cookie (logging out removes the cookie in that browser, it cannot cancel a copy); a model version with a space or other unusual character in its name can be listed but its alerts cannot be decided (use names like `nb-v4`); a typed prediction of another model version becomes the default queue, so use `?version=` (a version picker comes with the next page); there is no HTTPS in the app, put a reverse proxy in front of it. PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud. The threshold slider, "Try the AI", dashboard, statistics and about pages are the next tasks.
 
 ## Web API (scoring)
 
@@ -252,7 +269,7 @@ pyproject.toml     Package metadata (pip install -e .)
 .github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
-src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay, console data (console_range.py, replay_score.py), statistics (stats.py), scoring API (web/)
+src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay, console data (console_range.py, replay_score.py), statistics (stats.py), scoring API (web/), analyst console (console/)
 tests/             Automated tests (pytest)
 docs/              Requirements, diagrams, proposal, reports, rules, features, statistics, results, AI-use statement, progress log, extra modules (extras.md)
 models/            Saved model files (small JSON)
@@ -264,15 +281,15 @@ experiments/       Experiment log (runs.jsonl), one line per run, plus the featu
 Three layers, kept separate on purpose so each can be replaced later.
 
 ```
-Analyst console (Flask pages)  -->  Scoring API (POST /score)  -->  Model (NaiveBayes + rules)
-                                              |
-                                              v
-                                   SQLite: transactions, alerts, analyst decisions
+Analyst console (Flask pages)  -->  Scoring API (POST /score, POST /decisions)  -->  Model (NaiveBayes + rules)
+        |  reads (read-only)                          |
+        +----------------------> SQLite <-------------+
+                       transactions, alerts, analyst decisions
 ```
 
 - **Model** (`src/shubha/ai/`): a class with `fit`, `predict_proba`, `predict`, `save`, `load`. Swapping in another model must not change the other layers.
 - **API** (`src/shubha/web/`): `POST /score` receives a transaction and returns `{probability, verdict, reasons, model_version}`.
-- **Console** (`src/shubha/web/`, planned, not built yet): pages will call the API like any other client.
+- **Console** (`src/shubha/console/`): pages read the database read-only and save decisions by calling the API like any other client; it never imports the model.
 - **Database** (`src/shubha/db/schema.sql`): every prediction is logged with `model_version`, and the analyst's decision is stored next to it. These decisions are the training data for future models.
 
 See [`docs/design.md`](docs/design.md) for the use-case and class diagrams.

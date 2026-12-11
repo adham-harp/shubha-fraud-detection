@@ -133,7 +133,7 @@ def make_opener():
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
 
 
-def request_json(opener, method: str, url: str, api_key=None, body=None) -> tuple:
+def request_json(opener, method: str, url: str, api_key=None, body=None, timeout=None) -> tuple:
     """Send one request and return (status, parsed JSON object). Raises ApiAnswerError for a bad answer
     and OSError / HTTPException subclasses for connection problems. The key is never part of an error."""
     data = None if body is None else json.dumps(body).encode("utf-8")
@@ -143,7 +143,7 @@ def request_json(opener, method: str, url: str, api_key=None, body=None) -> tupl
     if api_key is not None:
         request.add_header("Authorization", "Bearer " + api_key)
     try:
-        with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+        with opener.open(request, timeout=TIMEOUT_SECONDS if timeout is None else timeout) as response:
             status, raw = response.status, response.read(MAX_ANSWER_BYTES + 1)
     except urllib.error.HTTPError as exc:  # 3xx (not followed), 4xx, 5xx
         status = exc.code
