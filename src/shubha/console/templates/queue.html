@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Alert queue - Shubha console{% endblock %}
+{% block body %}
+<h2>Alert queue</h2>
+{% for category, text in messages %}<p class="msg {{ category }}">{{ text }}</p>{% endfor %}
+{% if not version %}
+<p>No predictions have been logged yet. Score some transactions first (see the README, "Console data").</p>
+{% else %}
+<p class="note">Model version {{ version }}. {{ total }} open alert{{ '' if total == 1 else 's' }}, highest risk first{% if total > limit %} (showing the first {{ limit }}){% endif %}.
+The probability is inflated because the model was trained on a sample with 6.2% fraud, and PaySim is synthetic.</p>
+{% for a in alerts %}
+<section class="alert">
+  <h2>{{ a.type }} {{ '{:,.2f}'.format(a.amount) }} <span class="prob">{{ '{:.1f}'.format(a.probability * 100) }}%</span></h2>
+  <div class="facts">
+    <div><span>Alert</span> #{{ a.prediction_id }}, transaction {{ a.transaction_id }}, step {{ a.step }}</div>
+    <div><span>Sender</span> {{ a.sender }}: {{ '{:,.2f}'.format(a.old_sender) }} to {{ '{:,.2f}'.format(a.new_sender) }}</div>
+    <div><span>Receiver</span> {{ a.receiver }}: {{ '{:,.2f}'.format(a.old_receiver) }} to {{ '{:,.2f}'.format(a.new_receiver) }}</div>
+  </div>
+  <ul class="reasons">{% for reason in a.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+  <form class="inline" method="post" action="{{ url_for('decide', prediction_id=a.prediction_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="version" value="{{ version }}">
+    <button class="fraud" type="submit" name="decision" value="fraud">Confirm fraud</button>
+    <button class="legit" type="submit" name="decision" value="legitimate">Mark legitimate</button>
+  </form>
+</section>
+{% else %}
+<p>The queue is empty.</p>
+{% endfor %}
+{% endif %}
+{% endblock %}

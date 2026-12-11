@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Log in - Shubha console{% endblock %}
+{% block body %}
+<h2>Log in</h2>
+{% for text in messages %}<p class="msg bad">{{ text }}</p>{% endfor %}
+<form method="post" action="{{ url_for('login') }}">
+  <p><label for="password">Password</label><br>
+  <input id="password" type="password" name="password" autocomplete="current-password" required></p>
+  <button type="submit">Log in</button>
+</form>
+{% endblock %}
