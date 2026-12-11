@@ -42,6 +42,7 @@ MESSAGES = {
 }
 SAVE_FAILED = ("bad", "The decision could not be saved. Try again in a moment.")
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+       "connect-src 'self'; "
        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
