@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Statistics - Shubha console{% endblock %}
 {% macro terms_table(fit, caption) %}
+<div class="scroll" tabindex="0" role="region" aria-label="Data table">
 <table>
   <caption>{{ caption }}</caption>
   <thead><tr><th scope="col">Term</th><th scope="col">Log-odds</th><th scope="col">Standard error</th><th scope="col">Odds ratio</th><th scope="col">Lower</th><th scope="col">Upper</th><th scope="col">p-value</th></tr></thead>
@@ -11,6 +12,7 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endmacro %}
 {% block body %}
 <h2>Statistics</h2>
@@ -68,6 +70,7 @@
     <div><span>Rank-biserial correlation</span> {{ eff.rank_biserial | num(3) }}</div>
   </div>
   <p>In plain words: fraud amounts are {{ derived.larger or 'different' }} than legitimate ones, by a factor of about {{ welch.ratio | num(1) }}. That is a {{ derived.d_label }} effect by Cohen's rule of thumb, and the interval shows how precisely the factor is known.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Tests (two-sided)">
   <table>
     <caption>Tests (two-sided)</caption>
     <thead><tr><th scope="col">Test</th><th scope="col">Statistic</th><th scope="col">Degrees of freedom</th><th scope="col">p-value</th></tr></thead>
@@ -77,6 +80,7 @@
       <tr><td>Mann-Whitney U test</td><td>{{ diff.mann_whitney.u | num(1) }}</td><td></td><td>{{ diff.mann_whitney.p_value | pval }}</td></tr>
     </tbody>
   </table>
+  </div>
   <ul>
     <li><strong>Welch instead of Student, assumptions checked:</strong> the spread of the two groups is {{ g.fraud.sd | num(3) }} (fraud) and {{ g.legit.sd | num(3) }} (legitimate), a ratio of {{ diff.sd_ratio | num(3) }}, and the group sizes are very unequal ({{ g.fraud_n | count }} against {{ g.legit_n | count }}). Welch does not assume equal spread, so it is the safe choice; the Student result is printed only for comparison (if the two t values are close, the choice did not matter). Normality is not tested: with this many rows such a test rejects tiny, harmless deviations, and the mean of so many rows is close to normal anyway.</li>
     <li><strong>Mann-Whitney, assumptions checked:</strong> it needs independent rows and values that can be ranked, which holds. It compares ranks, not means, and the two distributions may differ in shape (compare the fit table), in which case read it as "larger values tend to come from fraud" (the CLES above), not as a shift of the median.</li>
@@ -90,6 +94,7 @@
     <div><span>Chi-square test of independence</span> {{ chi.statistic | num(1) }} with {{ chi.df | count }} degrees of freedom, p-value {{ chi.p_value | pval }}</div>
   </div>
   <p><strong>Assumptions checked:</strong> the chi-square test needs independent rows and an expected count of at least five in every cell. The smallest expected count is {{ chi.min_expected | num(1) }} and {{ chi.cells_below_five | count }} cells are below five, so the condition {{ 'holds' if derived.chi_ok else 'is not met, so treat this p-value with care' }}. Rows are not independent (see the limits).</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Data table">
   <table>
     <caption>Fraud rate by type, with a Wilson {{ conf }} interval</caption>
     <thead><tr><th scope="col">Type</th><th scope="col">Rows</th><th scope="col">Fraud rows</th><th scope="col">Fraud rate</th><th scope="col">Lower</th><th scope="col">Upper</th></tr></thead>
@@ -99,11 +104,13 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   <p>In plain words: the types with at least one fraud row are {{ derived.fraud_types | join(', ') if derived.fraud_types else 'none' }}. A type with no fraud rows still has a non-zero upper limit, because "none seen" is not "impossible"; the Wilson interval keeps that honest where the usual textbook interval would collapse to zero width. Cramer's V measures the strength of the link on a scale from none to complete; it is held down when the outcome is rare overall, even if some types have no fraud at all.</p>
 </section>
 
 <section class="alert">
   <h2>How well does a bell curve fit the amounts?</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Fits of the base-ten logarithm of the amount (maximum likelihood)">
   <table>
     <caption>Fits of the base-ten logarithm of the amount (maximum likelihood)</caption>
     <thead><tr><th scope="col">Class</th><th scope="col">Curve</th><th scope="col">Rows</th><th scope="col">Centre</th><th scope="col">Spread</th><th scope="col">Shape</th><th scope="col">Largest gap (KS D)</th><th scope="col">KS p-value</th><th scope="col">AIC</th></tr></thead>
@@ -116,11 +123,13 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   <p>In plain words: the Kolmogorov-Smirnov distance D is the largest gap between the data's cumulative curve and the fitted one (zero is perfect), so it measures how good the fit is. Its p-value is not used to judge the fit, because on millions of rows it rejects even a tiny gap. A lower AIC means a better balance of fit and simplicity between the two curves of the same class.</p>
 </section>
 
 <section class="alert">
   <h2>Correlation of the amount with fraud</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Data table">
   <table>
     <caption>Correlation of the base-ten logarithm of the amount with the fraud flag ({{ corr.rows | count }} rows, {{ corr.fraud | count }} of them fraud)</caption>
     <thead><tr><th scope="col">Coefficient</th><th scope="col">Value</th><th scope="col">Lower</th><th scope="col">Upper</th><th scope="col">p-value</th><th scope="col">Interval method</th></tr></thead>
@@ -130,6 +139,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   <p>In plain words: the point-biserial coefficient is Pearson's correlation between a number and a yes-or-no flag; the Spearman coefficient uses ranks and does not need a straight-line link. The value is {{ derived.r_label }} in size and the amount explains about {{ derived.r_squared | pct(1) }} of the variation of the fraud flag. A rare yes-or-no flag (fraud is {{ g.fraud_rate | pct(3) }} of all rows) limits how large any correlation with it can be, so a small value does not by itself mean that amount is unimportant; compare it with the group comparison above. The Spearman interval is an approximation (the Fisher transformation was derived for Pearson's coefficient).</p>
 </section>
 
@@ -138,6 +148,7 @@
   {% set pop = reg.population %}
   <p>A logistic regression of the fraud flag on the base-ten logarithm of the amount and on "sender account emptied" (the old balance was above zero and the new balance is zero). It uses only transfers and cash-outs: the other types ({{ pop.rows_other_types | count }} rows) have no fraud, which would separate the classes completely by type. Rows with an amount of zero or less ({{ pop.rows_dropped_nonpositive_amount | count }}) and rows with a missing or infinite value ({{ pop.rows_dropped_non_finite | count }}) were dropped. {{ pop.n | count }} rows were used, {{ pop.fraud | count }} of them fraud. An odds ratio above one means higher odds of fraud.</p>
   {% set et = reg.emptied_table %}
+  <div class="scroll" tabindex="0" role="region" aria-label="Rows used, by whether the sender's account was emptied">
   <table>
     <caption>Rows used, by whether the sender's account was emptied</caption>
     <thead><tr><td></td><th scope="col">Fraud</th><th scope="col">Legitimate</th></tr></thead>
@@ -146,6 +157,7 @@
       <tr><td>Account not emptied</td><td>{{ et.not_emptied_fraud | count }}</td><td>{{ et.not_emptied_legit | count }}</td></tr>
     </tbody>
   </table>
+  </div>
   {% set ml = reg.ml %}
   {% if ml.status == 'ok' %}
   {{ terms_table(ml, 'Maximum-likelihood odds ratios with Wald intervals') }}
@@ -178,6 +190,7 @@
     <li><strong>Independence:</strong> not met. Accounts repeat across rows and PaySim fraud comes in pairs, so the intervals above are too narrow. It is not corrected here (a correction would need the account names, which are not used).</li>
   </ul>
   {% if reg.linearity.bins %}
+  <div class="scroll" tabindex="0" role="region" aria-label="Linearity check: observed log-odds of fraud per group of amounts">
   <table>
     <caption>Linearity check: observed log-odds of fraud per group of amounts</caption>
     <thead><tr><th scope="col">Amount group (base-ten logarithm, from to)</th><th scope="col">Rows</th><th scope="col">Fraud rows</th><th scope="col">Observed log-odds</th><th scope="col">Straight line</th></tr></thead>
@@ -187,6 +200,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
   {% for code in reg.notes %}{% if code | note_text %}<p class="note">{{ code | note_text }}</p>{% endif %}{% endfor %}
   <p class="note">This regression is a descriptive, secondary analysis. The two primary questions are the amount comparison and the type association above; the regression and the correlation add no further decision, so no correction for several tests is applied. Odds ratios describe association, not cause.</p>

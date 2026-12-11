@@ -63,7 +63,7 @@ a:hover { text-decoration-thickness: 2px; }
   width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 3px solid var(--teal);
   background: linear-gradient(90deg, var(--teal) 50%, transparent 50%);
 }
-.bar nav { display: flex; gap: .25rem; }
+.bar nav { display: flex; flex-wrap: wrap; gap: .25rem; }
 .bar nav a {
   color: var(--night-text); text-decoration: none; padding: .45rem .8rem; border-radius: 6px; opacity: .8;
 }
@@ -184,7 +184,7 @@ table { min-width: 34rem; }
   .entry-story .lead, .drain { display: none; }
   .entry-story h1 { font-size: 1.8rem; }
 }
-@media (max-width: 40rem) {
+@media (max-width: 56rem) {
   .bar { flex-wrap: wrap; gap: .5rem 1rem; }
   .bar nav { order: 3; width: 100%; }
 }

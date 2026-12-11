@@ -35,6 +35,7 @@ Every chart has a table with the same numbers.</p>
     {% endfor %}
     <text class="tick" x="{{ rates.left }}" y="{{ rates.title_y }}">Fraud rate (axis starts at 0)</text>
   </svg>
+  <div class="scroll" tabindex="0" role="region" aria-label="Fraud rate by transaction type (same numbers as chart 1)">
   <table>
     <caption>Fraud rate by transaction type (same numbers as chart 1)</caption>
     <thead><tr><th>Transaction type</th><th>Scored transactions</th><th>Real fraud</th><th>Fraud rate</th><th>95% interval</th></tr></thead>
@@ -44,6 +45,7 @@ Every chart has a table with the same numbers.</p>
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
 </section>
 
@@ -69,6 +71,7 @@ Every chart has a table with the same numbers.</p>
     {% if hist.peak %}<text class="value" x="{{ hist.peak.x }}" y="{{ hist.peak.y }}" text-anchor="middle">{{ hist.peak.text }}</text>{% endif %}
     <text class="tick" x="{{ hist.mid_x }}" y="{{ hist.title_y }}" text-anchor="middle">Fraud probability (number of transactions on the vertical axis)</text>
   </svg>
+  <div class="scroll" tabindex="0" role="region" aria-label="Logged fraud probabilities (same numbers as chart 2)">
   <table>
     <caption>Logged fraud probabilities (same numbers as chart 2)</caption>
     <thead><tr><th>Probability</th><th>Transactions</th></tr></thead>
@@ -78,6 +81,7 @@ Every chart has a table with the same numbers.</p>
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
 </section>
 
@@ -107,6 +111,7 @@ Every chart has a table with the same numbers.</p>
     {% endfor %}
     <line class="axis" x1="{{ final.left }}" x2="{{ final.right }}" y1="{{ final.bottom }}" y2="{{ final.bottom }}"/>
   </svg>
+  <div class="scroll" tabindex="0" role="region" aria-label="Data table">
   <table>
     <caption>{{ model_label }} against the baselines, held-out range (same numbers as chart 3)</caption>
     <thead><tr><th>System</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
@@ -116,7 +121,9 @@ Every chart has a table with the same numbers.</p>
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% if other %}
+  <div class="scroll" tabindex="0" role="region" aria-label="Data table">
   <table>
     <caption>The same systems on all steps (1 to 743), logged earlier ({{ other.positives }} fraud cases)</caption>
     <thead><tr><th>System</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
@@ -126,6 +133,7 @@ Every chart has a table with the same numbers.</p>
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
   <p class="note">Logged on {{ date }}, not recomputed by this page. The data is synthetic (PaySim).
   The held-out range has been scored three times: nb-v1 and nb-v2 in Phase 1, and nb-v3 after the feature search.
