@@ -33,12 +33,14 @@ ALERT_FROM = (
     "JOIN accounts s ON s.account_id = t.sender_id "
     "JOIN accounts r ON r.account_id = t.receiver_id "
 )
-ALERT_SQL = (
+ALERT_SELECT = (
     "SELECT p.prediction_id, p.model_version, p.fraud_probability, p.reasons, p.created_at, "
     "t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, t.new_balance_orig, "
     "r.account_name, t.old_balance_dest, t.new_balance_dest "
-    + ALERT_FROM + "WHERE " + ALERT_FILTER + " ORDER BY p.fraud_probability DESC, p.prediction_id LIMIT ?"
+    + ALERT_FROM + "WHERE " + ALERT_FILTER
 )
+ALERT_SQL = ALERT_SELECT + " ORDER BY p.fraud_probability DESC, p.prediction_id LIMIT ?"
+ALERT_SQL_NEWEST = ALERT_SELECT + " ORDER BY p.prediction_id DESC LIMIT ?"   # ?sort=new: the newest prediction first
 COUNT_SQL = "SELECT COUNT(*) " + ALERT_FROM + "WHERE " + ALERT_FILTER
 OPEN_ALERT_SQL = "SELECT 1 " + ALERT_FROM + "WHERE p.prediction_id = ? AND " + ALERT_FILTER
 LATEST_VERSION_SQL = ("SELECT model_version FROM predictions_log GROUP BY model_version "
@@ -108,15 +110,42 @@ def newest_version(db_path):
     return found
 
 
-def alerts(db_path, version, limit=QUEUE_LIMIT):
-    """(list of alert dicts, total number of open alerts) for one model version, highest probability first."""
+def reason_kind(text):
+    """'rule' for a reason that starts with "Rule:", 'model' for "Model:", else 'other'. The text is not changed."""
+    if text.startswith("Rule:"):
+        return "rule"
+    return "model" if text.startswith("Model:") else "other"
+
+
+def group_reasons(reasons):
+    """Runs of neighbouring reasons of the same kind, in their original order: [(kind, [text, ...]), ...].
+
+    The cards draw one list per run, so a Rule: reason and a Model: reason look different while every reason
+    keeps its own list item and its full text.
+    """
+    groups = []
+    for text in reasons:
+        kind = reason_kind(text)
+        if groups and groups[-1][0] == kind:
+            groups[-1][1].append(text)
+        else:
+            groups.append((kind, [text]))
+    return groups
+
+
+def alerts(db_path, version, limit=QUEUE_LIMIT, newest=False):
+    """(list of alert dicts, total number of open alerts) for one model version.
+
+    Highest probability first (then prediction_id), or the newest prediction first when newest is True.
+    """
     with closing(connect(db_path)) as conn:
-        rows = conn.execute(ALERT_SQL, (version, version, limit)).fetchall()
+        rows = conn.execute(ALERT_SQL_NEWEST if newest else ALERT_SQL, (version, version, limit)).fetchall()
         total = conn.execute(COUNT_SQL, (version, version)).fetchone()[0]
     result = []
     for row in rows:
         alert = dict(zip(ALERT_FIELDS, row))
         alert["reasons"] = parse_reasons(alert["reasons"])
+        alert["reason_groups"] = group_reasons(alert["reasons"])
         result.append(alert)
     return result, total
 

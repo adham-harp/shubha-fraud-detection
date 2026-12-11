@@ -152,9 +152,10 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     @needs_login
     def queue():
         version = read_version()
-        rows, total = queries.alerts(db_path, version) if version else ([], 0)
+        newest = request.args.getlist("sort") == ["new"]     # one sort value, exactly "new"; anything else = default
+        rows, total = queries.alerts(db_path, version, newest=newest) if version else ([], 0)
         return render_template("queue.html", version=version, alerts=rows, total=total, limit=queries.QUEUE_LIMIT,
-                               messages=get_flashed_messages(with_categories=True))
+                               newest=newest, messages=get_flashed_messages(with_categories=True))
 
     overview.register(app, db_path, needs_login)
     threshold.register(app, db_path, needs_login, read_version)
