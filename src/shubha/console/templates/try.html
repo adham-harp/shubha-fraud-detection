@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Try the AI - Shubha console{% endblock %}
+{% block body %}
+<h2>Try the AI</h2>
+<p>Describe one payment in your own words and see what Shubha thinks of it. This is for learning how the AI behaves:
+nothing you type here is a real customer's payment.</p>
+<p class="examples"><span class="note">Fill in an example:</span>
+  <a href="{{ url_for('try_ai', example='normal') }}">An everyday payment</a>
+  <a href="{{ url_for('try_ai', example='emptying') }}">A transfer that empties the account</a></p>
+{% for category, text in messages %}<p class="msg {{ category }}">{{ text }}</p>{% endfor %}
+{% if result %}
+<section class="alert" aria-labelledby="result-title">
+  <h2 id="result-title">Result
+    {% if result.verdict == 'FRAUD' %}<span class="badge fraud">Flagged as possible fraud (FRAUD)</span>
+    {% else %}<span class="badge clear">Not flagged (NOT_FRAUD)</span>{% endif %}
+  </h2>
+  <div class="facts">
+    <div><span>Fraud probability</span> <span class="prob">{{ '{:.1f}'.format(result.probability * 100) }}%</span></div>
+    <div><span>Sender balance after</span> {{ result.sender_after }}</div>
+    <div><span>Model version</span> {{ result.version }}</div>
+  </div>
+  <p class="note">This probability is inflated because the model was trained on a sample with 6.2% fraud, and PaySim is synthetic.</p>
+  <h3>Why</h3>
+  {% if result.reasons %}
+  <ul class="reasons">{% for reason in result.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+  {% else %}
+  <p>Nothing about this payment looked unusual to the rules or to the model.</p>
+  {% endif %}
+  <p class="note">Shubha only flags a payment for a person to review. It never blocks a payment.</p>
+</section>
+{% endif %}
+<form method="post" action="{{ url_for('try_ai') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="type">What kind of payment is it?</label>
+    <select id="type" name="type" required aria-describedby="type-help">
+      {% for t in types %}<option value="{{ t }}"{% if form.type == t %} selected{% endif %}>{{ type_labels[t] }}</option>{% endfor %}
+    </select>
+    <p class="help" id="type-help">Pick the closest match.</p>
+    {% if errors.type %}<p class="field-error">{{ errors.type }}</p>{% endif %}
+  </div>
+  <div class="field">
+    <label for="amount">How much money is moved?</label>
+    <input id="amount" name="amount" type="text" inputmode="decimal" maxlength="14" autocomplete="off" required
+           value="{{ form.amount }}" aria-describedby="amount-help">
+    <p class="help" id="amount-help">Digits only, for example 250 or 250.50. No commas or signs.</p>
+    {% if errors.amount %}<p class="field-error">{{ errors.amount }}</p>{% endif %}
+  </div>
+  <div class="field">
+    <label for="sender_before">How much did the sender have before?</label>
+    <input id="sender_before" name="sender_before" type="text" inputmode="decimal" maxlength="14" autocomplete="off"
+           required value="{{ form.sender_before }}" aria-describedby="sender-help">
+    <p class="help" id="sender-help">The sender's balance before this payment. The balance after is worked out for you:
+      the balance before minus the amount, or zero if the amount is larger.</p>
+    {% if errors.sender_before %}<p class="field-error">{{ errors.sender_before }}</p>{% endif %}
+  </div>
+  <div class="field">
+    <label for="receiver_before">How much did the receiver have before?</label>
+    <input id="receiver_before" name="receiver_before" type="text" inputmode="decimal" maxlength="14" autocomplete="off"
+           required value="{{ form.receiver_before }}" aria-describedby="receiver-help">
+    <p class="help" id="receiver-help">The receiver's balance before this payment. One screening rule looks at whether a
+      large transfer goes to an account that was empty; the model itself does not use this number. Use 0 if you do not know.</p>
+    {% if errors.receiver_before %}<p class="field-error">{{ errors.receiver_before }}</p>{% endif %}
+  </div>
+  <button type="submit">Check this payment</button>
+</form>
+<p class="note">The form does not ask for the time of day, so the night-time rule is never used here. Every check is saved by
+the scoring service in its log, without a link to any stored transaction, so it never appears in the alert queue.
+Shubha only flags payments for review; it never blocks one.</p>
+{% endblock %}

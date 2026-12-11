@@ -245,12 +245,34 @@ def test_security_headers_on_every_kind_of_answer(db):
     assert client.get("/queue").headers["Cache-Control"] == "no-store"
 
 
+FORBIDDEN_IN_TEMPLATES = (r"<script|<style|\sstyle=|\son[a-z]+=|javascript:|https?://|\|\s*safe\b|Markup\(|"
+                          r"\{%\s*autoescape\s+(?:false|off)")
+FORBIDDEN_IN_MODULES = r"\|\s*safe\b|Markup|render_template_string|javascript:|\bstyle\s*=\s*[\"']|<style|<script"
+
+
 def test_templates_have_no_inline_script_style_or_external_url():
-    for path in (ROOT / "src/shubha/console/templates").glob("*.html"):
+    paths = sorted((ROOT / "src/shubha/console/templates").rglob("*.html"))       # also sub-folders
+    assert len(paths) >= 7
+    for path in paths:
         text = path.read_text(encoding="utf-8")
         # the only script allowed is the one file served from this site
         text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='slider\.js'\) \}\}\"></script>", "", text)
-        assert not re.search(r"<script|\sstyle=|\son[a-z]+=|https?://", text), path.name
+        assert not re.search(FORBIDDEN_IN_TEMPLATES, text, re.I), path.name
+
+
+def test_console_modules_never_mark_text_as_safe_html():
+    """No Markup(), |safe, template-from-string or inline script/style text in any console module. (Python
+    modules may hold a local http address, e.g. the default API URL in settings.py, so http:// is not checked here.)"""
+    paths = sorted((ROOT / "src/shubha/console").rglob("*.py"))
+    assert len(paths) >= 8
+    for path in paths:
+        assert not re.search(FORBIDDEN_IN_MODULES, path.read_text(encoding="utf-8"), re.I), path.name
+
+
+def test_console_static_files_have_no_external_address_or_import():
+    for path in sorted((ROOT / "src/shubha/console/static").rglob("*")):
+        if path.suffix in (".css", ".js"):
+            assert not re.search(r"https?://|@import|javascript:|eval\(|document\.write", path.read_text(encoding="utf-8")), path.name
 
 
 def test_errors_are_html_without_internals(db):
@@ -450,7 +472,9 @@ def test_an_unexpected_error_is_a_generic_500(db, monkeypatch):
 
 def test_console_package_does_not_import_the_model_or_the_api_app():
     forbidden = ("shubha.ai", "shubha.web")
-    for path in (ROOT / "src/shubha/console").glob("*.py"):
+    paths = sorted((ROOT / "src/shubha/console").rglob("*.py"))      # also files in sub-packages
+    assert len(paths) >= 8
+    for path in paths:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Import):
                 names = [a.name for a in node.names]
@@ -459,6 +483,35 @@ def test_console_package_does_not_import_the_model_or_the_api_app():
             else:
                 names = []
             assert not any(n == f or n.startswith(f + ".") for n in names for f in forbidden), (path.name, names)
+
+
+RUNTIME_SCRIPT = """
+import os, re, sys
+import shubha.console.wsgi as wsgi
+client = wsgi.app.test_client()
+client.post("/login", data={"password": os.environ["SHUBHA_CONSOLE_PASSWORD"]})
+for path in ("/queue", "/threshold", "/try", "/try?example=normal", "/about"):
+    assert client.get(path).status_code == 200, path
+token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/try").get_data(as_text=True)).group(1)
+client.post("/try", data={"csrf_token": token, "type": "TRANSFER", "amount": "5", "sender_before": "5",
+                          "receiver_before": "0"})   # the API is not running: a fixed sentence, still no model
+bad = sorted(m for m in sys.modules if m in ("shubha.ai", "shubha.web") or m.startswith(("shubha.ai.", "shubha.web.")))
+print("BAD:" + ",".join(bad))
+"""
+
+
+def test_running_console_never_loads_the_model_or_the_api_app(db):
+    """A real start (wsgi.py, then every page including a Try submit) in a fresh process loads no shubha.ai/web."""
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "SHUBHA_DB": str(db), "SHUBHA_API_KEY": KEY,
+           "SHUBHA_CONSOLE_SECRET": SECRET, "SHUBHA_CONSOLE_PASSWORD": PASSWORD,
+           "SHUBHA_CONSOLE_INSECURE_COOKIE": "1", "SHUBHA_API_URL": "http://127.0.0.1:1"}
+    done = subprocess.run([sys.executable, "-c", RUNTIME_SCRIPT], env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert done.stdout.strip().splitlines()[-1] == "BAD:", done.stdout
 
 
 # ---------- settings ----------

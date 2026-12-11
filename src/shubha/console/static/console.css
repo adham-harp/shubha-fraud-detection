@@ -187,3 +187,21 @@ table { min-width: 34rem; }
   .bar nav { order: 3; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .drain .after { animation: none; transform: scaleX(0.015); } }
+
+/* Try the AI and About */
+main input[type="text"], main select {
+  font: inherit; width: 100%; max-width: 22rem; min-height: 2.75rem; padding: .6rem .75rem;
+  border: 2px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink);
+}
+main input[type="text"]:focus, main select:focus { border-color: var(--teal); }
+main label { display: block; font-weight: 600; margin: .25rem 0 .35rem; }
+.field { margin: 0 0 1.1rem; }
+.help { color: var(--mute); font-size: .88rem; margin: .25rem 0 0; max-width: 60ch; }
+.field-error { color: var(--risk); font-size: .9rem; margin: .35rem 0 0; font-weight: 600; }
+.badge { display: inline-block; padding: .3rem .9rem; border-radius: 999px; border: 2px solid var(--line); font-weight: 700; }
+.badge.fraud { border-color: var(--risk); color: var(--risk); background: var(--risk-soft); }
+.badge.clear { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+.examples { margin: 0 0 1rem; }
+.examples a { margin-right: 1rem; }
+.prose { max-width: 46rem; }
+.prose h2 { margin-top: 1.75rem; font-family: var(--serif); }

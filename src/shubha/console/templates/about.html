@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}About - Shubha console{% endblock %}
+{% block body %}
+<div class="prose">
+<h2>About Shubha</h2>
+
+<h3>What Shubha does</h3>
+<p>Shubha helps a person who looks after a mobile wallet find payments that may be fraud. It gives every transaction a
+fraud probability, says in plain words why a payment looks suspicious, and puts the suspicious ones in the alert queue,
+highest risk first. The analyst reads the reasons and decides: fraud or legitimate. Shubha stores that decision, so future
+models can learn from the analysts' work.</p>
+
+<h3>How the model works</h3>
+<p>The model is a Naive Bayes classifier. It looks at only three things about a payment: the type of the payment, the size
+band of the amount (low, medium, high or very high) and the state of the sender's account afterwards (emptied, nearly
+emptied, mostly spent or kept). For each of these, it compares how often that value appears in known fraud and in known
+legitimate payments, and combines the three comparisons into one probability. It does not know who the people are and it
+does not read anything else.</p>
+<p>Next to the model there are three simple screening rules that anyone can read: the sender moved almost the whole
+balance in a transfer or cash-out, a large transfer went to an account that was empty, and a transfer or cash-out happened
+during the night. A rule that fires is always listed as a reason.</p>
+<p>The threshold is the probability at or above which a payment becomes an alert. A lower threshold gives more alerts and
+fewer missed frauds, but more false alarms for analysts to read. A higher threshold gives fewer alerts, but more frauds are
+missed. The threshold page lets you explore this trade-off.</p>
+<p>Every alert comes with reasons. A reason starting with "A screening rule fired" comes from one of the three rules. A reason
+starting with "The model noticed" names a value of the payment that made the model's probability go up.</p>
+
+<h3>What you should not trust</h3>
+<ul>
+  <li>The data is synthetic. Shubha was trained and tested on PaySim, a simulated data set, so nothing here says anything
+      about real customers, real wallets or real fraudsters.</li>
+  <li>The probabilities are inflated. The training sample contained far more fraud than a real wallet sees, so a probability
+      shown here is higher than the real chance of fraud. Use it to rank payments, not as a literal chance.</li>
+  <li>In PaySim, fraud almost always empties the sender's account. The model and the rules learned exactly that pattern, so
+      they would be much weaker against fraud that looks different.</li>
+  <li>Shubha only flags payments for review. It never blocks a payment, and it never decides on its own.</li>
+  <li>The Try the AI page is for learning how the model reacts. Checks made there are saved in the scoring service's log
+      but are never shown in the alert queue.</li>
+</ul>
+</div>
+{% endblock %}
