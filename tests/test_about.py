@@ -50,7 +50,8 @@ def test_about_needs_login(db):
 
 def test_about_opens_after_login(client):
     response = client.get("/about")
-    assert response.status_code == 200 and "<title>About - Shubha console</title>" in response.get_data(as_text=True)
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200 and "<title>How it works - Shubha console</title>" in html
 
 
 @pytest.mark.parametrize("topic", TOPICS)

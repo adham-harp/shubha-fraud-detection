@@ -146,7 +146,7 @@ code { font: .92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; bac
 .spark { margin: 0; }
 .spark svg { display: block; width: 100%; height: 2.25rem; }
 .spark figcaption { margin: .35rem 0 0; font-size: .875rem; color: var(--muted); }
-.spark .base { stroke: var(--line); stroke-width: 1; }
+.spark .base { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 form.inline { display: inline; margin: 0; }
 .side-foot form { display: block; }
 button.quiet {
@@ -156,7 +156,7 @@ button.quiet {
 }
 button.quiet:hover { background: var(--brand-wash); color: var(--ink); }
 .content { max-width: 68.75rem; width: 100%; padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; outline: 0; }
-.content > h1:first-child, .prose > h1:first-child, .page-title { font: 600 2rem/1.15 var(--display); margin: 0 0 1rem; letter-spacing: -.02em; }
+.content > h1:first-child, .prose > h1:first-child { font: 600 2rem/1.15 var(--display); margin: 0 0 1rem; letter-spacing: -.02em; }
 .content h2 { font-size: 1.5rem; line-height: 1.2; font-weight: 600; margin: 2rem 0 .75rem; }
 .content h3 { font-size: 1.25rem; line-height: 1.25; font-weight: 600; margin: 1.5rem 0 .5rem; }
 .lead { font-size: 1.25rem; line-height: 1.45; color: var(--ink); max-width: 46rem; margin: 0 0 1.5rem; }
@@ -184,6 +184,11 @@ main > p.note { border-left: 3px solid var(--line); padding-left: .9rem; max-wid
   @supports selector(::details-content) {
     .menu > summary { display: none; }
     .menu::details-content { content-visibility: visible; }
+  }
+  /* A browser without ::details-content keeps the Menu button (it works) and shows the links anyway where it lets
+     author CSS override the closed state of a details element. */
+  @supports not selector(::details-content) {
+    .menu:not([open]) > .menu-panel { display: block; }
   }
 }
 
@@ -257,7 +262,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .entry { background: var(--ground); }
 .entry-grid { max-width: none; margin: 0; padding: 0; min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
 /* Panels that are always dark (the login story, the pulse strip) use the dark tokens in both themes. */
-.on-dark, .entry-story, .pulse-frame {
+.entry-story, .pulse-frame {
   --ground: #0a1220; --surface: #111c2e; --ink: #e7eef6; --muted: #92a3b6; --line: #22324a; --brand: #35b5b0;
   --watch: #f0b84a; --alert: #f0627f; --alert-deep: #ff8fa5; --ramp-0: #4f6b80; --ramp-1: #f0b84a; --ramp-2: #f0627f;
   --ramp-3: #ff8fa5; --axis: #5f748a; --grid: #1b2a40;
@@ -315,7 +320,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* Charts of the performance page */
 .chart-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 1rem 1.25rem; margin: 0 0 1rem; }
-.chart-card h3 { margin: 0 0 .4rem; font-size: 1.25rem; }
+.chart-card h2 { margin: 0 0 .4rem; font-size: 1.25rem; }
 svg.chart { width: 100%; height: auto; display: block; margin: 8px 0; }
 svg.chart text { fill: var(--ink); font: 12px var(--body); }
 svg.chart text.tick { fill: var(--muted); }
@@ -333,8 +338,8 @@ ul.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; pad
 .pulse { margin: 0 0 2.5rem; }
 .pulse h2 { margin-top: 0; }
 .pulse-frame {
-  position: relative; background: var(--ground); color: var(--ink); border-radius: var(--radius-panel);
-  padding: 1.25rem 1.25rem 1rem; overflow: hidden;
+  position: relative; background: var(--ground); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--radius-panel); padding: 1.25rem 1.25rem 1rem; overflow: hidden;
 }
 .pulse-plot { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: .5rem; }
 .scale { position: relative; font-size: .75rem; color: var(--muted); }
@@ -343,8 +348,8 @@ ul.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; pad
 .scale .s50 { top: 53.3%; }
 .scale .s0 { top: 94.4%; }
 .pulse-svg { display: block; width: 100%; height: clamp(7.5rem, 20vw, 11rem); }
-.pulse-svg .base { stroke: var(--axis); stroke-width: 1; }
-.pulse-svg .guide { stroke: var(--grid); stroke-width: 1; stroke-dasharray: 2 4; }
+.pulse-svg .base { stroke: var(--axis); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pulse-svg .guide { stroke: var(--grid); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 .bar.r0 { fill: var(--ramp-0); }
 .bar.r1 { fill: var(--ramp-1); }
 .bar.r2 { fill: var(--ramp-2); }

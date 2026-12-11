@@ -48,7 +48,7 @@ def test_exactly_one_current_page_and_the_first_nav_is_the_main_navigation(clien
 @pytest.mark.parametrize("path", PAGES)
 def test_one_h1_and_one_main_landmark(client, path):
     html = html_of(client, path)
-    assert html.count("<h1") <= 1, path
+    assert html.count("<h1") == 1, path
     assert html.count("<main") == 1 and html.count("</main>") == 1
 
 

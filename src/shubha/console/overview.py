@@ -2,38 +2,90 @@
 
 Everything here reads predictions_log through the read-only connection that cannot see the fraud labels, and joins
 transactions so that only steps of the console range (metrics.CONSOLE_STEPS) are ever shown: a prediction of a
-held-out step never reaches the page. The strip and the sparkline take the newest predictions of one model version;
-the counts use the same slice as the queue (one prediction per stored transaction). Results are cached for a few
-seconds per database and version behind a lock, so many open tabs do not hammer the database.
+held-out step never reaches the page. The counts use the same slice as the queue (one prediction per stored
+transaction, the latest one). The strip and the sparkline follow the same rule: they read the newest FETCH_ROWS
+predictions of one version, keep the latest one per transaction and draw the last PULSE_BARS or SPARK_BARS of them, so
+the strip and the counts agree after a re-score and no query scans the whole table.
+Answers are cached for a few seconds per database and version: one build per key at a time (single flight), a build
+that started before clear_cache() is never stored, and the cache holds a bounded number of entries (oldest out first),
+so many open tabs, a decision, or a stream of made-up ?version= values cannot cause unbounded work.
 """
 import math
 import sqlite3
 import threading
 import time
+from collections import OrderedDict
 from contextlib import closing
 
-from flask import render_template
+from flask import abort, render_template, request
 
 from shubha.console import metrics, queries
 
 CACHE_SECONDS = 3.0
+MAX_CACHE_ENTRIES = 64
 PULSE_BARS = 150
 SPARK_BARS = 60
+FETCH_ROWS = 600            # newest predictions read for the strip: room for re-scored transactions
 EMPTY_COMMAND = ("python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 "
                  "--model-version nb-v3 --steps 1-24")
-# geometry of the strip (viewBox units); bars sit on a baseline, an alert gets a cap above its bar
-PULSE_WIDTH, PULSE_HEIGHT, PULSE_BASE, PULSE_PLOT, PULSE_MIN, PULSE_CAP = 900.0, 180.0, 170.0, 148.0, 3.0, 6.0
-SPARK_WIDTH, SPARK_HEIGHT, SPARK_BASE, SPARK_PLOT, SPARK_MIN = 120.0, 32.0, 30.0, 28.0, 1.5
+# geometry of the strips (viewBox units); bars sit on a baseline, an alert gets a cap above its bar
+PULSE_WIDTH, PULSE_HEIGHT, PULSE_BASE, PULSE_PLOT, PULSE_MIN, PULSE_CAP = 900, 180, 170, 148, 3.0, 6.0
+SPARK_WIDTH, SPARK_HEIGHT, SPARK_BASE, SPARK_PLOT, SPARK_MIN = 120, 32, 30, 28, 1.5
 LOW, MID = 0.25, 0.6        # probability bands of the colour ramp for predictions that raised no alert
 
-_lock = threading.Lock()
-_cache = {}
+
+class _Cache:
+    """Time-limited answers with one builder per key, a generation counter and a bounded size."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.entries = OrderedDict()
+        self.flights = {}
+        self.generation = 0
+
+    def clear(self):
+        with self.lock:
+            self.entries.clear()
+            self.generation += 1
+
+    def _fresh(self, key):
+        hit = self.entries.get(key)
+        if hit is not None and time.monotonic() - hit[0] < CACHE_SECONDS:
+            return hit
+        return None
+
+    def get(self, key, build):
+        """The cached value for key, or the result of build() (only one thread builds a key at a time)."""
+        with self.lock:
+            hit = self._fresh(key)
+            if hit is not None:
+                return hit[1]
+            flight = self.flights.setdefault(key, threading.Lock())
+        with flight:
+            with self.lock:
+                hit = self._fresh(key)
+                if hit is not None:
+                    return hit[1]
+                generation = self.generation
+            value = build()
+            stamp = time.monotonic()                     # taken after the build: the answer is as old as its end
+            with self.lock:
+                if generation == self.generation:        # clear_cache() ran meanwhile: the answer may be stale
+                    self.entries[key] = (stamp, value)
+                    self.entries.move_to_end(key)
+                    while len(self.entries) > MAX_CACHE_ENTRIES:
+                        self.entries.popitem(last=False)
+                if self.flights.get(key) is flight:
+                    del self.flights[key]
+            return value
+
+
+_cache = _Cache()
 
 RECENT_SQL = (
-    "SELECT p.prediction_id, t.step, p.fraud_probability, p.verdict FROM predictions_log p "
+    "SELECT p.prediction_id, p.transaction_id, t.step, p.fraud_probability, p.verdict FROM predictions_log p "
     "JOIN transactions t ON t.transaction_id = p.transaction_id "
     "WHERE p.model_version = ? AND t.step BETWEEN ? AND ? "
-    "AND typeof(p.fraud_probability) IN ('real', 'integer') AND p.fraud_probability BETWEEN 0 AND 1 "
     "ORDER BY p.prediction_id DESC LIMIT ?"
 )
 TOTALS_SQL = (
@@ -47,35 +99,33 @@ TOTALS_SQL = (
 
 
 def clear_cache():
-    """Forget every cached answer (called after a decision is saved, and by tests)."""
-    with _lock:
-        _cache.clear()
+    """Forget every cached answer and stop builds that are running from storing theirs (after a decision, in tests)."""
+    _cache.clear()
 
 
-def _cached(key, build):
-    now = time.monotonic()
-    with _lock:
-        hit = _cache.get(key)
-        if hit is not None and now - hit[0] < CACHE_SECONDS:
-            return hit[1]
-    value = build()
-    with _lock:
-        if len(_cache) > 64:
-            _cache.clear()
-        _cache[key] = (now, value)
-    return value
+def _usable(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and 0 <= value <= 1
 
 
 def recent(db_path, version, limit):
-    """The newest `limit` predictions of one version in console-range steps, oldest first.
+    """The newest `limit` scored transactions of one version in console-range steps, oldest first.
 
-    Each item is (prediction_id, step, probability, is_alert). Only a real number from 0 to 1 is returned.
+    One item per transaction (its latest prediction of this version, like the counts), as
+    (prediction_id, step, probability, is_alert). A latest prediction whose probability is not a number from 0 to 1
+    is left out. Only the newest FETCH_ROWS predictions are read.
     """
     first, last = metrics.CONSOLE_STEPS
     with closing(queries.connect(db_path)) as conn:
-        found = conn.execute(RECENT_SQL, (version, first, last, limit)).fetchall()
-    items = [(int(i), int(step), float(p), verdict == "FRAUD") for i, step, p, verdict in found
-             if math.isfinite(float(p))]
+        found = conn.execute(RECENT_SQL, (version, first, last, FETCH_ROWS)).fetchall()
+    seen, items = set(), []
+    for prediction_id, transaction_id, step, probability, verdict in found:      # newest first
+        if transaction_id in seen:
+            continue
+        seen.add(transaction_id)
+        if _usable(probability):
+            items.append((int(prediction_id), int(step), float(probability), verdict == "FRAUD"))
+        if len(items) == limit:
+            break
     items.reverse()
     return items
 
@@ -101,12 +151,13 @@ def _number(value):
 
 def strip_bars(items, count, width, base, plot, minimum, cap=0.0):
     """Bars of a right-aligned strip: newest on the right. Every number is finite and formatted for an SVG attribute."""
+    items = items[-count:]
     pitch = width / count
     bar_width = pitch * 0.72
     bars = []
-    for index, (_, _, probability, is_alert) in enumerate(items[-count:]):
+    for index, (_, _, probability, is_alert) in enumerate(items):
         height = max(minimum, probability * plot)
-        x = width - (len(items[-count:]) - index) * pitch + (pitch - bar_width) / 2
+        x = width - (len(items) - index) * pitch + (pitch - bar_width) / 2
         bar = {"x": _number(x), "y": _number(base - height), "width": _number(bar_width), "height": _number(height),
                "cls": _ramp(probability, is_alert), "cap": None}
         if is_alert and cap:
@@ -117,52 +168,67 @@ def strip_bars(items, count, width, base, plot, minimum, cap=0.0):
 
 def _build_overview(db_path, version):
     found = totals(db_path, version)
-    items = recent(db_path, version, PULSE_BARS)
-    shown = items[-PULSE_BARS:]
+    shown = recent(db_path, version, PULSE_BARS)
     view = {"version": version, **found, "items": shown}
     view["bars"] = strip_bars(shown, PULSE_BARS, PULSE_WIDTH, PULSE_BASE, PULSE_PLOT, PULSE_MIN, PULSE_CAP)
+    view["box"] = {"width": PULSE_WIDTH, "height": PULSE_HEIGHT, "base": PULSE_BASE,
+                   "top": PULSE_BASE - PULSE_PLOT, "middle": PULSE_BASE - PULSE_PLOT // 2}
     view["shown"] = len(shown)
     view["shown_alerts"] = sum(1 for item in shown if item[3])
     view["first_step"] = min((item[1] for item in shown), default=None)
     view["last_step"] = max((item[1] for item in shown), default=None)
     view["share"] = f"{found['alerts'] / found['scored'] * 100:.1f}%" if found["scored"] else "n/a"
-    view["table"] = [{"id": i, "step": step, "percent": f"{p * 100:.1f}%", "alert": is_alert}
-                     for i, step, p, is_alert in reversed(shown)]
+    view["table"] = [{"position": len(shown) - index, "step": step, "percent": f"{p * 100:.1f}%", "alert": is_alert}
+                     for index, (_, step, p, is_alert) in enumerate(reversed(shown))]
     return view
 
 
 def overview_view(db_path, version):
     """Everything the Overview page shows for one version (cached for CACHE_SECONDS)."""
-    return _cached((str(db_path), "overview", version), lambda: _build_overview(db_path, version))
+    return _cache.get((str(db_path), "overview", version), lambda: _build_overview(db_path, version))
 
 
-def _build_spark(db_path):
-    version = queries.latest_version(db_path)
-    if not version:
-        return None
+def _build_spark(db_path, version):
     items = recent(db_path, version, SPARK_BARS)
     if not items:
         return None
     bars = strip_bars(items, SPARK_BARS, SPARK_WIDTH, SPARK_BASE, SPARK_PLOT, SPARK_MIN)
-    return {"bars": bars, "count": len(items), "alerts": sum(1 for item in items if item[3]), "version": version}
+    return {"bars": bars, "count": len(items), "alerts": sum(1 for item in items if item[3]),
+            "box": {"width": SPARK_WIDTH, "height": SPARK_HEIGHT, "base": SPARK_BASE + 0.5}}
 
 
-def sparkline(db_path):
-    """The data of the sidebar sparkline, or None when nothing was scored (or the database cannot be read)."""
+def sparkline(db_path, version=None):
+    """The data of the sidebar sparkline for a version (default: the newest), or None when nothing can be drawn.
+
+    None also when the database cannot be read, or when the version has only held-out or typed predictions.
+    """
     try:
-        return _cached((str(db_path), "spark"), lambda: _build_spark(db_path))
+        version = version or queries.newest_version(db_path)
+        if not version:
+            return None
+        return _cache.get((str(db_path), "spark", version), lambda: _build_spark(db_path, version))
     except (sqlite3.Error, OSError, ValueError):
         return None
 
 
-def register(app, db_path, needs_login, read_version):
+def _page_version():
+    """The version of the page being drawn: a valid ?version=, else None (the default is chosen by the callers)."""
+    value = request.args.get("version")
+    return value if value is not None and queries.VERSION_PATTERN.fullmatch(value) else None
+
+
+def register(app, db_path, needs_login):
     """Add the /overview route (login required) and the sidebar sparkline function for the templates."""
-    app.jinja_env.globals["sparkline"] = lambda: sparkline(db_path)
+    app.jinja_env.globals["sparkline"] = lambda: sparkline(db_path, _page_version())
 
     @app.route("/overview")
     @needs_login
     def overview():
-        version = read_version()
+        version = request.args.get("version")
+        if version is None:
+            version = queries.newest_version(db_path)
+        elif not queries.VERSION_PATTERN.fullmatch(version):
+            abort(400)
         if not version:
             return render_template("overview.html", state="none", command=EMPTY_COMMAND, version=None)
         view = overview_view(db_path, version)
@@ -171,4 +237,4 @@ def register(app, db_path, needs_login, read_version):
             return render_template("overview.html", state="nothing", version=version, first_step=first,
                                    last_step=last, command=EMPTY_COMMAND)
         return render_template("overview.html", state="ok", version=version, view=view, first_step=first,
-                               last_step=last, spark_count=SPARK_BARS)
+                               last_step=last)

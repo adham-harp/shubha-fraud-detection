@@ -183,8 +183,10 @@ def test_the_strip_has_a_text_alternative_and_a_table(tmp_path):
     assert "3 alerts and 3 without an alert" in html
     table = re.search(r'<div class="scroll" tabindex="0" role="region" aria-label="[^"]+">\s*<table>(.*?)</table>',
                       html, re.S).group(1)
-    rows = re.findall(r"<tr><td>#(\d+)</td><td>(\d+)</td><td>([\d.]+)%</td><td>(Alert|No alert)</td></tr>", table)
+    rows = re.findall(r"<tr><td>(\d+)</td><td>(\d+)</td><td>([\d.]+)%</td><td>(Alert|No alert)</td></tr>", table)
     assert len(rows) == 6 and rows[0][1] == "6" and rows[0][3] == "Alert"      # newest first
+    assert [r[0] for r in rows] == ["6", "5", "4", "3", "2", "1"]             # position of the bar from the left
+    assert [r[1] for r in rows] == ["6", "5", "4", "3", "2", "1"] and "Position in the strip" in table
 
 
 def test_the_axis_shows_the_first_and_the_last_step_of_the_strip(tmp_path):

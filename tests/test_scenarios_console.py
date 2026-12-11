@@ -691,7 +691,7 @@ def test_a_thousand_reasons_all_render_and_stay_escaped(tmp_path):
     client = make_console(path)
     login(client)
     html = page(client)
-    assert html.count("<li>") == 1000 + html.count("<li><a href=")      # the navigation has one li per page
+    assert html.count("<li>") == 1000 + 7                                # the navigation has 7 items (one per page)
     assert "<b>" not in html and "&lt;b&gt;999&lt;/b&gt;" in html
 
 

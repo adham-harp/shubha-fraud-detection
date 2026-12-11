@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Alert queue - Shubha console{% endblock %}
+{% block title %}Alerts - Shubha console{% endblock %}
 {% block body %}
 <h1>Alert queue</h1>
 {% for category, text in messages %}<p class="msg {{ category }}">{{ text }}</p>{% endfor %}

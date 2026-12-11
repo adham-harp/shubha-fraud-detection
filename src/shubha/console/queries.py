@@ -90,6 +90,24 @@ def latest_version(db_path):
     return next((n for n in names if isinstance(n, str) and VERSION_PATTERN.fullmatch(n)), None)
 
 
+NEWEST_VERSIONS_SQL = "SELECT model_version FROM predictions_log ORDER BY prediction_id DESC LIMIT ?"
+NEWEST_WINDOW = 200
+
+
+def newest_version(db_path):
+    """The version of the newest prediction whose name the pages accept, looking at the newest rows only (cheap).
+
+    Same answer as latest_version() unless the newest NEWEST_WINDOW rows all have unusable version names; then it
+    falls back to latest_version(). Used by the Overview and the sidebar, which run on every page view.
+    """
+    with closing(connect(db_path)) as conn:
+        names = [row[0] for row in conn.execute(NEWEST_VERSIONS_SQL, (NEWEST_WINDOW,))]
+    found = next((n for n in names if isinstance(n, str) and VERSION_PATTERN.fullmatch(n)), None)
+    if found is None and len(names) == NEWEST_WINDOW:
+        return latest_version(db_path)
+    return found
+
+
 def alerts(db_path, version, limit=QUEUE_LIMIT):
     """(list of alert dicts, total number of open alerts) for one model version, highest probability first."""
     with closing(connect(db_path)) as conn:

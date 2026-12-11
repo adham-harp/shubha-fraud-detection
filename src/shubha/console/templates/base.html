@@ -37,8 +37,8 @@
         <div class="side-foot">
           {% set spark = sparkline() %}
           {% if spark %}<figure class="spark">
-            <svg viewBox="0 0 120 32" preserveAspectRatio="none" role="img" aria-label="The last {{ spark.count }} scored transactions: {{ spark.alerts }} alerts">
-              <line class="base" x1="0" x2="120" y1="30.5" y2="30.5"/>
+            <svg viewBox="0 0 {{ spark.box.width }} {{ spark.box.height }}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <line class="base" x1="0" x2="{{ spark.box.width }}" y1="{{ spark.box.base }}" y2="{{ spark.box.base }}"/>
               {% for b in spark.bars %}<rect class="bar {{ b.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% endfor %}
             </svg>
             <figcaption>Last {{ spark.count }} scored, {{ spark.alerts }} alert{{ '' if spark.alerts == 1 else 's' }}</figcaption>

@@ -35,8 +35,9 @@ def spark(html):
 def test_every_logged_in_page_has_the_sparkline_when_predictions_exist(tmp_path, path):
     client = make(tmp_path, [{"p": 0.97}, {"p": 0.1, "verdict": "NOT_FRAUD"}])
     html = client.get(path).get_data(as_text=True)
-    assert re.search(r'<figure class="spark">\s*<svg viewBox="0 0 120 32" preserveAspectRatio="none" role="img" '
-                     r'aria-label="The last 2 scored', html)
+    assert re.search(r'<figure class="spark">\s*<svg viewBox="0 0 120 32" preserveAspectRatio="none" '
+                     r'aria-hidden="true" focusable="false">', html)
+    assert html.count('aria-label="The last') == 0                  # the figcaption says it once, in text
     assert sorted(b[0] for b in spark(html)) == ["hit", "r0"]
     assert "Last 2 scored, 1 alert</figcaption>" in html
 
@@ -98,17 +99,16 @@ def test_the_sparkline_is_cached_for_a_few_seconds(tmp_path, monkeypatch):
     client = make(tmp_path, [{"p": 0.97}])
     monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)
     overview.clear_cache()
-    assert "Last 1 scored" in client.get("/about").get_data(as_text=True)
-    path = tmp_path / "s.db"
+    assert "Last 1 scored, 1 alert<" in client.get("/about").get_data(as_text=True)
     import sqlite3
     from contextlib import closing
 
-    with closing(sqlite3.connect(path)) as conn:
-        conn.execute("DELETE FROM predictions_log")
+    with closing(sqlite3.connect(tmp_path / "s.db")) as conn:
+        conn.execute("UPDATE predictions_log SET verdict = 'NOT_FRAUD'")
         conn.commit()
-    assert "Last 1 scored" in client.get("/about").get_data(as_text=True)
+    assert "Last 1 scored, 1 alert<" in client.get("/about").get_data(as_text=True)      # still the cached answer
     overview.clear_cache()
-    assert "spark" not in client.get("/about").get_data(as_text=True).replace("sparkline", "")
+    assert "Last 1 scored, 0 alerts<" in client.get("/about").get_data(as_text=True)
 
 
 def test_the_sparkline_markup_is_bounded_whatever_the_size_of_the_slice(tmp_path):

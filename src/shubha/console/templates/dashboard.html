@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Dashboard - Shubha console{% endblock %}
+{% block title %}Performance - Shubha console{% endblock %}
 {% block body %}
 <h1>Dashboard</h1>
 <p class="note">This page shows label counts: decisions you make after reading it are not independent of the labels and should not be used as training labels.
@@ -9,7 +9,7 @@ Charts 1 and 2 count only steps {{ first_step }} to {{ last_step }} of the datab
 Every chart has a table with the same numbers.</p>
 
 <section class="chart-card">
-  <h3>1. Fraud rate by transaction type</h3>
+  <h2>1. Fraud rate by transaction type</h2>
   {% if not version %}
   <p>No predictions have been logged yet. Score some transactions first (see the README, "Console data").</p>
   {% elif rates.empty %}
@@ -50,7 +50,7 @@ Every chart has a table with the same numbers.</p>
 </section>
 
 <section class="chart-card">
-  <h3>2. Fraud probabilities the model gave</h3>
+  <h2>2. Fraud probabilities the model gave</h2>
   {% if not version %}
   <p>No predictions have been logged yet.</p>
   {% elif hist.empty %}
@@ -86,7 +86,7 @@ Every chart has a table with the same numbers.</p>
 </section>
 
 <section class="chart-card">
-  <h3>3. Precision, recall and F1 against the baselines</h3>
+  <h2>3. Precision, recall and F1 against the baselines</h2>
   {% if not final %}
   <p>No usable final test result for {{ model_label }} is logged. This chart reads the held-out run named final-test-nb-v3 from the experiment log
   (experiments/runs.jsonl, or the file set in SHUBHA_RUNS_LOG); that file is missing, empty or has no valid run of that name and range.

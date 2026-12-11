@@ -156,7 +156,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         return render_template("queue.html", version=version, alerts=rows, total=total, limit=queries.QUEUE_LIMIT,
                                messages=get_flashed_messages(with_categories=True))
 
-    overview.register(app, db_path, needs_login, read_version)
+    overview.register(app, db_path, needs_login)
     threshold.register(app, db_path, needs_login, read_version)
     try_ai.register(app, api_url, api_key, opener, needs_login, csrf_ok)
     about.register(app, needs_login)
