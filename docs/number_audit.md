@@ -10,8 +10,8 @@ Where a table cell is formatted differently from its source (for example `442,29
 
 | What | Command | Result |
 | --- | --- | --- |
-| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `3176 passed, 1 skipped, 4 xfailed in 139.01s (0:02:19)` |
-| Test files | `ls tests/test_*.py \| wc -l` | 46 |
+| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `3926 passed, 1 skipped, 4 xfailed in 200.64s (0:03:20)` |
+| Test files | `ls tests/test_*.py \| wc -l` | 55 |
 | Requirement counts | `grep -c '^\| FR' docs/requirements.md` and the same for `NFR` and `UC` | 13, 8, 9 |
 | Scoring time, nb-v3 | `python -m shubha.web.benchmark --model models/nb_v3.json --n 2000 --runs <scratch file>` (Linux sandbox, in-process; the repository's `runs.jsonl` was not touched) | n 2000, mean 0.0016917 s (1.69 ms), median 0.0015883 s, p95 0.002268 s (2.27 ms), max 0.0073955 s (7.40 ms), meets NFR4: True |
 | Commits at `db14e3e` | `git log db14e3e --oneline \| wc -l`, `git shortlog -sne db14e3e` | 109 commits, 66 without merges; per identity as in `docs/contributions.md` |
@@ -180,7 +180,7 @@ Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, 
 | Error analysis | 225 | 6.7 | `docs/error_analysis_tables.md` | found in the file |
 | Error analysis | 207 | 6.7 | `docs/error_analysis_tables.md` | found in the file |
 | Error analysis | misses by type 20 / 2; by state 13 / 7 / 2; no rule fired 4; very_high 18 | 6.7 | docs/error_analysis_tables.md slice tables (FN columns) | recomputed from the source |
-| System | 46 test files (45 before the new link test) | 8.3 | ls tests/test_*.py | wc -l | command run on 2026-12-11 |
+| System | 55 test files | 8.3 | ls tests/test_*.py | wc -l | command run on 2026-12-11 |
 | System | 13 FR, 8 NFR, 9 UC | 7.1, 7.2 | grep -c '^| FR' / '^| NFR' / '^| UC' docs/requirements.md gave 13, 8, 9 | command run on 2026-12-11 |
 | System | 0.006565 | 8.3 (6.57 ms, nb-v2, Windows laptop) | `docs/experiments.md` | found in the file |
 | System | 5,000 rows | 8.2 | `README.md` | found in the file |

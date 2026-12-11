@@ -259,6 +259,13 @@ def test_cli_writes_the_json_and_the_markdown_without_leaving_a_temporary_file(c
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
 
 
+def test_markdown_and_out_must_not_be_the_same_file(csv_path, tmp_path, capsys):
+    target = tmp_path / "same.json"
+    assert R.main(["--input", str(csv_path), "--out", str(target), "--markdown", str(target)]) == 2
+    assert not target.exists()
+    assert "same file" in capsys.readouterr().err
+
+
 def test_markdown_numbers_come_from_the_json(document):
     text = R.render_markdown(document)
     assert format_count(document["meta"]["rows"]) in text and document["meta"]["sha256"] in text

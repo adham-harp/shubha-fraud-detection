@@ -349,11 +349,11 @@ By default it reads `./data/processed/console_range.csv`; set `SHUBHA_INPUT_FILE
 | Set by the compose file, not by you | `SHUBHA_DB=/data/shubha.db`, `SHUBHA_MODEL=/app/models/nb_v3.json`, `SHUBHA_API_URL=http://api:5000` with `SHUBHA_CONSOLE_ALLOW_REMOTE_API=1` (plain http on the private compose network), `SHUBHA_DEMO=1`, `SHUBHA_RUNS_LOG=/app/experiments/runs.jsonl` (the experiment log inside the image, for the dashboard page) |
 | Volume `shubha_db` at `/data` | the SQLite file; read-write for `build-db` and the API, read-only for the scorer and the console. A named volume on purpose: do not bind-mount the database from a Windows or network folder (SQLite locking) |
 | `/demo/demo.csv` | the DEMO data inside the image (read-only) |
-| `./data/processed` at `/input` | only with `docker-compose.real-data.yml`; read-only, used by `build-db` only |
+| `${SHUBHA_INPUT_FILE}` (default `./data/processed/console_range.csv`) at `/input/console_range.csv` | only with `docker-compose.real-data.yml`; one file, read-only, used by `build-db` only |
 
 The containers run as a non-root user with a read-only file system, no extra Linux capabilities and no new privileges. The API and the console each run one gunicorn worker with four threads (SQLite allows one writer at a time). Secrets are visible to anyone who can run `docker inspect` on your machine. `requirements-runtime.txt` lists what the image installs (the app's imports only); `requirements.txt` is the development set.
 
-CI builds the image and starts this stack with random secrets on every pull request (`docker` job in `.github/workflows/python-app.yml`).
+CI is configured to build the image and start this stack with random secrets on every pull request (`docker` job in `.github/workflows/python-app.yml`). So far the image was built and run only with a stand-in base image, not with the real `python:3.12-slim` and not on a CI runner (see the final report, Appendix C).
 
 ## Final report
 

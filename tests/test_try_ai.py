@@ -172,6 +172,15 @@ def test_an_oversized_body_is_refused_before_anything_is_sent(client, stub):
     assert "Traceback" not in text_of(response)
 
 
+def test_an_invalid_amount_is_marked_for_screen_readers(client, stub):
+    t = token(client, "/try")
+    response = client.post("/try", data={**VALID, "csrf_token": t, "amount": "abc"})
+    html = response.get_data(as_text=True)
+    assert 'aria-invalid="true"' in html
+    assert 'role="alert"' in html
+    assert stub.requests == []
+
+
 def test_a_json_post_is_not_a_form_post(client, stub):
     assert client.post("/try", json=VALID).status_code == 400
     assert stub.requests == []

@@ -13,7 +13,7 @@ What it does
 Safety (docs/data_split.md)
 - This tool is NOT part of the console and never touches the held-out range (steps 251-743 of the natural-rate
   test set). A file whose name contains `test_natural`, `console_range` or `clean` is refused, and so is a CSV
-  that looks like the natural-rate test set (steps above 250 and a fraud share under 1%).
+  with a fraud share under 1% (the natural-rate test set is about 0.13%).
 - It never loads a saved model file (models/*.json) and never reads test labels.
 - An existing --out is never overwritten; the output is written to `<out>.part` and renamed when complete.
 
