@@ -44,12 +44,12 @@
   function setText(element, text) { if (element) { element.textContent = text; } }
 
   function showFigures(data) {
-    var figure = function (name) { return pulse.querySelector("[data-live=" + name + "] dd:not(.sub)"); };
+    var figure = function (name) { return document.querySelector("[data-live=" + name + "] dd:not(.sub)"); };
     setText(figure("scored"), format(data.scored));
     setText(figure("alerts"), format(data.alerts));
     setText(figure("decided"), format(data.decided));
     setText(figure("share"), data.scored ? (data.alerts / data.scored * 100).toFixed(1) + "%" : "n/a");
-    setText(pulse.querySelector("[data-live=share] dd.sub"),
+    setText(document.querySelector("[data-live=share] dd.sub"),
             format(data.alerts) + " alerts ÷ " + format(data.scored) + " scored");
   }
 

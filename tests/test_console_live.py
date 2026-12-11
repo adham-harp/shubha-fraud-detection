@@ -4,6 +4,7 @@ import re
 import sqlite3
 import threading
 from contextlib import closing
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -418,3 +419,89 @@ def test_live_js_is_served_with_the_page_policy(tmp_path):
     assert response.status_code == 200 and "javascript" in response.content_type
     assert response.data == (CONSOLE / "static" / "live.js").read_bytes()
     assert "script-src 'self'" in response.headers["Content-Security-Policy"]
+
+
+# ---------------------------------------------------------------- the real pages have the places live.js looks for
+
+class Tree(HTMLParser):
+    """A tiny DOM: every start tag with its attributes and the chain of tags above it."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.stack, self.nodes = [], []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        node = {"tag": tag, "attrs": dict(attrs), "up": list(self.stack)}
+        self.nodes.append(node)
+        if tag not in ("input", "br", "line", "rect", "meta", "link", "img", "hr"):
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self.nodes.append({"tag": tag, "attrs": dict(attrs), "up": list(self.stack)})
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index]["tag"] == tag:
+                del self.stack[index:]
+                break
+
+    def find(self, tag=None, **attrs):
+        return [n for n in self.nodes if (tag is None or n["tag"] == tag)
+                and all(n["attrs"].get(k.replace("_", "-")) == v for k, v in attrs.items())]
+
+
+def classes(node):
+    return (node["attrs"].get("class") or "").split()
+
+
+def test_the_overview_has_every_place_live_js_updates(tmp_path):
+    _, client = make(tmp_path, mixed_rows())
+    tree = Tree(client.get("/overview").get_data(as_text=True))
+    pulse = tree.find("section", id="pulse")
+    assert len(pulse) == 1 and pulse[0]["attrs"]["data-live-version"] == "nb-t1"
+    for element_id in ("pulse-svg", "pulse-rows", "pulse-title", "live-note"):
+        found = tree.find(id=element_id)
+        assert len(found) == 1, element_id
+        assert any(up["attrs"].get("id") == "pulse" for up in found[0]["up"]), element_id   # inside the section
+    assert tree.find(id="pulse-svg")[0]["tag"] == "svg" and "hidden" in tree.find(id="live-note")[0]["attrs"]
+    inside = [n for n in tree.nodes if any(up["attrs"].get("id") == "pulse" for up in n["up"])]
+    assert any(n["tag"] == "caption" for n in inside)
+    assert len([n for n in inside if n["tag"] == "span" and any("pulse-axis" in classes(u) for u in n["up"])]) == 2
+    assert any(n["tag"] == "line" and "base" in classes(n) for n in tree.nodes
+               if any(u["attrs"].get("id") == "pulse-svg" for u in n["up"]))
+
+
+def test_each_figure_is_a_dd_inside_its_data_live_block_and_the_share_has_a_sub_line(tmp_path):
+    _, client = make(tmp_path, mixed_rows())
+    tree = Tree(client.get("/overview").get_data(as_text=True))
+    for name in ("scored", "alerts", "decided", "share"):
+        blocks = tree.find("div", data_live=name)
+        assert len(blocks) == 1, name
+        dds = [n for n in tree.nodes if n["tag"] == "dd" and blocks[0] in n["up"]]
+        assert [n for n in dds if "sub" not in classes(n)], name
+        assert len([n for n in dds if "sub" in classes(n)]) == (1 if name == "share" else 0)
+    # a figure must never sit inside #pulse by accident of nesting: live.js finds them through the document
+    assert not any(any(u["attrs"].get("id") == "pulse" for u in b["up"]) for b in tree.find("div", data_live="scored"))
+
+
+def test_the_alerts_page_has_the_pill_and_the_note_the_script_uses(tmp_path):
+    _, client = make(tmp_path, mixed_rows())
+    tree = Tree(client.get("/queue").get_data(as_text=True))
+    line = tree.find(id="live-line")
+    assert len(line) == 1 and line[0]["attrs"]["data-live-version"] == "nb-t1"
+    pill, note = tree.find("a", id="live-pill"), tree.find("span", id="live-note")
+    assert len(pill) == len(note) == 1 and "hidden" in pill[0]["attrs"] and "hidden" in note[0]["attrs"]
+    assert pill[0]["attrs"]["href"] == "/queue?version=nb-t1" and line[0] in pill[0]["up"]
+    assert pill[0]["attrs"].get("onclick") is None
+
+
+def test_live_js_only_looks_up_ids_and_selectors_that_exist_in_the_templates():
+    text = js()
+    templates = "".join(p.read_text(encoding="utf-8") for p in (CONSOLE / "templates").rglob("*.html"))
+    for element_id in re.findall(r'getElementById\("([^"]+)"\)', text):
+        assert f'id="{element_id}"' in templates, element_id
+    for name in re.findall(r"\[data-live=\" \+ name|data-live=(\w+)", text):
+        if name:
+            assert f'data-live="{name}"' in templates, name
+    assert "data-live-version" in text and "data-live-version" in templates

@@ -71,12 +71,6 @@ if (page === 'overview') {
   }
   el('p', 'live-note', {}, pulse).hidden = true;
   doc.appendChild(pulse);
-  pulse.querySelector = function (sel) {
-    let m;
-    if ((m = /^\[data-live=(\w+)\] dd:not\(\.sub\)$/.exec(sel))) return figures[m[1]].dd;
-    if ((m = /^\[data-live=(\w+)\] dd\.sub$/.exec(sel))) return figures[m[1]].sub;
-    return Node.prototype.querySelector.call(this, sel);
-  };
 } else if (page === 'alerts') {
   const line = el('p', 'live-line', {'data-live-version': 'nb-t1'}, doc);
   pill = el('a', 'live-pill', {}, line); pill.hidden = true;
@@ -93,6 +87,13 @@ const window = {matchMedia: () => ({matches: scenario.motion !== false}), fetch:
 const context = {
   document: {
     getElementById: id => ids[id] || null,
+    // the figures are NOT inside #pulse on the real page, so only the document can find them
+    querySelector: sel => {
+      let m;
+      if ((m = /^\[data-live=(\w+)\] dd:not\(\.sub\)$/.exec(sel))) return figures[m[1]] ? figures[m[1]].dd : null;
+      if ((m = /^\[data-live=(\w+)\] dd\.sub$/.exec(sel))) return figures[m[1]] ? figures[m[1]].sub : null;
+      return null;
+    },
     createElementNS: (ns, tag) => new Node(tag, ns),
     createElement: tag => new Node(tag),
     addEventListener: (n, f) => { listeners[n] = f; },
