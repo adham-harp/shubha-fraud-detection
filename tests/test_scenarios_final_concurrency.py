@@ -92,7 +92,8 @@ def test_other_predictions_are_untouched_by_the_race(day):
 
 def test_different_predictions_decided_at_once_are_all_saved(day):
     ids = alert_ids(text(day.client, "/queue"))
-    results = run_parallel(lambda i: api_call(day.api_url, "/decisions", {"prediction_id": i, "decision": "fraud"}), ids)
+    results = run_parallel(lambda i: api_call(day.api_url, "/decisions", {"prediction_id": i, "decision": "fraud"}),
+                           ids)
     assert [status for status, _ in results] == [200] * len(ids)
     assert sum(1 for v in decisions_column(day.db).values() if v == "fraud") == len(ids)
 
@@ -181,7 +182,8 @@ def test_concurrent_scores_of_one_stored_transaction_all_log_but_the_page_counts
 
 def test_concurrent_bad_requests_write_nothing(day):
     before = len(day.predictions())
-    bad = [{**PAYMENT, "amount": "x"}, {**PAYMENT, "type": "NOPE"}, {**PAYMENT, "step": 0}, {}, {**PAYMENT, "transaction_id": 10**9}]
+    bad = [{**PAYMENT, "amount": "x"}, {**PAYMENT, "type": "NOPE"}, {**PAYMENT, "step": 0},
+           {}, {**PAYMENT, "transaction_id": 10**9}]
     results = run_parallel(lambda b: api_call(day.api_url, "/score", b), bad * 3, workers=10)
     assert all(status in (400, 404) for status, _ in results)
     assert len(day.predictions()) == before
@@ -212,8 +214,9 @@ def test_dashboard_queue_and_threshold_reads_never_lock_the_api_out(day):
     try:
         scores = run_parallel(lambda n: api_call(day.api_url, "/score", {**PAYMENT, "nameOrig": f"CW{n}"}),
                               range(24), workers=4)
-        decisions = run_parallel(lambda i: api_call(day.api_url, "/decisions", {"prediction_id": i, "decision": "fraud"}),
-                                 ids, workers=4)
+        decisions = run_parallel(
+            lambda i: api_call(day.api_url, "/decisions", {"prediction_id": i, "decision": "fraud"}),
+            ids, workers=4)
     finally:
         stop.set()
         for t in readers:
@@ -255,7 +258,8 @@ def test_pages_read_during_a_write_burst_show_a_consistent_count(day):
     watcher.start()
     start = open_count(text(day.client, "/queue"))
     try:
-        run_parallel(lambda n: api_call(day.api_url, "/score", {**EMPTYING, "nameOrig": f"CZ{n}"}), range(16), workers=4)
+        run_parallel(lambda n: api_call(day.api_url, "/score", {**EMPTYING, "nameOrig": f"CZ{n}"}),
+                     range(16), workers=4)
     finally:
         stop.set()
         watcher.join(10)
@@ -267,7 +271,8 @@ def test_the_console_pages_serve_many_clients_at_once(day):
     def visit(index):
         client = make_console(day.db, day.api_url).test_client()
         login(client)
-        return [client.get(p).status_code for p in ("/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about")]
+        return [client.get(p).status_code for p in
+                 ("/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about")]
 
     results = run_parallel(visit, range(8), workers=8)
     assert all(codes == [200] * 6 for codes in results)

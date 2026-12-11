@@ -121,11 +121,13 @@ def test_threshold_grid_values_are_accepted(viewer, t):
 
 # ------------------------------------------------------------------ paths
 
-@pytest.mark.parametrize("path", ["/queue/0/decision", "/queue/-1/decision", "/queue/1.5/decision", "/queue/%00/decision",
+@pytest.mark.parametrize("path", ["/queue/0/decision", "/queue/-1/decision",
+                                 "/queue/1.5/decision", "/queue/%00/decision",
                                   "/queue/" + "9" * 40 + "/decision", "/queue/9223372036854775808/decision",
                                   "/queue/9223372036854775807/decision", "/queue/٣/decision",
                                   "/queue/1/decision/extra", "//queue", "/queue//1", "/static/../app.py",
-                                  "/static/%2e%2e/app.py", "/static/..%2fsettings.py", "/static/", "/%00", "/" + "a" * 5000,
+                                  "/static/%2e%2e/app.py", "/static/..%2fsettings.py",
+                                  "/static/", "/%00", "/" + "a" * 5000,
                                   "/queue;x=1", "/queue/%2e%2e/%2e%2e/etc/passwd"])
 def test_hostile_paths_never_leak_or_break(viewer, path):
     day = viewer
@@ -167,7 +169,8 @@ def test_login_with_hostile_passwords_is_401_with_one_fixed_message_and_no_sessi
 
 
 @pytest.mark.parametrize("content_type", ["application/json", "text/plain", "multipart/form-data", "application/xml",
-                                          "multipart/form-data; boundary=", "application/x-www-form-urlencoded; charset=nope",
+                                          "multipart/form-data; boundary=",
+                                          "application/x-www-form-urlencoded; charset=nope",
                                           "", "garbage", "text/html"])
 @pytest.mark.parametrize("path", ["/login", "/logout", "/try", "/queue/1/decision"])
 def test_wrong_content_types_give_a_clean_answer(viewer, path, content_type):
@@ -240,7 +243,8 @@ def test_try_a_transaction_id_in_the_form_never_links_the_check_to_a_stored_row(
 
 
 @pytest.mark.parametrize("value", ["0", "0.00", "00", "-5", "+5", "1,000", "1 000", "1e3", "5.", ".5", "5.555", "١٢٣",
-                                   "１２３", "10000000001", "99999999999999", "123456789012345", "0x1F", "NaN", "Infinity"])
+                                   "１２３", "10000000001", "99999999999999",
+                                   "123456789012345", "0x1F", "NaN", "Infinity"])
 def test_try_amount_must_be_a_strict_positive_ascii_number(day, value):
     before = len(day.predictions())
     response = try_post(day, amount=value)
@@ -256,7 +260,8 @@ def test_try_amounts_in_range_are_accepted_or_refused_with_a_fixed_sentence(day,
     check_body(response, day)
 
 
-@pytest.mark.parametrize("kind", ["transfer", "TRANSFER ", "CASH-OUT", "", "PAYMENT\n", "ALL", "<b>", "TRANSFER,PAYMENT"])
+@pytest.mark.parametrize("kind", ["transfer", "TRANSFER ", "CASH-OUT", "", "PAYMENT\n", "ALL", "<b>",
+                                  "TRANSFER,PAYMENT"])
 def test_try_type_must_be_one_of_the_five(day, kind):
     before = len(day.predictions())
     assert try_post(day, type=kind).status_code == 400
@@ -293,7 +298,8 @@ def test_decision_with_hostile_values_never_changes_the_database(day):
     assert day.predictions() == before
 
 
-@pytest.mark.parametrize("decision", ["Fraud", "FRAUD", "fraud ", "legit", "legitimate\n", "both", "", "null", "0", "1"])
+@pytest.mark.parametrize("decision", ["Fraud", "FRAUD", "fraud ", "legit", "legitimate\n", "both",
+                                      "", "null", "0", "1"])
 def test_decision_must_be_exactly_fraud_or_legitimate(day, decision):
     first = alert_ids(text(day.client, "/queue"))[0]
     before = day.predictions()

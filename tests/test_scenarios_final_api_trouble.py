@@ -139,7 +139,8 @@ BEHAVIOURS = {
     "abrupt close": abrupt_close, "half answer": half_answer, "slow": slow, "redirect": redirect,
     "empty body": garbage(b""), "text": garbage(b"LEAK-FROM-THE-API-77c1 plain text", "text/plain"),
     "html": garbage(b"<html><body>LEAK-FROM-THE-API-77c1</body></html>", "text/html"),
-    "list": garbage(b"[1, 2, 3]"), "null": garbage(b"null"), "number": garbage(b"42"), "truncated": garbage(b'{"verdict": "FR'),
+    "list": garbage(b"[1, 2, 3]"), "null": garbage(b"null"), "number": garbage(b"42"),
+    "truncated": garbage(b'{"verdict": "FR'),
     "bad utf8": garbage(b'{"verdict": "\xff\xfe"}'), "huge": garbage(b'{"a": "' + b"x" * 70_000 + b'"}'),
     "deep nesting": garbage(b"[" * 100_000 + b"]" * 100_000), "nan": garbage(b'{"probability": NaN}'),
     "500": leaking(500), "502": leaking(502), "503": leaking(503), "504": leaking(504), "429": leaking(429),
@@ -208,7 +209,6 @@ def test_a_slow_api_is_cut_off_and_the_page_comes_back(setup):
 
 def test_the_redirect_is_never_followed_and_the_key_is_never_sent_elsewhere(setup):
     client, db, rude = setup
-    seen = []
     rude.behaviour = lambda handler: redirect(rude, handler)
     try_submit(client)
     assert len(rude.calls) == 1 and rude.calls[0]["auth"] == "Bearer " + KEY
@@ -352,8 +352,8 @@ def test_the_key_a_console_cannot_send_gives_the_fixed_sentence_not_a_500(scored
     from shubha.console.app import create_console
     db = tmp_path / "u.db"
     shutil.copy(scored_template, db)
-    app = create_console(db, rude.url, "key-\u2713-0123456789abcdef", "s" * 40, "analyst-password-1", secure_cookie=False,
-                         login_delay=0)
+    app = create_console(db, rude.url, "key-\u2713-0123456789abcdef", "s" * 40, "analyst-password-1",
+                         secure_cookie=False, login_delay=0)
     client = app.test_client()
     client.post("/login", data={"password": "analyst-password-1"})
     alert = first_alert(client)

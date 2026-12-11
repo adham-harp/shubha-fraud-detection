@@ -149,7 +149,8 @@ def test_every_database_query_uses_question_mark_placeholders_only():
                 arg = node.args[0]
                 assert not isinstance(arg, ast.JoinedStr), (path.name, node.lineno)
                 assert not (isinstance(arg, ast.BinOp) and isinstance(arg.op, ast.Mod)), (path.name, node.lineno)
-                assert not (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute) and arg.func.attr == "format")
+                assert not (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute)
+                            and arg.func.attr == "format")
 
 
 LABEL_QUERIES = ["SELECT * FROM fraud_labels", "SELECT is_fraud FROM fraud_labels",
@@ -175,7 +176,8 @@ def test_the_metrics_connection_cannot_read_the_flagged_column(scored_template, 
 
 
 @pytest.mark.parametrize("query", ["SELECT transaction_id, is_fraud FROM fraud_labels LIMIT 3",
-                                   "SELECT SUM(is_fraud) FROM fraud_labels", "SELECT COUNT(is_fraud) FROM fraud_labels"])
+                                   "SELECT SUM(is_fraud) FROM fraud_labels",
+                                   "SELECT COUNT(is_fraud) FROM fraud_labels"])
 def test_the_metrics_connection_can_read_the_two_allowed_columns(scored_template, query):
     with closing(metrics._connect(scored_template)) as conn:
         assert conn.execute(query).fetchall()
@@ -261,7 +263,8 @@ def test_static_files_are_local_only():
     for path in (CONSOLE_SRC / "static").rglob("*"):
         if path.suffix in (".css", ".js"):
             body = path.read_text(encoding="utf-8")
-            assert not re.search(r"https?://|@import|eval\(|document\.write|innerHTML|XMLHttpRequest|fetch\(", body), path.name
+            assert not re.search(
+                r"https?://|@import|eval\(|document\.write|innerHTML|XMLHttpRequest|fetch\(", body), path.name
 
 
 # ------------------------------------------------------------------ 2. the CSP and the other headers on every answer
@@ -307,7 +310,8 @@ def test_csp_on_the_login_page_and_a_wrong_password_401(viewer):
 
 @pytest.mark.parametrize("path", ["/queue?version=bad%20version", "/queue?version=" + "a" * 101,
                                   "/threshold?t=2", "/threshold?t=abc", "/threshold?t=0.5&t=0.6",
-                                  "/dashboard?version=a&version=b", "/try?example=nothing", "/try?example=normal&example=emptying"])
+                                  "/dashboard?version=a&version=b", "/try?example=nothing",
+                                  "/try?example=normal&example=emptying"])
 def test_csp_on_bad_requests_400(viewer, path):
     day = viewer
     response = day.client.get(path)

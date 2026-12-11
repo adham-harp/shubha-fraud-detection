@@ -87,7 +87,8 @@ BAD_CONSOLE = [
     ("SHUBHA_API_KEY", "k" * 15), ("SHUBHA_CONSOLE_SECRET", ""), ("SHUBHA_CONSOLE_SECRET", "SHORTSECRET"),
     ("SHUBHA_CONSOLE_SECRET", "s" * 31), ("SHUBHA_CONSOLE_PASSWORD", ""), ("SHUBHA_CONSOLE_PASSWORD", "SHORTPASS"),
     ("SHUBHA_CONSOLE_PASSWORD", "p" * 11), ("SHUBHA_CONSOLE_PASSWORD", " " * 30),
-    ("SHUBHA_API_URL", "ftp://127.0.0.1"), ("SHUBHA_API_URL", "file:///etc/passwd"), ("SHUBHA_API_URL", "127.0.0.1:5000"),
+    ("SHUBHA_API_URL", "ftp://127.0.0.1"), ("SHUBHA_API_URL", "file:///etc/passwd"),
+    ("SHUBHA_API_URL", "127.0.0.1:5000"),
     ("SHUBHA_API_URL", "http://"), ("SHUBHA_API_URL", "http://user:topsecretpw@127.0.0.1:5000"),
     ("SHUBHA_API_URL", "http://127.0.0.1:99999"), ("SHUBHA_API_URL", "http://127.0.0.1:abc"),
     ("SHUBHA_API_URL", "http://127.0.0.1:5000?key=1"), ("SHUBHA_API_URL", "http://127.0.0.1:5000#x"),
@@ -105,7 +106,8 @@ def test_a_bad_console_setting_stops_the_start_with_a_fixed_message(small_db, na
     assert message and "topsecretpw" not in message
     if name == "SHUBHA_API_URL" and len(value.strip()) > 12:
         assert value.strip() not in message
-    if value.strip() and len(value) > 8 and name in ("SHUBHA_API_KEY", "SHUBHA_CONSOLE_SECRET", "SHUBHA_CONSOLE_PASSWORD"):
+    if (value.strip() and len(value) > 8
+            and name in ("SHUBHA_API_KEY", "SHUBHA_CONSOLE_SECRET", "SHUBHA_CONSOLE_PASSWORD")):
         assert value not in message
 
 
@@ -205,7 +207,8 @@ def test_a_good_start_does_not_write_to_the_database_either(small_db):
 
 
 def test_runs_log_may_be_missing_but_not_a_folder(small_db, tmp_path):
-    assert console_settings.load_runs_log({"SHUBHA_RUNS_LOG": str(tmp_path / "missing.jsonl")}) == tmp_path / "missing.jsonl"
+    assert (console_settings.load_runs_log({"SHUBHA_RUNS_LOG": str(tmp_path / "missing.jsonl")})
+            == tmp_path / "missing.jsonl")
     with pytest.raises(ConsoleConfigError):
         console_settings.load_runs_log({"SHUBHA_RUNS_LOG": str(tmp_path)})
     assert console_settings.load_runs_log({}) == Path("experiments/runs.jsonl")
@@ -228,7 +231,8 @@ def test_demo_flag_values(small_db, value, banner):
 
 @pytest.mark.parametrize("value,secure", [("1", False), ("0", True), ("", True), ("true", True), ("yes", True)])
 def test_only_the_value_1_turns_the_secure_cookie_off(small_db, value, secure):
-    assert console_settings.load_settings(console_env(small_db, SHUBHA_CONSOLE_INSECURE_COOKIE=value))["secure_cookie"] is secure
+    assert console_settings.load_settings(
+        console_env(small_db, SHUBHA_CONSOLE_INSECURE_COOKIE=value))["secure_cookie"] is secure
 
 
 def test_the_session_cookie_flags_follow_the_setting(small_db):
@@ -248,7 +252,7 @@ def test_remote_api_needs_the_explicit_switch_and_the_message_names_the_variable
     refuse(console_settings.app_from_env, env)
 
 
-# ------------------------------------------------------------------ the console warns, it does not stop, when the API is down
+# ------------------------------------------------------------ the console warns, it does not stop, when the API is down
 
 class RecordingLog:
     def __init__(self):
@@ -297,9 +301,11 @@ BAD_API = [
     ("SHUBHA_API_KEY", "‮" + "a" * 20), ("SHUBHA_ALLOW_NO_AUTH", "0"), ("SHUBHA_ALLOW_NO_AUTH", "true"),
     ("SHUBHA_ALLOW_NO_AUTH", "yes"), ("SHUBHA_ALLOW_NO_AUTH", "2"), ("SHUBHA_ALLOW_NO_AUTH", "11"),
     ("SHUBHA_THRESHOLD", "abc"), ("SHUBHA_THRESHOLD", "nan"), ("SHUBHA_THRESHOLD", "inf"), ("SHUBHA_THRESHOLD", "-inf"),
-    ("SHUBHA_THRESHOLD", "-0.1"), ("SHUBHA_THRESHOLD", "1.1"), ("SHUBHA_THRESHOLD", "0,5"), ("SHUBHA_THRESHOLD", "1e999"),
+    ("SHUBHA_THRESHOLD", "-0.1"), ("SHUBHA_THRESHOLD", "1.1"),
+    ("SHUBHA_THRESHOLD", "0,5"), ("SHUBHA_THRESHOLD", "1e999"),
     ("SHUBHA_THRESHOLD", "50%"), ("SHUBHA_TRUE_PRIOR", "0"), ("SHUBHA_TRUE_PRIOR", "1"), ("SHUBHA_TRUE_PRIOR", "-0.1"),
-    ("SHUBHA_TRUE_PRIOR", "abc"), ("SHUBHA_TRUE_PRIOR", "nan"), ("SHUBHA_TRUE_PRIOR", "inf"), ("SHUBHA_TRUE_PRIOR", "1.5"),
+    ("SHUBHA_TRUE_PRIOR", "abc"), ("SHUBHA_TRUE_PRIOR", "nan"),
+    ("SHUBHA_TRUE_PRIOR", "inf"), ("SHUBHA_TRUE_PRIOR", "1.5"),
     ("SHUBHA_DB", "/no/such.db"), ("SHUBHA_MODEL", ""), ("SHUBHA_MODEL", "/no/such/model.json"),
 ]
 
@@ -345,7 +351,8 @@ def test_threshold_values_that_are_accepted(small_db, value, expected):
 @pytest.mark.parametrize("value", ["0.0001", "0.5", "0.999"])
 def test_true_prior_values_that_are_accepted(small_db, value):
     assert api_settings.read_true_prior(api_env(small_db, SHUBHA_TRUE_PRIOR=value)) == float(value)
-    assert api_settings.app_from_env(api_env(small_db, SHUBHA_TRUE_PRIOR=value)).test_client().get("/health").status_code == 200
+    assert api_settings.app_from_env(
+        api_env(small_db, SHUBHA_TRUE_PRIOR=value)).test_client().get("/health").status_code == 200
 
 
 def test_the_threshold_override_changes_the_verdict_and_nothing_else(small_db, tmp_path):

@@ -112,7 +112,8 @@ def test_a_decision_is_saved_by_the_api_and_the_queue_shrinks_by_one(day):
 def test_both_decisions_are_stored_exactly(day, decision):
     first = alert_ids(text(day.client, "/queue"))[0]
     decide(day.client, first, decision)
-    assert sql(day.db, "SELECT analyst_decision FROM predictions_log WHERE prediction_id = ?", (first,)) == [(decision,)]
+    assert sql(day.db, "SELECT analyst_decision FROM predictions_log WHERE prediction_id = ?",
+               (first,)) == [(decision,)]
 
 
 def test_the_same_alert_cannot_be_decided_twice(day):
@@ -133,7 +134,8 @@ def test_the_api_itself_also_refuses_a_second_decision_with_409(day):
     status, body = request_json(make_opener(), "POST", day.api_url + "/decisions", KEY,
                                 {"prediction_id": first, "decision": "fraud"})
     assert status == 409 and "Traceback" not in json.dumps(body)
-    assert sql(day.db, "SELECT analyst_decision FROM predictions_log WHERE prediction_id = ?", (first,)) == [("legitimate",)]
+    assert sql(day.db, "SELECT analyst_decision FROM predictions_log WHERE prediction_id = ?",
+               (first,)) == [("legitimate",)]
 
 
 def test_a_decision_without_the_csrf_token_changes_nothing(day):
@@ -176,8 +178,9 @@ def test_dashboard_fraud_counts_match_the_labels(day):
         scored, fraud = reference.get(kind, (0, 0))
         reference[kind] = (scored + 1, fraud + label)
     assert found == reference
-    assert sum(f for _, f in found.values()) == sql(day.db, "SELECT COUNT(*) FROM fraud_labels f JOIN predictions_log p "
-                                                    "ON p.transaction_id = f.transaction_id WHERE f.is_fraud = 1")[0][0]
+    assert sum(f for _, f in found.values()) == sql(
+        day.db, "SELECT COUNT(*) FROM fraud_labels f JOIN predictions_log p "
+                "ON p.transaction_id = f.transaction_id WHERE f.is_fraud = 1")[0][0]
 
 
 def test_deciding_alerts_does_not_change_the_dashboard(day):
@@ -263,7 +266,8 @@ def test_a_try_check_never_reaches_the_queue_or_the_threshold_or_the_dashboard(d
     pages = {p: text(day.client, p) for p in ("/queue", "/threshold?t=0.9", "/dashboard")}
     for fields in (EMPTYING, NORMAL, EMPTYING):
         assert try_check(day, **fields).status_code == 302
-    strip = lambda h: re.sub(r'(name="csrf_token" )?value="[^"]+"', "", h)
+    def strip(h):
+        return re.sub(r'(name="csrf_token" )?value="[^"]+"', "", h)
     for path, before in pages.items():
         assert strip(text(day.client, path)) == strip(before), path
     assert sql(day.db, "SELECT COUNT(*) FROM predictions_log WHERE transaction_id IS NULL") == [(3,)]

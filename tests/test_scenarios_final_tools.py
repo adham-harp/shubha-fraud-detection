@@ -255,7 +255,8 @@ def test_error_analysis_never_reads_a_saved_model_or_any_other_file(work, capsys
         opened.append(Path(path).name)
         return real_read_csv(path, *a, **k)
     monkeypatch.setattr(pd, "read_csv", spy)
-    monkeypatch.setattr(NaiveBayes, "load", classmethod(lambda cls, p: (_ for _ in ()).throw(AssertionError("model read"))))
+    monkeypatch.setattr(
+        NaiveBayes, "load", classmethod(lambda cls, p: (_ for _ in ()).throw(AssertionError("model read"))))
     assert run_ea(capsys, "--train", str(source), "--out", str(folder / "o.md"))[0] == 0
     assert opened == ["train_sample.csv"]
 
@@ -345,7 +346,8 @@ def test_stats_report_refuses_to_write_the_shipped_file_from_a_small_input(stats
     assert sha(SHIPPED) == before
 
 
-def test_stats_report_also_refuses_the_shipped_file_from_any_input_that_is_not_paysim_sized(tmp_path, capsys, monkeypatch):
+def test_stats_report_also_refuses_the_shipped_file_from_any_input_that_is_not_paysim_sized(
+        tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(R, "MIN_ROWS_FOR_SHIPPED_FILE", 10)
     write_csv(tmp_path / "clean.csv", n=300, seed=4)
     before = sha(SHIPPED)
@@ -484,7 +486,8 @@ def test_a_rerun_with_the_same_input_gives_the_same_numbers(fresh, tmp_path):
     folder, csv, out, md = fresh
     again = tmp_path / "again.json"
     assert R.main(["--input", str(csv), "--out", str(again)]) == 0
-    assert R.differences(json.loads(out.read_text(encoding="utf-8")), json.loads(again.read_text(encoding="utf-8"))) == []
+    assert R.differences(json.loads(out.read_text(encoding="utf-8")),
+                         json.loads(again.read_text(encoding="utf-8"))) == []
 
 
 def test_stats_report_refuses_an_output_that_is_the_input_file(tmp_path, capsys):
@@ -576,7 +579,8 @@ def test_the_shipped_intervals_contain_their_estimates(shipped_view):
     for row in shipped_view["intervals"]["wilson"]:
         assert 0 <= row["lower"] <= row["rate"] <= row["upper"] <= 1
     welch = shipped_view["difference"]["welch"]
-    assert welch["lower"] < welch["diff"] < welch["upper"] and welch["ratio_lower"] < welch["ratio"] < welch["ratio_upper"]
+    assert (welch["lower"] < welch["diff"] < welch["upper"]
+            and welch["ratio_lower"] < welch["ratio"] < welch["ratio_upper"])
     assert welch["ratio"] == pytest.approx(10 ** welch["diff"], rel=1e-9)
 
 
