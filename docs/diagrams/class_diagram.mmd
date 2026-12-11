@@ -1,0 +1,105 @@
+classDiagram
+    direction TB
+    class Cleaning {
+        <<module cleaning.py>>
+        +clean(df) DataFrame
+    }
+    class Sampling {
+        <<module sampling.py>>
+        +stratified_split(df, test_fraction, seed)
+        +undersample(pool, n_legit, seed)
+        +build_sample(df, n_legit, test_fraction, seed)
+    }
+    class DatabaseLoader {
+        <<module db/load.py>>
+        +create_database(db_path)
+        +load_csv(csv_path, db_path)
+    }
+    class NaiveBayes {
+        +model_version
+        +threshold
+        +feature_set
+        +fit(X, y)
+        +predict_proba(X)
+        +predict(X, threshold)
+        +log_likelihood_ratios(row)
+        +save(path)
+        +load(path)
+    }
+    class Rules {
+        <<module ai/rules.py>>
+        +rule_hits(transaction)
+        +apply_rules(transaction)
+    }
+    class FeatureSets {
+        <<module ai/feature_sets.py>>
+        +extractor_for(model)
+        +extract_features(tx) v1
+        +extract_features_v2(tx) v2
+    }
+    class Explain {
+        <<module ai/explain.py>>
+        +explain_reasons(model, row)
+    }
+    class ScoringModel {
+        +model_version
+        +threshold
+        +score_transaction(tx)
+    }
+    class ScoringApi {
+        <<Flask app web/app.py>>
+        +GET /health
+        +POST /score
+        +POST /decisions
+        +validate(body)
+        +save_prediction(...)
+        +save_decision(...)
+    }
+    class ConsoleApp {
+        <<Flask app console/app.py>>
+        +/login /logout
+        +/queue
+        +decision()
+    }
+    class PageModules {
+        <<console pages>>
+        +/dashboard
+        +/threshold
+        +/statistics
+        +/try
+        +/about
+    }
+    class Queries {
+        <<console/queries.py, read-only>>
+        +alerts(db_path, version)
+        +probability_histogram(...)
+    }
+    class Metrics {
+        <<console/metrics.py>>
+        +counts(db_path, version, thresholds)
+        +type_counts(db_path, version)
+    }
+    class SQLiteDatabase {
+        <<5 tables, 3NF>>
+        transaction_types
+        accounts
+        transactions
+        fraud_labels
+        predictions_log
+    }
+    Cleaning --> Sampling : clean.csv
+    Sampling --> DatabaseLoader : sample CSV
+    DatabaseLoader --> SQLiteDatabase : fills
+    ScoringModel --> NaiveBayes : uses
+    ScoringModel --> Rules : uses
+    ScoringModel --> FeatureSets : uses
+    ScoringModel --> Explain : uses
+    ScoringApi --> ScoringModel : receives as a parameter
+    ScoringApi --> SQLiteDatabase : writes predictions and decisions
+    ConsoleApp --> PageModules : registers
+    ConsoleApp --> Queries : reads
+    PageModules --> Metrics : label counts
+    Queries --> SQLiteDatabase : read-only
+    Metrics --> SQLiteDatabase : read-only, two columns
+    ConsoleApp ..> ScoringApi : HTTP only (POST /decisions)
+    PageModules ..> ScoringApi : HTTP only (POST /score from Try the AI)
