@@ -18,7 +18,8 @@ Safety (docs/data_split.md)
 - An existing --out is never overwritten; the output is written to `<out>.part` and renamed when complete.
 
 Usage (from the project root):
-    python -m shubha.ai.error_analysis --train data/processed/train_sample.csv --out docs/error_analysis_tables.md --features v2
+    python -m shubha.ai.error_analysis --train data/processed/train_sample.csv \
+        --out docs/error_analysis_tables.md --features v2
 
 Exit codes: 0 done, 1 failure while processing, 2 bad arguments or a refused input/output.
 """
@@ -89,7 +90,9 @@ def part_path_for(out_path: Path) -> Path:
 
 
 def check_content(rows: pd.DataFrame) -> None:
-    """Refuse a file that looks like the natural-rate test set; check the columns. Raises RefusedError / ProcessingError."""
+    """Refuse a file that looks like the natural-rate test set and check the columns.
+
+    Raises RefusedError or ProcessingError."""
     if LABEL not in rows.columns or "step" not in rows.columns:
         raise ProcessingError("The training CSV must contain 'isFraud' and 'step' columns.")
     if rows.empty:

@@ -69,7 +69,8 @@ def reference_predictions(frame, strategy, threshold, feature_set="v2", seed=42)
     extract = get_extractor(feature_set)
     from shubha.ai.naive_bayes import NaiveBayes
 
-    model = NaiveBayes().fit([extract(r) for r in balanced.to_dict("records")], balanced["isFraud"].astype(int).tolist())
+    model = NaiveBayes().fit([extract(r) for r in balanced.to_dict("records")],
+                             balanced["isFraud"].astype(int).tolist())
     rows = validation.to_dict("records")
     probabilities = model.predict_proba([extract(r) for r in rows])
     return [int(r["isFraud"]) for r in rows], [int(p >= threshold) for p in probabilities], rows
