@@ -10,7 +10,8 @@ never imports this module. `--markdown PATH` also writes the same numbers as tab
 
 The input must be the cleaned full data (clean.csv), never train_sample.csv (fraud is over-sampled to 6.2%) or a part
 of the test set. Writing to the shipped file src/shubha/console/data/statistics.json needs exactly 6,362,620 rows
-(the size of PaySim; --allow-small lifts this and the 1,000,000-row minimum, for test runs only), so numbers from a small or synthetic CSV can never end up in the shipped file.
+(the size of PaySim; --allow-small lifts this and the 1,000,000-row minimum, for test runs only),
+so numbers from a small or synthetic CSV can never end up in the shipped file.
 The CSV is read with only the five needed columns and compact types (clean.csv has 6.36 million rows).
 """
 import argparse
@@ -437,7 +438,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--check", action="store_true",
                         help="recompute and fail when a number in --out (and in --markdown) differs")
     parser.add_argument("--allow-small", action="store_true",
-                        help="let a CSV that is not the full PaySim size (6,362,620 rows) write the shipped file; tests only")
+                        help="let a CSV that is not the full PaySim size (6,362,620 rows) write the shipped file "
+                             "(tests only)")
     parser.add_argument("--tolerance", type=float, default=DEFAULT_TOLERANCE,
                         help="relative tolerance for --check (default 1e-6)")
     return parser
