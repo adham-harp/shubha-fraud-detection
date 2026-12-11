@@ -19,6 +19,7 @@ import json
 import math
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -264,6 +265,11 @@ def dumps(document: dict) -> str:
     return json.dumps(document, indent=2, allow_nan=False) + "\n"
 
 
+def _without_date(text: str) -> str:
+    """The markdown text with the generation date blanked, so --check does not fail the day after generation."""
+    return re.sub(r"date \d{4}-\d{2}-\d{2}\.", "date DATE.", text)
+
+
 def write_text_atomically(path, text: str) -> None:
     """Write a file through a temporary file in the same folder, so a stopped run never leaves a half file."""
     path = Path(path)
@@ -460,7 +466,7 @@ def main(argv=None) -> int:
                 saved = Path(args.markdown).read_text(encoding="utf-8").replace("\r\n", "\n")
             except OSError:
                 saved = None
-            if saved != markdown:
+            if _without_date(saved) != _without_date(markdown):
                 problems.append(f"{args.markdown}: the markdown tables differ from the recomputed ones")
         if problems:
             print(f"The stored numbers differ from the recomputed ones ({len(problems)} differences):", file=sys.stderr)

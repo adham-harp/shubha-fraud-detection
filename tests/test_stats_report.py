@@ -1,6 +1,7 @@
 """Tests for `python -m shubha.stats_report`: numbers, meta block, whitelist, --check, the 1M-row guard."""
 import hashlib
 import json
+import re
 import math
 from pathlib import Path
 
@@ -325,6 +326,15 @@ def test_check_covers_the_markdown_file(csv_path, tmp_path):
     md.write_text(md.read_text(encoding="utf-8").replace("Cramer", "Kramer"), encoding="utf-8")
     assert R.main(["--input", str(csv_path), "--out", str(out), "--markdown", str(md), "--check"]) == 1
     md.write_bytes(md.read_bytes().replace(b"Kramer", b"Cramer").replace(b"\n", b"\r\n"))   # CRLF is not a change
+    assert R.main(["--input", str(csv_path), "--out", str(out), "--markdown", str(md), "--check"]) == 0
+
+
+def test_check_does_not_fail_the_day_after_generation(csv_path, tmp_path):
+    out, md = tmp_path / "s.json", tmp_path / "t.md"
+    R.main(["--input", str(csv_path), "--out", str(out), "--markdown", str(md)])
+    text = md.read_text(encoding="utf-8")
+    assert re.search(r"date \d{4}-\d{2}-\d{2}\.", text)
+    md.write_text(re.sub(r"date \d{4}-\d{2}-\d{2}\.", "date 2020-01-01.", text), encoding="utf-8")
     assert R.main(["--input", str(csv_path), "--out", str(out), "--markdown", str(md), "--check"]) == 0
 
 

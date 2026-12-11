@@ -345,6 +345,8 @@ def _precheck(x, y, names):
     target = np.asarray(y, dtype=float)
     if table.ndim != 2 or target.ndim != 1 or table.shape[0] != target.shape[0]:
         raise ValueError("x must be a table and y a column with the same number of rows")
+    if table.shape[1] == 0:
+        raise ValueError("x needs at least one column")
     if not (np.all(np.isfinite(table)) and np.all(np.isfinite(target))):
         raise ValueError("x and y must contain only finite numbers (drop NaN and infinity first)")
     if not np.all((target == 0.0) | (target == 1.0)):

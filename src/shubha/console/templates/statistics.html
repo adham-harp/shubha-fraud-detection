@@ -3,7 +3,7 @@
 {% macro terms_table(fit, caption) %}
 <table>
   <caption>{{ caption }}</caption>
-  <thead><tr><th>Term</th><th>Log-odds</th><th>Standard error</th><th>Odds ratio</th><th>Lower</th><th>Upper</th><th>p-value</th></tr></thead>
+  <thead><tr><th scope="col">Term</th><th scope="col">Log-odds</th><th scope="col">Standard error</th><th scope="col">Odds ratio</th><th scope="col">Lower</th><th scope="col">Upper</th><th scope="col">p-value</th></tr></thead>
   <tbody>
   {% for t in fit.terms %}
   <tr><td>{{ t.name | term_label }}</td><td>{{ t.coef | num(3) }}</td><td>{{ t.se | num(3) }}</td><td>{{ t.odds_ratio | ratio }}</td>
@@ -14,6 +14,7 @@
 {% endmacro %}
 {% block body %}
 <h2>Statistics</h2>
+{% if demo_mode %}<p class="note">Demo mode: the numbers on this page come from the real PaySim run, not from the invented demo database.</p>{% endif %}
 {% if view is none %}
 <section class="alert">
   <h2>Not generated yet</h2>
@@ -53,7 +54,7 @@
   <p>Look at the size of an effect and its interval first. A p-value is the chance of seeing a difference at least this large if there were truly no difference at all.
   It does not say how big the difference is, how likely the idea is to be true, or whether the difference matters. With millions of rows almost every p-value is tiny, so it is shown last and carries little information here.
   The rows are also not independent (see the limits at the end), which makes p-values even smaller than they should be.</p>
-  <p class="note">A p-value below the smallest number the computer can store is written as "below" that number.</p>
+  <p class="note">A p-value of zero (too small to store) is written as "below" followed by a very small fixed number.</p>
 </section>
 
 <section class="alert">
@@ -69,7 +70,7 @@
   <p>In plain words: fraud amounts are {{ derived.larger or 'different' }} than legitimate ones, by a factor of about {{ welch.ratio | num(1) }}. That is a {{ derived.d_label }} effect by Cohen's rule of thumb, and the interval shows how precisely the factor is known.</p>
   <table>
     <caption>Tests (two-sided)</caption>
-    <thead><tr><th>Test</th><th>Statistic</th><th>Degrees of freedom</th><th>p-value</th></tr></thead>
+    <thead><tr><th scope="col">Test</th><th scope="col">Statistic</th><th scope="col">Degrees of freedom</th><th scope="col">p-value</th></tr></thead>
     <tbody>
       <tr><td>Welch t-test</td><td>{{ welch.t | num(2) }}</td><td>{{ welch.df | num(1) }}</td><td>{{ welch.p_value | pval }}</td></tr>
       <tr><td>Student t-test (for comparison only)</td><td>{{ diff.student.t | num(2) }}</td><td>{{ diff.student.df | num(0) }}</td><td>{{ diff.student.p_value | pval }}</td></tr>
@@ -91,7 +92,7 @@
   <p><strong>Assumptions checked:</strong> the chi-square test needs independent rows and an expected count of at least five in every cell. The smallest expected count is {{ chi.min_expected | num(1) }} and {{ chi.cells_below_five | count }} cells are below five, so the condition {{ 'holds' if derived.chi_ok else 'is not met, so treat this p-value with care' }}. Rows are not independent (see the limits).</p>
   <table>
     <caption>Fraud rate by type, with a Wilson {{ conf }} interval</caption>
-    <thead><tr><th>Type</th><th>Rows</th><th>Fraud rows</th><th>Fraud rate</th><th>Lower</th><th>Upper</th></tr></thead>
+    <thead><tr><th scope="col">Type</th><th scope="col">Rows</th><th scope="col">Fraud rows</th><th scope="col">Fraud rate</th><th scope="col">Lower</th><th scope="col">Upper</th></tr></thead>
     <tbody>
     {% for r in view.intervals.wilson %}
     <tr><td>{{ r.type or 'n/a' }}</td><td>{{ r.n | count }}</td><td>{{ r.fraud | count }}</td><td>{{ r.rate | pct(4) }}</td><td>{{ r.lower | pct(4) }}</td><td>{{ r.upper | pct(4) }}</td></tr>
@@ -105,7 +106,7 @@
   <h2>How well does a bell curve fit the amounts?</h2>
   <table>
     <caption>Fits of the base-ten logarithm of the amount (maximum likelihood)</caption>
-    <thead><tr><th>Class</th><th>Curve</th><th>Rows</th><th>Centre</th><th>Spread</th><th>Shape</th><th>Largest gap (KS D)</th><th>KS p-value</th><th>AIC</th></tr></thead>
+    <thead><tr><th scope="col">Class</th><th scope="col">Curve</th><th scope="col">Rows</th><th scope="col">Centre</th><th scope="col">Spread</th><th scope="col">Shape</th><th scope="col">Largest gap (KS D)</th><th scope="col">KS p-value</th><th scope="col">AIC</th></tr></thead>
     <tbody>
     {% for label, key in (('Fraud', 'fraud'), ('Legitimate', 'legit')) %}
     {% for curve, name in (('normal', 'norm'), ('skew-normal', 'skewnorm')) %}
@@ -122,7 +123,7 @@
   <h2>Correlation of the amount with fraud</h2>
   <table>
     <caption>Correlation of the base-ten logarithm of the amount with the fraud flag ({{ corr.rows | count }} rows, {{ corr.fraud | count }} of them fraud)</caption>
-    <thead><tr><th>Coefficient</th><th>Value</th><th>Lower</th><th>Upper</th><th>p-value</th><th>Interval method</th></tr></thead>
+    <thead><tr><th scope="col">Coefficient</th><th scope="col">Value</th><th scope="col">Lower</th><th scope="col">Upper</th><th scope="col">p-value</th><th scope="col">Interval method</th></tr></thead>
     <tbody>
     {% for c, word in ((corr.point_biserial, derived.r_label), (corr.spearman, derived.rho_label)) %}
     <tr><td>{{ c.method or 'n/a' }} ({{ word }})</td><td>{{ c.r | num(4) }}</td><td>{{ c.lower | num(4) }}</td><td>{{ c.upper | num(4) }}</td><td>{{ c.p_value | pval }}</td><td>{{ c.ci_method or 'n/a' }}</td></tr>
@@ -139,7 +140,7 @@
   {% set et = reg.emptied_table %}
   <table>
     <caption>Rows used, by whether the sender's account was emptied</caption>
-    <thead><tr><th></th><th>Fraud</th><th>Legitimate</th></tr></thead>
+    <thead><tr><td></td><th scope="col">Fraud</th><th scope="col">Legitimate</th></tr></thead>
     <tbody>
       <tr><td>Account emptied</td><td>{{ et.emptied_fraud | count }}</td><td>{{ et.emptied_legit | count }}</td></tr>
       <tr><td>Account not emptied</td><td>{{ et.not_emptied_fraud | count }}</td><td>{{ et.not_emptied_legit | count }}</td></tr>
@@ -179,7 +180,7 @@
   {% if reg.linearity.bins %}
   <table>
     <caption>Linearity check: observed log-odds of fraud per group of amounts</caption>
-    <thead><tr><th>Amount group (base-ten logarithm, from to)</th><th>Rows</th><th>Fraud rows</th><th>Observed log-odds</th><th>Straight line</th></tr></thead>
+    <thead><tr><th scope="col">Amount group (base-ten logarithm, from to)</th><th scope="col">Rows</th><th scope="col">Fraud rows</th><th scope="col">Observed log-odds</th><th scope="col">Straight line</th></tr></thead>
     <tbody>
     {% for b in reg.linearity.bins %}
     <tr><td>{{ b.lower_edge | num(2) }} to {{ b.upper_edge | num(2) }}</td><td>{{ b.n | count }}</td><td>{{ b.events | count }}</td><td>{{ b.log_odds | num(2) }}</td><td>{{ b.line_log_odds | num(2) }}</td></tr>

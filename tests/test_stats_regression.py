@@ -550,3 +550,21 @@ def test_a_large_intercept_alone_is_not_separation():
     assert abs(fit["terms"][0]["coef"]) > S.LARGE_COEFFICIENT
     assert fit["terms"][1]["coef"] == pytest.approx(1.5, abs=0.25)
     assert fit["terms"][2]["coef"] == pytest.approx(3.5, abs=0.4)
+
+
+def test_a_nearly_separated_predictor_is_quasi_separation_by_the_size_check_alone():
+    """No empty cell and a converged fit: only the slope-size check can notice this (1 to 3 labels flipped)."""
+    rng = np.random.default_rng(3)
+    for flipped in (1, 2, 3):
+        x = rng.normal(size=4000)
+        y = (x > 0).astype(float)
+        y[np.flatnonzero(x > 2)[:flipped]] = 0.0
+        fit = S.logistic_fit(x, y, ["x"])
+        assert fit["status"] == "quasi_separation", flipped
+        assert fit["warnings"] == [] and fit["terms"] == []
+
+
+def test_a_zero_column_design_is_rejected_by_both_fits():
+    for fit in (S.logistic_fit, S.firth_fit):
+        with pytest.raises(ValueError, match="at least one column"):
+            fit(np.zeros((20, 0)), np.array([0.0, 1.0] * 10))

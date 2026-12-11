@@ -5,10 +5,14 @@ Shubha is a fraud-triage tool for mobile-wallet companies. A fraud analyst canno
 ## Now (course project, Fall 2026)
 
 - Scoring service: `POST /score` takes a transaction and returns the fraud probability, a verdict and the reasons.
-- Analyst console, 3 features only:
-  1. Alert queue, ranked by risk, with the reason for each alert.
-  2. Threshold slider that shows precision, recall, F1 and the number of daily alerts live.
-  3. Analyst decision (fraud / legitimate) saved in the database.
+- Analyst console with seven pages:
+  1. Alert queue, ranked by risk, with the reason for each alert, and the analyst's decision (fraud / legitimate) saved in the database.
+  2. Dashboard: fraud rate by type, the logged probabilities, and precision, recall and F1 against the baselines.
+  3. Threshold slider that shows precision, recall, F1 and the number of daily alerts live.
+  4. Statistics: distribution fit, intervals, tests, correlation and logistic regression, read from a file made from the full data.
+  5. Try the AI: a plain-words form that scores one payment through the API.
+  6. About: how the model works and its limits.
+  7. Login.
 - Naive Bayes written from scratch plus explicit rules, compared against two baselines.
 - Every prediction is logged with `model_version`.
 - Training-data balancing (under-sampling, 50/50, over-sampling) and synthetic fraud rows (SMOTE written from scratch), compared on the natural test set.

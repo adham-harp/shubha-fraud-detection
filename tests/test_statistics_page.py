@@ -482,3 +482,23 @@ def test_a_huge_integer_is_not_a_number_for_the_page(tmp_path):
     assert not schema.is_finite_number(True) and not schema.is_finite_number("1") and not schema.is_finite_number(float("nan"))
     for formatter in (schema.format_number, schema.format_count, schema.format_percent, schema.format_p, schema.format_ratio):
         assert formatter(huge) == "n/a"
+
+
+def test_the_shipped_real_data_file_says_the_log_odds_look_curved(tmp_path):
+    """The real R-squared is 0.56 (docs/statistics.md says the straight line is not well met); the page must say so."""
+    shipped = ROOT / "src/shubha/console/data/statistics.json"
+    if not shipped.exists():
+        pytest.skip("no shipped statistics file")
+    html = logged_in_client(make_app(tmp_path, shipped)).get("/statistics").get_data(as_text=True)
+    assert "look curved" in html and "consistent with a straight line" not in html
+
+
+def test_the_page_says_in_demo_mode_that_its_numbers_are_the_real_run(tmp_path, good_doc):
+    path = tmp_path / "statistics.json"
+    path.write_text(json.dumps(good_doc), encoding="utf-8")
+    app = make_app(tmp_path, path)
+    app.jinja_env.globals["demo_mode"] = True
+    html = logged_in_client(app).get("/statistics").get_data(as_text=True)
+    assert "Demo mode: the numbers on this page come from the real PaySim run" in html
+    app.jinja_env.globals["demo_mode"] = False
+    assert "Demo mode:" not in logged_in_client(app).get("/statistics").get_data(as_text=True)

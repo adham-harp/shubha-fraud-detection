@@ -33,34 +33,34 @@ nothing you type here is a real customer's payment.</p>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="field">
     <label for="type">What kind of payment is it?</label>
-    <select id="type" name="type" required aria-describedby="type-help">
+    <select id="type" name="type" required aria-describedby="type-help{% if errors.type %} type-error{% endif %}"{% if errors.type %} aria-invalid="true"{% endif %}>
       {% for t in types %}<option value="{{ t }}"{% if form.type == t %} selected{% endif %}>{{ type_labels[t] }}</option>{% endfor %}
     </select>
     <p class="help" id="type-help">Pick the closest match.</p>
-    {% if errors.type %}<p class="field-error">{{ errors.type }}</p>{% endif %}
+    {% if errors.type %}<p class="field-error" id="type-error" role="alert">{{ errors.type }}</p>{% endif %}
   </div>
   <div class="field">
     <label for="amount">How much money is moved?</label>
     <input id="amount" name="amount" type="text" inputmode="decimal" maxlength="14" autocomplete="off" required
-           value="{{ form.amount }}" aria-describedby="amount-help">
+           value="{{ form.amount }}" aria-describedby="amount-help{% if errors.amount %} amount-error{% endif %}"{% if errors.amount %} aria-invalid="true"{% endif %}>
     <p class="help" id="amount-help">Digits only, for example 250 or 250.50. No commas or signs.</p>
-    {% if errors.amount %}<p class="field-error">{{ errors.amount }}</p>{% endif %}
+    {% if errors.amount %}<p class="field-error" id="amount-error" role="alert">{{ errors.amount }}</p>{% endif %}
   </div>
   <div class="field">
     <label for="sender_before">How much did the sender have before?</label>
     <input id="sender_before" name="sender_before" type="text" inputmode="decimal" maxlength="14" autocomplete="off"
-           required value="{{ form.sender_before }}" aria-describedby="sender-help">
+           required value="{{ form.sender_before }}" aria-describedby="sender-help{% if errors.sender_before %} sender_before-error{% endif %}"{% if errors.sender_before %} aria-invalid="true"{% endif %}>
     <p class="help" id="sender-help">The sender's balance before this payment. The balance after is worked out for you:
       the balance before minus the amount, or zero if the amount is larger.</p>
-    {% if errors.sender_before %}<p class="field-error">{{ errors.sender_before }}</p>{% endif %}
+    {% if errors.sender_before %}<p class="field-error" id="sender_before-error" role="alert">{{ errors.sender_before }}</p>{% endif %}
   </div>
   <div class="field">
     <label for="receiver_before">How much did the receiver have before?</label>
     <input id="receiver_before" name="receiver_before" type="text" inputmode="decimal" maxlength="14" autocomplete="off"
-           required value="{{ form.receiver_before }}" aria-describedby="receiver-help">
+           required value="{{ form.receiver_before }}" aria-describedby="receiver-help{% if errors.receiver_before %} receiver_before-error{% endif %}"{% if errors.receiver_before %} aria-invalid="true"{% endif %}>
     <p class="help" id="receiver-help">The receiver's balance before this payment. One screening rule looks at whether a
       large transfer goes to an account that was empty; the model itself does not use this number. Use 0 if you do not know.</p>
-    {% if errors.receiver_before %}<p class="field-error">{{ errors.receiver_before }}</p>{% endif %}
+    {% if errors.receiver_before %}<p class="field-error" id="receiver_before-error" role="alert">{{ errors.receiver_before }}</p>{% endif %}
   </div>
   <button type="submit">Check this payment</button>
 </form>
