@@ -139,6 +139,15 @@ def totals(db_path, version):
     return {"scored": scored, "alerts": alerts, "decided": decided, "fraud": fraud, "legitimate": legitimate}
 
 
+def live_view(db_path, version):
+    """(counts, recent items) for GET /live.json, one build per CACHE_SECONDS like the Overview figures.
+
+    counts is totals(); items are recent() of PULSE_BARS: (prediction_id, step, probability, is_alert), oldest first.
+    """
+    return _cache.get((str(db_path), "live", version),
+                      lambda: (totals(db_path, version), recent(db_path, version, PULSE_BARS)))
+
+
 def _ramp(probability, is_alert):
     if is_alert:
         return "hit"

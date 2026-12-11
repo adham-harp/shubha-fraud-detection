@@ -16,13 +16,13 @@
   <p><code>{{ command }}</code></p>
 </div>
 {% else %}
-<section class="pulse" aria-labelledby="pulse-title">
+<section class="pulse" id="pulse" aria-labelledby="pulse-title" data-live-version="{{ view.version }}">
   <h2 id="pulse-title">The latest {{ view.shown }} scored transactions</h2>
   <p class="note">Model version {{ view.version }}. Each bar is one transaction, the newest on the right. A bar is as tall as its fraud probability; an alert is the tall bar with a cap.</p>
   <div class="pulse-frame">
     <div class="pulse-plot">
     <div class="scale" aria-hidden="true"><span class="s100">100%</span><span class="s50">50%</span><span class="s0">0%</span></div>
-    <svg class="pulse-svg" viewBox="0 0 {{ view.box.width }} {{ view.box.height }}" preserveAspectRatio="none" role="img" aria-label="Pulse strip of the latest {{ view.shown }} scored transactions of model version {{ view.version }}: {{ view.shown_alerts }} alerts and {{ view.shown - view.shown_alerts }} without an alert. Alerts are the tall bars with a cap.">
+    <svg class="pulse-svg" id="pulse-svg" viewBox="0 0 {{ view.box.width }} {{ view.box.height }}" preserveAspectRatio="none" role="img" aria-label="Pulse strip of the latest {{ view.shown }} scored transactions of model version {{ view.version }}: {{ view.shown_alerts }} alerts and {{ view.shown - view.shown_alerts }} without an alert. Alerts are the tall bars with a cap.">
       <line class="guide" x1="0" x2="{{ view.box.width }}" y1="{{ view.box.top }}" y2="{{ view.box.top }}"/>
       <line class="guide" x1="0" x2="{{ view.box.width }}" y1="{{ view.box.middle }}" y2="{{ view.box.middle }}"/>
       {% for b in view.bars %}<rect class="bar {{ b.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% if b.cap %}<rect class="cap" x="{{ b.x }}" y="{{ b.cap.y }}" width="{{ b.width }}" height="{{ b.cap.height }}"/>{% endif %}{% endfor %}
@@ -30,6 +30,7 @@
     </svg>
     </div>
     <p class="pulse-axis"><span>Step {{ view.first_step }}</span><span>Step {{ view.last_step }}</span></p>
+    <p class="live-note" id="live-note" role="status" hidden></p>
     <ul class="key" aria-label="Colours of the pulse strip">
       <li><i class="k0"></i>Probability under 25%</li>
       <li><i class="k1"></i>25% to 60%</li>
@@ -43,7 +44,7 @@
     <table>
       <caption>The latest {{ view.shown }} scored transactions, newest first (position 1 is the leftmost bar)</caption>
       <thead><tr><th>Position in the strip</th><th>Step</th><th>Fraud probability</th><th>Result</th></tr></thead>
-      <tbody>
+      <tbody id="pulse-rows">
       {% for r in view.table %}<tr><td>{{ r.position }}</td><td>{{ r.step }}</td><td>{{ r.percent }}</td><td>{{ 'Alert' if r.alert else 'No alert' }}</td></tr>
       {% endfor %}
       </tbody>
@@ -53,10 +54,10 @@
 </section>
 
 <dl class="figures">
-  <div><dt>Transactions scored</dt><dd>{{ '{:,}'.format(view.scored) }}</dd></div>
-  <div><dt>Alerts raised</dt><dd>{{ '{:,}'.format(view.alerts) }}</dd></div>
-  <div><dt>Alerts decided</dt><dd>{{ '{:,}'.format(view.decided) }}</dd></div>
-  <div class="share"><dt>Needed a person</dt><dd>{{ view.share }}</dd><dd class="sub">{{ '{:,}'.format(view.alerts) }} alerts &divide; {{ '{:,}'.format(view.scored) }} scored</dd></div>
+  <div data-live="scored"><dt>Transactions scored</dt><dd>{{ '{:,}'.format(view.scored) }}</dd></div>
+  <div data-live="alerts"><dt>Alerts raised</dt><dd>{{ '{:,}'.format(view.alerts) }}</dd></div>
+  <div data-live="decided"><dt>Alerts decided</dt><dd>{{ '{:,}'.format(view.decided) }}</dd></div>
+  <div class="share" data-live="share"><dt>Needed a person</dt><dd>{{ view.share }}</dd><dd class="sub">{{ '{:,}'.format(view.alerts) }} alerts &divide; {{ '{:,}'.format(view.scored) }} scored</dd></div>
 </dl>
 
 <h2>What happens to a transaction</h2>
@@ -83,3 +84,4 @@
 <p class="note">The counts and the strip use steps {{ first_step }} to {{ last_step }} of the database (the console range). The data is PaySim, which is synthetic, and the fraud in it almost always empties the sender's account. The probabilities are inflated because the model was trained on a sample with 6.2% fraud.</p>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if state == 'ok' %}<script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endif %}{% endblock %}

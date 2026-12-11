@@ -444,6 +444,14 @@ ul.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; pad
 .empty { border: 1px dashed var(--axis); border-radius: var(--radius-panel); padding: 1.25rem 1.5rem; background: var(--surface); max-width: 46rem; }
 .empty p { margin: .5rem 0; }
 
+/* Live updates (static/live.js): the note, the pill on the Alerts page, bars that arrive */
+[hidden] { display: none !important; }
+.live-note { margin: .6rem 0 0 3.25rem; font-size: .875rem; color: var(--muted); max-width: none; }
+.live-line { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .25rem 0 .75rem; max-width: none; }
+.live-line .live-note { margin: 0; }
+.pill { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 999px; background: var(--alert); color: var(--on-alert); font-weight: 700; text-decoration: none; }
+.pill:hover { filter: brightness(1.08); text-decoration: underline; }
+
 /* Motion: one orchestrated moment on the Overview, and answers to a person's action */
 @media (prefers-reduced-motion: no-preference) {
   .pulse-svg { animation: draw 700ms cubic-bezier(.3, .6, .3, 1) both; }
@@ -459,8 +467,11 @@ ul.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; pad
   .drain .after { animation: drain 2.4s .5s ease-in forwards; }
   button, .button, .nav a { transition: background-color .15s, border-color .15s, filter .15s; }
   button:active { transform: translateY(1px); }
+  .pulse-svg .bar.new, .pulse-svg .cap.new { transform-box: fill-box; transform-origin: bottom; animation: arrive 450ms cubic-bezier(.3, .6, .3, 1) both; }
+  .pill { animation: rise 300ms ease-out both; }
 }
 @keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes sweep { 0% { left: 0; opacity: 1; } 90% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(.6rem); } to { opacity: 1; transform: none; } }
+@keyframes arrive { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0.015); } }

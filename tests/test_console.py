@@ -259,8 +259,9 @@ def test_templates_have_no_inline_script_style_or_external_url():
     assert len(paths) >= 7
     for path in paths:
         text = path.read_text(encoding="utf-8")
-        # the only script allowed is the one file served from this site
+        # the only scripts allowed are the two files served from this site: slider.js and live.js
         text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='slider\.js'\) \}\}\"></script>", "", text)
+        text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='live\.js'\) \}\}\" defer></script>", "", text)
         assert not re.search(FORBIDDEN_IN_TEMPLATES, text, re.I), path.name
 
 
