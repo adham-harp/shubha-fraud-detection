@@ -116,11 +116,11 @@ def test_about_ignores_query_text(client):
     assert page.status_code == 200 and "<script>alert" not in page.get_data(as_text=True)
 
 
-def test_navigation_links_to_both_new_pages_after_the_threshold_link(client):
+def test_navigation_lists_every_page_and_ends_with_the_try_and_about_links(client):
     html = client.get("/queue").get_data(as_text=True)
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", html, re.S).group(1)
     labels = re.findall(r">([^<]+)</a>", nav)
-    assert labels == ["Alert queue", "Threshold", "Try the AI", "About"]
+    assert labels == ["Alert queue", "Dashboard", "Threshold", "Try the AI", "About"]
     assert 'href="/try"' in nav and 'href="/about"' in nav
 
 
