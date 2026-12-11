@@ -10,8 +10,17 @@ import pandas as pd
 import pytest
 
 from shubha.db.load import REQUIRED_COLUMNS, load_csv
-from shubha.demo_data import (DEFAULT_ROWS, DEFAULT_SEED, FRAUD_TYPES, MAX_ROWS, MIN_ROWS, RefusedError, generate, main,
-                              write_demo)
+from shubha.demo_data import (
+    DEFAULT_ROWS,
+    DEFAULT_SEED,
+    FRAUD_TYPES,
+    MAX_ROWS,
+    MIN_ROWS,
+    RefusedError,
+    generate,
+    main,
+    write_demo,
+)
 from shubha.replay_score import main as replay_main
 from shubha.web.settings import app_from_env
 from tests.test_replay_score import Served

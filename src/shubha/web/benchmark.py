@@ -64,6 +64,7 @@ def time_scoring(client, bodies, repeats: int) -> dict:
 
 
 def main() -> None:
+    """Command line entry point: time POST /score and log the result."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--model", required=True, help="saved NaiveBayes JSON")
     parser.add_argument("--threshold", type=float, default=None, help="default: the threshold saved in the model")

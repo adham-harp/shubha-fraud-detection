@@ -1,4 +1,5 @@
-"""The look of the console: drain bar, top-alert class, current page marker, threshold strip, headings, no inline style."""
+"""The look of the console: drain bar, top-alert class, current page marker, threshold strip, headings,
+no inline style."""
 import re
 import sqlite3
 from contextlib import closing
@@ -46,7 +47,8 @@ def test_the_current_page_is_marked_in_the_navigation(tmp_path):
     queue = client.get("/queue").get_data(as_text=True)
     assert re.search(r'<a href="/queue" aria-current="page">', queue) and 'href="/threshold" aria-current' not in queue
     threshold = client.get("/threshold").get_data(as_text=True)
-    assert re.search(r'<a href="/threshold" aria-current="page">', threshold) and 'href="/queue" aria-current' not in threshold
+    assert re.search(r'<a href="/threshold" aria-current="page">',
+                     threshold) and 'href="/queue" aria-current' not in threshold
 
 
 def test_the_threshold_strip_follows_the_counts_shown_on_the_page(tmp_path):

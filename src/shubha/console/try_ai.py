@@ -154,6 +154,7 @@ def ask_api(opener, api_url, api_key, values):
 
 
 def register(app, api_url, api_key, opener, needs_login, csrf_ok):
+    """Add the /try route (login and CSRF required); it sends the form to the API and shows a fixed-text result."""
     @app.route("/try", methods=["GET", "POST"])
     @needs_login
     def try_ai():

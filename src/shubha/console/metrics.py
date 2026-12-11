@@ -42,7 +42,8 @@ def _build_sql(count):
         parts.append("COALESCE(SUM(" + NUMERIC + " AND p.fraud_probability >= ? AND f.is_fraud = 1), 0)")
     return ("SELECT " + ", ".join(parts) + " FROM predictions_log p "
             "JOIN transactions t ON t.transaction_id = p.transaction_id "
-            "JOIN fraud_labels f ON f.transaction_id = p.transaction_id WHERE t.step BETWEEN ? AND ? AND " + SLICE_FILTER)
+            "JOIN fraud_labels f ON f.transaction_id = p.transaction_id "
+            "WHERE t.step BETWEEN ? AND ? AND " + SLICE_FILTER)
 
 
 def counts(db_path, version, thresholds):

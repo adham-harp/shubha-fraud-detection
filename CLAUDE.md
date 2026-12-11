@@ -24,6 +24,7 @@ Shubha is a fraud-triage tool for mobile-wallet operators. It scores each transa
 python -m pip install -r requirements.txt
 python -m pip install -e .
 python -m pytest
+python -m ruff check .   # style, unused names, import order, docstrings of public code (config in pyproject.toml)
 python -m shubha.cleaning
 python -m shubha.sampling --input data/processed/clean.csv --out data/processed
 python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db   # refuses an existing DB; add --rebuild to delete and reload

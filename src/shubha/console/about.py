@@ -6,6 +6,7 @@ from flask import render_template
 
 
 def register(app, needs_login):
+    """Add the /about route (fixed text; login required)."""
     @app.route("/about")
     @needs_login
     def about():

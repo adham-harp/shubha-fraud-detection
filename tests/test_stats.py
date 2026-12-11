@@ -1,8 +1,21 @@
 """Unit tests for statistical helper functions in shubha.stats."""
 
 import math
+
+import numpy as np
 import pytest
-from shubha.stats import wilson_interval, cohens_d
+from scipy import stats as sps
+from statsmodels.stats.proportion import proportion_confint
+from statsmodels.stats.weightstats import CompareMeans, DescrStatsW
+
+from shubha.stats import (
+    cohens_d,
+    common_language_effect_size,
+    cramers_v,
+    rank_biserial,
+    welch_mean_diff_ci,
+    wilson_interval,
+)
 
 
 def test_wilson_interval_zero_successes():
@@ -49,13 +62,6 @@ def test_cohens_d_validation():
 
 
 # ---- reference checks and the statistics moved out of notebooks/02_statistics.ipynb ----
-
-import numpy as np
-from scipy import stats as sps
-from statsmodels.stats.proportion import proportion_confint
-from statsmodels.stats.weightstats import CompareMeans, DescrStatsW
-
-from shubha.stats import common_language_effect_size, cramers_v, rank_biserial, welch_mean_diff_ci
 
 
 @pytest.mark.parametrize("successes, n", [(0, 100), (100, 100), (1, 7), (4116, 2237500), (8213, 6362620), (50, 100)])

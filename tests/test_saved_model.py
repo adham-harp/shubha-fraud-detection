@@ -1,4 +1,5 @@
-"""The committed model file models/nb_v3.json (the latest and only saved model) loads and scores known PaySim transactions."""
+"""The committed model file models/nb_v3.json (the latest and only saved model) loads and scores known PaySim
+transactions."""
 
 from pathlib import Path
 

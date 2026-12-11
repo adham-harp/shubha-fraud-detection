@@ -89,16 +89,20 @@ class ClientThresholds:
         return float(value)
 
     def get(self, client: str) -> float:
+        """Return the threshold of one client, or the default when the client has none."""
         return self.per_client.get(str(client), self.default)
 
     def set(self, client: str, value: float) -> None:
+        """Set the threshold of one client (checked to be between 0 and 1)."""
         self.per_client[str(client)] = self._check(value)
 
     def save(self, path) -> None:
+        """Write the thresholds to a JSON file."""
         Path(path).write_text(json.dumps({"default": self.default, "per_client": self.per_client}, indent=2),
                               encoding="utf-8")
 
     @classmethod
     def load(cls, path) -> "ClientThresholds":
+        """Read thresholds from a JSON file written by save()."""
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls(data["default"], data["per_client"])

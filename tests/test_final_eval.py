@@ -108,7 +108,8 @@ def test_a_threshold_override_is_refused_for_a_model_that_has_a_saved_threshold(
             final_evaluation(csv, [(new, override)], runs_path=runs_path)
     assert load_runs(runs_path) == []  # refused before anything was scored
     assert final_evaluation(csv, [(new, None)], runs_path=runs_path)[0]["threshold"] == 0.6
-    assert final_evaluation(csv, [(old, 0.5)], runs_path=runs_path)[0]["threshold"] == 0.5  # an old file without a saved threshold: allowed
+    # an old file without a saved threshold: allowed
+    assert final_evaluation(csv, [(old, 0.5)], runs_path=runs_path)[0]["threshold"] == 0.5
 
 
 def test_a_threshold_outside_0_1_is_refused_for_a_model_without_a_saved_threshold(setup, tmp_path):

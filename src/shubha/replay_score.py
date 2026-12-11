@@ -15,7 +15,8 @@ Safety
   A rerun is safe: rows that already have a prediction of the same --model-version are skipped.
 
 Usage (from the project root; the API must be running on the SAME database):
-    python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v3 --steps 1-24
+    python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 \
+        --model-version nb-v3 --steps 1-24
 
 Exit codes: 0 done, 1 stopped during the run, 2 bad arguments, missing key or API not reachable at the start.
 """
@@ -80,6 +81,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse every redirect, so the key is never forwarded to another address."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Never follow a redirect (the console key must only go to the configured API address)."""
         return None
 
 
@@ -293,6 +295,7 @@ def print_summary(db_path, stats: dict, stopped: bool) -> None:
 
 
 def main(argv=None) -> int:
+    """Command line entry point; returns the exit code."""
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n")[0],
         epilog="The API key comes only from the environment variable SHUBHA_API_KEY. "

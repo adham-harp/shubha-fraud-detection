@@ -139,7 +139,8 @@ def test_every_third_party_import_of_the_package_is_in_the_runtime_requirements(
     # statsmodels is imported lazily by shubha.stats for the offline regression only; the image does not install it
     # and nothing the API or console loads may import it (the next test checks that for the console).
     users = [str(path.relative_to(ROOT)) for path in (ROOT / "src" / "shubha").rglob("*.py")
-             if "statsmodels" in path.read_text(encoding="utf-8") and re.search(r"^\s*(import|from) statsmodels", path.read_text(encoding="utf-8"), re.M)]
+             if "statsmodels" in path.read_text(encoding="utf-8") and re.search(r"^\s*(import|from) statsmodels",
+             path.read_text(encoding="utf-8"), re.M)]
     assert users == [str(Path("src/shubha/stats.py"))], users
     third_party.discard("statsmodels")
     assert third_party <= allowed, f"not in requirements-runtime.txt: {sorted(third_party - allowed)}"

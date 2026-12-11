@@ -16,7 +16,6 @@ from flask import abort, render_template, request
 
 from shubha.console import metrics, queries, results
 
-
 _Z95 = 1.959963984540054  # the 97.5th percentile of the normal curve; the console does not import scipy
 
 
@@ -93,7 +92,8 @@ def rate_chart(found):
         bars.append({
             "label": _short(s["type"]), "name": s["type"], "label_y": _n(y + 24), "y": _n(y + 10),
             "width": _n(x(s["rate"]) - RATE_LEFT), "mid": _n(y + 19), "lo": _n(x(s["low"])), "hi": _n(x(s["high"])),
-            "cap_top": _n(y + 13), "cap_bottom": _n(y + 25), "value": f"{_percent(s['rate'])} ({s['fraud']} of {s['rows']})",
+            "cap_top": _n(y + 13), "cap_bottom": _n(y + 25),
+            "value": f"{_percent(s['rate'])} ({s['fraud']} of {s['rows']})",
             "rate": _percent(s["rate"]), "interval": f"{_percent(s['low'])} to {_percent(s['high'])}",
             "rows": s["rows"], "fraud": s["fraud"]})
     axis_y = RATE_TOP + len(stats) * RATE_ROW
@@ -129,9 +129,11 @@ def histogram_chart(counts):
     x_ticks = [{"x": _n(HIST_LEFT + j * HIST_WIDTH / 10), "text": f"{j / 10:.1f}"} for j in range(11)]
     y_ticks = [{"y": _n(bottom - frac * HIST_HEIGHT), "text": f"{axis_max * frac:g}"}
                for frac in (0, 0.5, 1) if frac != 0.5 or axis_max % 2 == 0]
-    return {"bars": bars, "rows": rows, "total": sum(counts), "x_ticks": x_ticks, "y_ticks": y_ticks, "peak": peak_label,
+    return {"bars": bars, "rows": rows, "total": sum(counts), "x_ticks": x_ticks, "y_ticks": y_ticks,
+            "peak": peak_label,
             "bottom": _n(bottom), "label_y": _n(bottom + 18), "title_y": _n(bottom + 38), "height": _n(bottom + 46),
-            "width": HIST_VIEW_W, "left": HIST_LEFT, "right": _n(HIST_LEFT + HIST_WIDTH), "mid_x": _n(HIST_LEFT + HIST_WIDTH / 2),
+            "width": HIST_VIEW_W, "left": HIST_LEFT, "right": _n(HIST_LEFT + HIST_WIDTH),
+            "mid_x": _n(HIST_LEFT + HIST_WIDTH / 2),
             "empty": sum(counts) == 0}
 
 

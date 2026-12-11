@@ -61,6 +61,7 @@ def check_paths(input_path: Path, out_path: Path) -> None:
 
 
 def part_path_for(out_path: Path) -> Path:
+    """The temporary name the output is written to before it is renamed."""
     return out_path.with_name(out_path.name + ".part")
 
 
@@ -155,6 +156,7 @@ def print_summary(counts: dict) -> None:
 
 
 def main(argv=None) -> int:
+    """Command line entry point; returns the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--input", default=DEFAULT_INPUT, help="the natural-rate test set (default %(default)s)")
     parser.add_argument("--out", required=True, help="new CSV file to write (must not exist yet)")

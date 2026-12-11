@@ -107,7 +107,8 @@ def db(tmp_path):
 
 def rows(db):
     with closing(sqlite3.connect(db)) as conn:
-        return conn.execute("SELECT prediction_id, analyst_decision, reviewed_at FROM predictions_log ORDER BY 1").fetchall()
+        return conn.execute(
+            "SELECT prediction_id, analyst_decision, reviewed_at FROM predictions_log ORDER BY 1").fetchall()
 
 
 # ---------- queue ----------
@@ -188,7 +189,9 @@ def test_queue_html_does_not_depend_on_the_fraud_labels(tmp_path):
 
 
 def test_queries_cannot_read_the_label_table(db):
-    assert not re.search(r"fraud_labels|is_fraud|is_flagged", (ROOT / "src/shubha/console/queries.py").read_text().split('FORBIDDEN_TABLES = ("fraud_labels",)')[1])
+    assert not re.search(r"fraud_labels|is_fraud|is_flagged",
+                         (ROOT / "src/shubha/console/queries.py").read_text().split(
+                             'FORBIDDEN_TABLES = ("fraud_labels",)')[1])
     with closing(queries.connect(db)) as conn:
         with pytest.raises(sqlite3.DatabaseError):
             conn.execute("SELECT is_fraud FROM fraud_labels").fetchall()
@@ -223,7 +226,8 @@ def test_login_makes_a_new_session_and_cookie_flags(db):
     cookie = response.headers["Set-Cookie"]
     assert "HttpOnly" in cookie and "SameSite=Strict" in cookie and "Expires=" in cookie
     secure = create_console(db, "http://127.0.0.1:1", KEY, SECRET, PASSWORD, login_delay=0).test_client()
-    assert "Secure" in secure.post("/login", data={"password": PASSWORD}, base_url="https://localhost").headers["Set-Cookie"]
+    assert "Secure" in secure.post("/login", data={"password": PASSWORD},
+                                   base_url="https://localhost").headers["Set-Cookie"]
 
 
 def test_logout_needs_the_token_and_clears_the_session(db):
@@ -272,7 +276,8 @@ def test_console_modules_never_mark_text_as_safe_html():
 def test_console_static_files_have_no_external_address_or_import():
     for path in sorted((ROOT / "src/shubha/console/static").rglob("*")):
         if path.suffix in (".css", ".js"):
-            assert not re.search(r"https?://|@import|javascript:|eval\(|document\.write", path.read_text(encoding="utf-8")), path.name
+            assert not re.search(r"https?://|@import|javascript:|eval\(|document\.write",
+                                 path.read_text(encoding="utf-8")), path.name
 
 
 def test_errors_are_html_without_internals(db):
@@ -343,7 +348,8 @@ def test_alerts_that_are_not_in_the_queue_get_404_and_no_api_call(db, prediction
 def test_bad_prediction_ids_are_404(db, path):
     client = make_console(db)
     login(client)
-    assert client.post(path, data={"decision": "fraud", "version": "nb-t1", "csrf_token": token(client)}).status_code == 404
+    assert client.post(path, data={"decision": "fraud", "version": "nb-t1",
+                                   "csrf_token": token(client)}).status_code == 404
 
 
 def test_csrf_and_input_checks_make_no_api_call(db):
@@ -396,7 +402,8 @@ def test_api_problems_give_a_fixed_message_and_leave_the_row(db):
         def open(self, request, timeout=None):
             if self.error:
                 raise self.error
-            import urllib.error, io
+            import io
+            import urllib.error
             raise urllib.error.HTTPError(request.full_url, self.status, "x", {}, io.BytesIO(self.body))
 
     for fake in (Fake(error=OSError("boom " + KEY)), Fake(401, b'{"error":"Unauthorized"}'),

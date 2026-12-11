@@ -74,7 +74,8 @@ def _systems(positives, nb, rules):
 def _parse_run(record):
     """(range, time, view) of one usable logged run, or _Damaged."""
     params, metrics = record.get("params"), record.get("metrics")
-    if not isinstance(params, dict) or not isinstance(metrics, dict) or params.get("range") not in (RANGE_MAIN, RANGE_ALL):
+    if not isinstance(params, dict) or not isinstance(metrics, dict) or params.get("range") not in (RANGE_MAIN,
+        RANGE_ALL):
         raise _Damaged
     moment = _when(record.get("time"))
     tp, fn = _count(metrics.get("tp")), _count(metrics.get("fn"))

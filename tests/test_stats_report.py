@@ -1,8 +1,8 @@
 """Tests for `python -m shubha.stats_report`: numbers, meta block, whitelist, --check, the 1M-row guard."""
 import hashlib
 import json
-import re
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -46,7 +46,8 @@ def test_group_and_test_numbers_match_independent_scipy_computations(csv_path, d
     legit = np.log10(valid.loc[valid["isFraud"] == 0, "amount"].to_numpy())
     welch = sp.ttest_ind(fraud, legit, equal_var=False)
     d = document["difference"]["welch"]
-    assert d["t"] == pytest.approx(welch.statistic, rel=1e-9) and d["diff"] == pytest.approx(fraud.mean() - legit.mean())
+    assert d["t"] == pytest.approx(welch.statistic,
+                                   rel=1e-9) and d["diff"] == pytest.approx(fraud.mean() - legit.mean())
     assert d["ratio"] == pytest.approx(10 ** d["diff"]) and d["ratio_lower"] < d["ratio"] < d["ratio_upper"]
     groups = document["groups"]
     assert (groups["fraud_n"], groups["legit_n"]) == (len(fraud), len(legit))
@@ -56,7 +57,8 @@ def test_group_and_test_numbers_match_independent_scipy_computations(csv_path, d
     u = sp.mannwhitneyu(fraud, legit).statistic
     assert document["difference"]["mann_whitney"]["u"] == pytest.approx(u)
     assert document["difference"]["effect_sizes"]["cles"] == pytest.approx(u / (len(fraud) * len(legit)))
-    assert document["difference"]["effect_sizes"]["rank_biserial"] == pytest.approx(2 * u / (len(fraud) * len(legit)) - 1)
+    assert (document["difference"]["effect_sizes"]["rank_biserial"]
+            == pytest.approx(2 * u / (len(fraud) * len(legit)) - 1))
 
 
 def test_chi_square_and_wilson_rows_match_scipy_and_the_data(csv_path, document):
@@ -353,7 +355,8 @@ def test_the_small_input_guard_protects_the_shipped_file(csv_path, tmp_path, mon
     monkeypatch.setattr(R, "SHIPPED_JSON", shipped)
     assert R.main(["--input", str(csv_path), "--out", str(shipped)]) == 2
     assert not shipped.exists() and "1,000,000" in capsys.readouterr().err
-    assert R.main(["--input", str(csv_path)]) == 2 and not shipped.exists()          # the default out is the shipped file
+    # the default out is the shipped file
+    assert R.main(["--input", str(csv_path)]) == 2 and not shipped.exists()
     assert R.main(["--input", str(csv_path), "--out", str(shipped), "--allow-small"]) == 0 and shipped.exists()
 
 

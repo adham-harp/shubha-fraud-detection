@@ -83,6 +83,7 @@ def make_context(fit: pd.DataFrame, val: pd.DataFrame, dev: pd.DataFrame) -> dic
 
 
 def fit_model(cols, context) -> NaiveBayes:
+    """Fit a Naive Bayes model on the fit split using only the feature columns in cols."""
     return NaiveBayes(model_version="feature-search").fit(
         [[f[c] for c in cols] for f in context["fit_features"]], context["fit_labels"])
 
@@ -117,7 +118,8 @@ def validation_table(cols, context) -> list:
     """Precision/recall/F1 on the validation part for thresholds 0.1 to 0.9, with the tied winners marked."""
     model = fit_model(cols, context)
     probabilities = model.predict_proba([[f[c] for c in cols] for f in context["val_features"]])
-    table = [{"threshold": step / 10, **precision_recall_f1(context["val_labels"], [int(p >= step / 10) for p in probabilities])}
+    table = [{"threshold": step / 10, **precision_recall_f1(context["val_labels"], [int(p >= step / 10)
+        for p in probabilities])}
              for step in range(1, 10)]
     eligible = [row for row in table if row["recall"] >= MIN_RECALL]
     best = max((row["precision"], row["f1"]) for row in eligible)
@@ -141,11 +143,13 @@ def validation_false_alarms(cols, context) -> list:
 
 
 def show(label, result) -> None:
+    """Print one result line: threshold, precision, recall, F1 and the TP, FP and FN counts."""
     print(f"{label}: t={result['threshold']:.1f} precision={result['precision']:.4%} recall={result['recall']:.4%} "
           f"F1={result['f1']:.4%} TP={result['tp']:,} FP={result['fp']:,} FN={result['fn']:,}", flush=True)
 
 
 def main() -> None:
+    """Run the feature-set search on the cached splits, print the results and log them."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--no-log", action="store_true", help="print only; do not append to runs.jsonl")
     args = parser.parse_args()

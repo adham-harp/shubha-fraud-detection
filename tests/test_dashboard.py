@@ -49,7 +49,8 @@ def reference_slice(specs, version, last_step=250):
             continue
         latest[this] = spec                       # a later prediction replaces an earlier one
     return [(info[t].get("type", "TRANSFER"), info[t].get("label", 1), spec.get("p_raw", spec.get("p", 0.9)))
-            for t, spec in sorted(latest.items()) if info[t].get("step", 1) <= last_step and info[t].get("step", 1) >= 1]
+            for t, spec in sorted(latest.items()) if info[t].get("step", 1) <= last_step and info[t].get("step",
+            1) >= 1]
 
 
 def reference_histogram(specs, version=VERSION):
@@ -86,7 +87,8 @@ def make_specs(seed, n=300):
                       "label": label, "p": rnd.choice([0.0, 0.05, 0.1, 0.5, 0.97, 1.0, rnd.random(), rnd.random()]),
                       "version": rnd.choice([VERSION, VERSION, VERSION, "nb-other"])})
         if i and rnd.random() < 0.15:               # a second prediction for an earlier transaction
-            specs.append({"transaction_id": None, "tid_of": rnd.randint(1, sum(1 for s in specs if s.get("transaction_id", True) is not None)),
+            specs.append({"transaction_id": None, "tid_of": rnd.randint(1, sum(1 for s in specs
+                if s.get("transaction_id", True) is not None)),
                           "p": rnd.random(), "version": rnd.choice([VERSION, "nb-other"])})
         if rnd.random() < 0.05:                     # a typed prediction (no transaction)
             specs.append({"transaction_id": None, "p": 0.99})
@@ -204,7 +206,8 @@ def test_more_than_the_maximum_number_of_types_is_flagged(tmp_path):
                          "verdict) VALUES (?, 'f', ?, 0.1, 'NOT_FRAUD')", (tid, VERSION))
         conn.commit()
     found = metrics.type_counts(path, VERSION)
-    assert len(found["types"]) == metrics.MAX_TYPES and found["more"] is True and found["types"][0]["type"] == "TRANSFER"
+    assert (len(found["types"]) == metrics.MAX_TYPES and found["more"] is True
+            and found["types"][0]["type"] == "TRANSFER")
 
 
 def test_a_hostile_type_name_comes_back_as_plain_text(tmp_path):
@@ -300,7 +303,8 @@ def damage(path, prediction_id, value):
 def test_damaged_probability_cells_are_not_counted(loose_schema, tmp_path):
     path = tmp_path / "c.db"
     build_db(path, [{"p": 0.5}] * 9)
-    for prediction_id, value in ((1, "0.5x"), (2, "abc"), (3, 1.5), (4, -0.1), (5, "nan"), (6, b"\x00"), (7, 2), (8, "")):
+    for prediction_id, value in ((1, "0.5x"), (2, "abc"), (3, 1.5), (4, -0.1), (5, "nan"), (6, b"\x00"), (7, 2), (8,
+        "")):
         damage(path, prediction_id, value)
     counts = queries.probability_histogram(path, VERSION, 1, 250)
     assert sum(counts) == 1 and counts[10] == 1                       # only the untouched row 9
@@ -394,7 +398,8 @@ def test_never_fraud_with_no_fraud_cases_is_undefined(tmp_path):
     assert never["precision"] is None and never["recall"] is None and never["f1"] is None
 
 
-@pytest.mark.parametrize("content", [b"", b"\n\n", b"not json\n{broken", b"\xff\xfe\x00garbage", b"[1,2,3]\n42\nnull\n\"x\"",
+@pytest.mark.parametrize("content", [b"", b"\n\n", b"not json\n{broken", b"\xff\xfe\x00garbage",
+                                     b"[1,2,3]\n42\nnull\n\"x\"",
                                      b"{" * 5000, b"[" * 100000])
 def test_unusable_files_give_no_result(tmp_path, content):
     assert results.load_final_results(write(tmp_path, content)) is None
@@ -481,7 +486,8 @@ def test_the_queue_stays_the_home_page_and_the_nav_marks_the_current_page(data_d
     assert page.count("aria-current") == 1
     assert '<a href="/queue">Alert queue</a>' in page
     queue = client.get("/queue").get_data(as_text=True)
-    assert re.search(r'<a href="/queue" aria-current="page">Alert queue</a>', queue) and "/dashboard\" aria-current" not in queue
+    assert re.search(r'<a href="/queue" aria-current="page">Alert queue</a>',
+                     queue) and "/dashboard\" aria-current" not in queue
     assert client.get("/").headers["Location"].endswith("/queue")
 
 
@@ -498,7 +504,8 @@ def test_the_label_note_and_the_honesty_texts_are_on_the_page(data_db, runs):
 def test_the_note_is_there_even_without_data(tmp_path):
     build_db(tmp_path / "e.db", [])
     _, response = open_page(tmp_path / "e.db", tmp_path / "missing.jsonl")
-    assert "This page shows label counts: decisions you make after reading it" in text_of(response.get_data(as_text=True))
+    assert ("This page shows label counts: decisions you make after reading it"
+            in text_of(response.get_data(as_text=True)))
 
 
 @pytest.mark.parametrize("seed", [31, 32, 33])
@@ -533,7 +540,8 @@ def test_chart_three_equals_the_logged_numbers(data_db, runs):
 
 
 def test_steps_above_250_never_show_up_in_any_chart(tmp_path, runs):
-    specs = [{"step": 250, "type": "TRANSFER", "label": 1, "p": 0.9}, {"step": 251, "type": "CASH_OUT", "label": 1, "p": 0.9},
+    specs = [{"step": 250, "type": "TRANSFER", "label": 1, "p": 0.9}, {"step": 251, "type": "CASH_OUT", "label": 1,
+        "p": 0.9},
              {"step": 743, "type": "CASH_OUT", "label": 1, "p": 0.1}]
     build_db(tmp_path / "x.db", specs)
     _, response = open_page(tmp_path / "x.db", runs)
@@ -558,7 +566,8 @@ def test_version_without_rows_and_unknown_version(tmp_path, runs):
     assert response.status_code == 200 and f"Model version {VERSION} has no scored transactions" in text
     assert f"Model version {VERSION} has no logged probabilities" in text
     other = client.get("/dashboard?version=nb-nothing")
-    assert other.status_code == 200 and "Model version nb-nothing has no scored" in text_of(other.get_data(as_text=True))
+    assert (other.status_code == 200
+            and "Model version nb-nothing has no scored" in text_of(other.get_data(as_text=True)))
 
 
 def test_version_parameter_handling(data_db, runs):
@@ -590,7 +599,8 @@ def test_single_type_and_zero_fraud_show_zero_with_its_interval(tmp_path, runs):
 
 
 def test_a_type_with_no_row_is_not_listed_and_the_real_fraud_types_come_from_the_data(tmp_path, runs):
-    build_db(tmp_path / "t.db", [{"type": "DEBIT", "label": 1}, {"type": "CASH_IN", "label": 1}, {"type": "DEBIT", "label": 0}])
+    build_db(tmp_path / "t.db", [{"type": "DEBIT", "label": 1}, {"type": "CASH_IN", "label": 1}, {"type": "DEBIT",
+        "label": 0}])
     page = open_page(tmp_path / "t.db", runs)[1].get_data(as_text=True)
     names = [row[0] for row in tables(page)[0][1:]]
     assert names == ["DEBIT", "CASH_IN"] and "TRANSFER" not in page and "PAYMENT" not in page
@@ -638,7 +648,8 @@ def test_the_page_has_no_inline_script_or_style_or_external_address(data_db, run
     page = open_page(data_db[0], runs)[1].get_data(as_text=True)
     assert not re.search(r"<script|<style|\sstyle=|\son[a-z]+=|https?://|javascript:", page, re.I)
     for path in (CONSOLE / "templates").glob("dashboard.html"):
-        assert not re.search(r"<script|<style|\sstyle=|\son[a-z]+=|https?://|\|\s*safe|Markup", path.read_text(encoding="utf-8"))
+        assert not re.search(r"<script|<style|\sstyle=|\son[a-z]+=|https?://|\|\s*safe|Markup",
+                             path.read_text(encoding="utf-8"))
     assert "Markup" not in (CONSOLE / "dashboard.py").read_text(encoding="utf-8")
 
 
@@ -671,11 +682,13 @@ def test_every_number_in_the_drawings_is_finite_and_bars_stay_inside(data_db, ru
 
 
 def test_no_rate_above_100_percent_is_drawn_or_listed(tmp_path, runs):
-    build_db(tmp_path / "r.db", [{"type": "TRANSFER", "label": 1}] * 4)         # every row is fraud: 100%, interval to 1
+    # every row is fraud: 100%, interval to 1
+    build_db(tmp_path / "r.db", [{"type": "TRANSFER", "label": 1}] * 4)
     page = open_page(tmp_path / "r.db", runs)[1].get_data(as_text=True)
     row = tables(page)[0][1]
     assert row[3] == "100.00%" and row[4].endswith("to 100.00%")
-    assert not re.search(r"(?<![\d.])(10[1-9]|1[1-9]\d|[2-9]\d\d)\.\d+%", " ".join(c for r in tables(page)[0] for c in r))
+    assert not re.search(r"(?<![\d.])(10[1-9]|1[1-9]\d|[2-9]\d\d)\.\d+%", " ".join(c for r in tables(page)[0]
+        for c in r))
     bar = re.search(r'<rect class="bar s1" x="140" y="[^"]*" width="([^"]*)"', page)
     assert float(bar.group(1)) <= metrics_axis_width()
 
@@ -689,15 +702,18 @@ def test_the_charts_have_aria_labels_and_a_table_each(data_db, runs):
     page = open_page(data_db[0], runs)[1].get_data(as_text=True)
     assert page.count('role="img"') == 3 and page.count("<table>") == 4
     for n in (1, 2, 3):
-        assert f'aria-labelledby="c{n}-title c{n}-desc"' in page and f'id="c{n}-title"' in page and f'id="c{n}-desc"' in page
+        assert (f'aria-labelledby="c{n}-title c{n}-desc"' in page and f'id="c{n}-title"' in page
+                and f'id="c{n}-desc"' in page)
     assert page.count("<caption>") == 4
 
 
 # ---------- the experiment log through the page ----------
 
 @pytest.mark.parametrize("content", [None, b"", b"garbage\n{", GOOD_RUNS.replace("held-out", "held-in").encode(),
-                                     run_line("held-out (251-743)", 10, 0, 2, 100).replace('"f1": 0.9090909090909091', '"f1": NaN').encode(),
-                                     run_line("held-out (251-743)", 10, 0, 2, 100).replace('"recall": 0.8333333333333334', '"recall": Infinity').encode(),
+                                     run_line("held-out (251-743)", 10, 0, 2, 100).replace('"f1": 0.9090909090909091',
+                                     '"f1": NaN').encode(),
+                                     run_line("held-out (251-743)", 10, 0, 2, 100).replace(
+                                         '"recall": 0.8333333333333334', '"recall": Infinity').encode(),
                                      b"\xff\xfe"])
 def test_a_missing_empty_or_damaged_log_gives_the_empty_state_not_a_500(tmp_path, content):
     build_db(tmp_path / "e.db", [{"type": "TRANSFER"}])
@@ -751,7 +767,8 @@ def good_env(db, **extra):
 def test_runs_log_setting_default_and_value(data_db, tmp_path):
     assert settings.load_runs_log(good_env(data_db[0])) == Path("experiments/runs.jsonl")
     assert settings.load_runs_log(good_env(data_db[0], SHUBHA_RUNS_LOG="  ")) == Path("experiments/runs.jsonl")
-    assert settings.load_runs_log(good_env(data_db[0], SHUBHA_RUNS_LOG=str(tmp_path / "missing.jsonl"))) == tmp_path / "missing.jsonl"
+    assert (settings.load_runs_log(good_env(data_db[0], SHUBHA_RUNS_LOG=str(tmp_path / "missing.jsonl")))
+            == tmp_path / "missing.jsonl")
 
 
 @pytest.mark.parametrize("bad", ["a\x00b", "x" * 5000])
@@ -789,7 +806,8 @@ def test_only_metrics_and_the_denying_module_name_the_label_table():
     assert sorted(mentions) == ["metrics.py", "queries.py"]
     for name in ("dashboard.py", "results.py"):
         assert not re.search(r"fraud_labels|is_fraud|is_flagged", (CONSOLE / name).read_text("utf-8")), name
-    assert not re.search(r"fraud_labels|is_fraud|is_flagged", (CONSOLE / "templates" / "dashboard.html").read_text("utf-8"))
+    assert not re.search(r"fraud_labels|is_fraud|is_flagged",
+                         (CONSOLE / "templates" / "dashboard.html").read_text("utf-8"))
 
 
 def test_the_page_never_prints_label_column_names(data_db, runs):

@@ -328,7 +328,8 @@ def test_end_to_end_pipeline_pieces_two_versions_and_decisions(tmp_path, serve, 
     assert query(db, "SELECT COUNT(*), COUNT(DISTINCT transaction_id), SUM(transaction_id IS NULL) "
                      "FROM predictions_log WHERE model_version='nb-v3'") == [(500, 500, 0)]
     assert scored == 500 and frauds > 0
-    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE verdict='FRAUD' AND model_version='nb-v3'") == [(frauds,)]
+    assert query(db,
+                 "SELECT COUNT(*) FROM predictions_log WHERE verdict='FRAUD' AND model_version='nb-v3'") == [(frauds,)]
 
     # second model version: independent, again exactly once per transaction
     code, out, _ = score_cli(capsys, db, fake.url, "1-250", version="fake-v1")
@@ -363,7 +364,8 @@ def test_end_to_end_pipeline_pieces_two_versions_and_decisions(tmp_path, serve, 
     for pid in fraud_ids[:5]:
         assert post({"prediction_id": pid, "decision": "fraud"}) == 200
     assert post({"prediction_id": fraud_ids[0], "decision": "legitimate"}) == 409
-    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE analyst_decision='fraud'") == [(min(5, len(fraud_ids)),)]
+    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE analyst_decision='fraud'") == [(min(5, len(fraud_ids)),
+        )]
     assert snapshot(db) == before
 
 
@@ -661,7 +663,8 @@ def test_prediction_by_another_model_version_does_not_count_as_scored(tmp_path, 
     api = serve(create_app(db, FakeModel("fake-v1"), api_key=KEY))
     code, out, _ = score_cli(capsys, db, api.url, "1-2", version="fake-v1")
     assert code == 0 and number(out, "scored") == 4 and number(out, SKIPPED) == 0
-    assert query(db, "SELECT COUNT(DISTINCT transaction_id) FROM predictions_log WHERE model_version='fake-v1'") == [(4,)]
+    assert query(db, "SELECT COUNT(DISTINCT transaction_id) FROM predictions_log WHERE model_version='fake-v1'") == [(4,
+        )]
 
 
 def test_prior_prediction_of_same_version_is_skipped_and_its_decision_kept(tmp_path, serve, capsys):
@@ -706,7 +709,8 @@ def test_database_with_zero_transactions(tmp_path, serve, capsys):
     assert code == 0 and number(out, "scored") == 0 and number(out, "steps done") == 250
 
 
-@pytest.mark.parametrize("steps,expected", [("1", 2), ("250", 2), ("1-250", 6), ("250-250", 2), ("2-249", 2), ("1-1", 2)])
+@pytest.mark.parametrize("steps,expected", [("1", 2), ("250", 2), ("1-250", 6), ("250-250", 2), ("2-249", 2), ("1-1",
+    2)])
 def test_steps_at_the_edges(tmp_path, serve, capsys, steps, expected):
     db = make_db(tmp_path / "edge.db", make_rows([1, 125, 250], per_step=2))
     api = serve(create_app(db, FakeModel("fake-v1"), api_key=KEY))

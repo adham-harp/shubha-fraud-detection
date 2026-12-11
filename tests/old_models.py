@@ -22,7 +22,8 @@ def _rows(seed: int = 7, legit: int = 1_000, fraud: int = 100):
     for _ in range(legit):
         amount = 10 ** rng.uniform(1, 6)
         rows.append({"type": rng.choice(_LEGIT_TYPES), "amount": amount,
-                     "oldbalanceOrg": amount * rng.uniform(1.5, 40), "oldbalanceDest": rng.choice([0.0, 0.0, 5e3, 1e6])})
+                     "oldbalanceOrg": amount * rng.uniform(1.5, 40), "oldbalanceDest": rng.choice([0.0, 0.0, 5e3,
+                     1e6])})
         labels.append(0)
     for _ in range(fraud):
         amount = 10 ** rng.uniform(4.2, 7)

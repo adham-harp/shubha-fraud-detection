@@ -20,10 +20,9 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from shubha.replay_score import (CONNECTION_ERRORS, ApiAnswerError, UsageError, check_api_url, make_opener,
-                                 request_json)
 from shubha.console.app import create_console
 from shubha.console.results import DEFAULT_RUNS_LOG
+from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, UsageError, check_api_url, make_opener, request_json
 
 DEFAULT_API_URL = "http://127.0.0.1:5000"
 MAX_PATH_CHARS = 4096
@@ -45,6 +44,7 @@ def _text(env, name, minimum=None):
 
 
 def check_database(path):
+    """Return the database path when it is an existing file, else raise ConfigError with a fixed message."""
     db = Path(path)
     if not db.is_file():
         raise ConfigError("SHUBHA_DB does not point to an existing file.")
@@ -76,6 +76,7 @@ def load_runs_log(env):
 
 
 def load_settings(env):
+    """Read and check every console setting from the environment; return the keyword arguments of create_console."""
     db = check_database(_text(env, "SHUBHA_DB"))
     key = _text(env, "SHUBHA_API_KEY", MIN_KEY)
     secret = _text(env, "SHUBHA_CONSOLE_SECRET", MIN_SECRET)
@@ -86,14 +87,16 @@ def load_settings(env):
         url = check_api_url(env.get("SHUBHA_API_URL", "").strip() or DEFAULT_API_URL,
                             env.get("SHUBHA_CONSOLE_ALLOW_REMOTE_API") == "1")
     except UsageError as e:
-        text = str(e).replace("--api-url", "the address").replace("add --allow-remote", "set SHUBHA_CONSOLE_ALLOW_REMOTE_API=1")
+        text = str(e).replace("--api-url", "the address").replace("add --allow-remote",
+                                                                  "set SHUBHA_CONSOLE_ALLOW_REMOTE_API=1")
         raise ConfigError("SHUBHA_API_URL: " + text) from None
     return {"db_path": db, "api_url": url, "api_key": key, "secret_key": secret, "password": password,
             "secure_cookie": env.get("SHUBHA_CONSOLE_INSECURE_COOKIE") != "1"}
 
 
 def read_demo(env):
-    """SHUBHA_DEMO: True for 1, False for 0 or unset; anything else stops the start (a typo must not hide the banner)."""
+    """SHUBHA_DEMO: True for 1, False for 0 or unset;
+    anything else stops the start (a typo must not hide the banner)."""
     value = env.get("SHUBHA_DEMO", "").strip()
     if value not in ("", "0", "1"):
         raise ConfigError("SHUBHA_DEMO must be 1 or 0 (or unset).")
@@ -112,6 +115,7 @@ def warn_if_api_down(api_url, log):
 
 
 def app_from_env(env):
+    """Build the console from the environment (raises ConfigError for a missing or unusable setting)."""
     settings = load_settings(env)
     app = create_console(**settings, runs_log=load_runs_log(env), demo=read_demo(env))
     warn_if_api_down(settings["api_url"], app.logger)

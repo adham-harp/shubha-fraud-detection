@@ -31,7 +31,8 @@ def good_doc(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def quasi_doc(tmp_path_factory):
-    return R.build_report(write_csv(tmp_path_factory.mktemp("pageq") / "clean.csv", n=8000, seed=22, emptied_leak=False))
+    return R.build_report(write_csv(tmp_path_factory.mktemp("pageq") / "clean.csv", n=8000, seed=22,
+                                    emptied_leak=False))
 
 
 def make_app(tmp_path, stats_path):
@@ -42,7 +43,8 @@ def make_app(tmp_path, stats_path):
 
         with closing(sqlite3.connect(db)) as conn:
             conn.executescript((ROOT / "src/shubha/db/schema.sql").read_text(encoding="utf-8"))
-    app = create_console(str(db), "http://127.0.0.1:1", "api-key-0123456789abcdef", "console-secret-0123456789abcdef0123456789",
+    app = create_console(str(db), "http://127.0.0.1:1", "api-key-0123456789abcdef",
+                         "console-secret-0123456789abcdef0123456789",
                          PASSWORD, secure_cookie=False, login_delay=0)
     app.config["STATISTICS_PATH"] = stats_path
     return app
@@ -104,12 +106,14 @@ def test_missing_file_shows_the_not_generated_yet_state_with_the_command(show):
     response = show(None)
     text = text_of(response)
     assert response.status_code == 200 and "Not generated yet" in text
-    assert "python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json" in text
+    assert ("python -m shubha.stats_report --input data/processed/clean.csv "
+            "--out src/shubha/console/data/statistics.json") in text
     assert "Traceback" not in text
 
 
 @pytest.mark.parametrize("raw,reason", [
-    ("", "malformed"), ("not json", "malformed"), ("[1, 2, 3]", "malformed"), ('"text"', "malformed"), ("null", "malformed"),
+    ("", "malformed"), ("not json", "malformed"), ("[1, 2, 3]", "malformed"), ('"text"', "malformed"), ("null",
+    "malformed"),
     ('{"schema_version": 1, "x": NaN}', "malformed"), ('{"schema_version": Infinity}', "malformed"),
     ('{"schema_version": 1, "x": -Infinity}', "malformed"), ('{"schema_version": 1, "x": 1e999}', "malformed"),
     ('{"schema_version": 1', "malformed"), ('{"schema_version": true}', "malformed"),
@@ -156,8 +160,10 @@ def test_a_good_file_shows_the_meta_block_and_every_section(show, good_doc):
     meta = good_doc["meta"]
     assert meta["input_file"] in text and meta["date"] in text and f"{meta['rows']:,}" in text
     assert meta["sha256"][:12] in text and meta["sha256"] not in text
-    for heading in ("Are fraud amounts larger?", "Is the transaction type linked to fraud?", "How well does a bell curve fit",
-                    "Correlation of the amount with fraud", "Regression: what predicts fraud?", "Limits", "How to read the results"):
+    for heading in ("Are fraud amounts larger?", "Is the transaction type linked to fraud?",
+                    "How well does a bell curve fit",
+                    "Correlation of the amount with fraud", "Regression: what predicts fraud?", "Limits",
+                    "How to read the results"):
         assert heading in text
     assert "synthetic" in text.lower()
 
@@ -207,7 +213,8 @@ def test_the_python_side_has_no_hidden_statistics():
     imported = {n.module if isinstance(n, ast.ImportFrom) else a.name
                 for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
                 for a in (n.names if isinstance(n, ast.Import) else [None])}
-    assert not any(name and name.split(".")[0] in ("numpy", "scipy", "pandas", "statsmodels", "sqlite3") for name in imported)
+    assert not any(name and name.split(".")[0] in ("numpy", "scipy", "pandas", "statsmodels", "sqlite3")
+                   for name in imported)
     assert "shubha.stats_report" not in imported and "shubha.stats" not in imported
 
 
@@ -218,13 +225,15 @@ def test_the_console_package_never_imports_the_report_or_the_analysis_libraries(
                      else [node.module or ""] + [f"{node.module}.{a.name}" for a in node.names]
                      if isinstance(node, ast.ImportFrom) else [])
             for name in names:
-                assert not name.startswith(("shubha.stats_report", "shubha.stats.", "statsmodels", "scipy", "pandas")), (path.name, name)
+                assert not name.startswith(("shubha.stats_report", "shubha.stats.", "statsmodels", "scipy",
+                                            "pandas")), (path.name, name)
                 assert name != "shubha.stats", (path.name, name)
 
 
 def test_serving_the_page_does_not_load_the_analysis_code():
     code = ("import sys, shubha.console.app, shubha.console.statistics_page as p\n"
-            "bad = [m for m in ('shubha.stats_report', 'shubha.stats', 'statsmodels', 'scipy', 'pandas') if m in sys.modules]\n"
+            "bad = [m for m in ('shubha.stats_report', 'shubha.stats', 'statsmodels', 'scipy', 'pandas') "
+            "if m in sys.modules]\n"
             "print(bad)")
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                           env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")})
@@ -375,7 +384,8 @@ def test_lists_are_capped(show, good_doc):
 @pytest.mark.parametrize("name", ["good_doc", "quasi_doc"])
 def test_no_inline_style_or_script_no_event_handler_and_no_external_url(show, request, name):
     html = show(request.getfixturevalue(name)).get_data(as_text=True)
-    for forbidden in ("<style", "<script", " style=", "javascript:", "http://", "https://", "<iframe", "<link rel=\"stylesheet\" href=\"http"):
+    for forbidden in ("<style", "<script", " style=", "javascript:", "http://", "https://", "<iframe",
+                      "<link rel=\"stylesheet\" href=\"http"):
         assert forbidden not in html, forbidden
     assert not re.search(r"\son[a-z]+\s*=", html)
 
@@ -479,8 +489,10 @@ def test_a_huge_integer_is_not_a_number_for_the_page(tmp_path):
     huge = 10 ** 400
     assert schema.is_finite_number(huge) is False and schema.is_finite_number(-huge) is False
     assert schema.is_finite_number(3) and schema.is_finite_number(2.5)
-    assert not schema.is_finite_number(True) and not schema.is_finite_number("1") and not schema.is_finite_number(float("nan"))
-    for formatter in (schema.format_number, schema.format_count, schema.format_percent, schema.format_p, schema.format_ratio):
+    assert (not schema.is_finite_number(True) and not schema.is_finite_number("1")
+            and not schema.is_finite_number(float("nan")))
+    for formatter in (schema.format_number, schema.format_count, schema.format_percent, schema.format_p,
+                      schema.format_ratio):
         assert formatter(huge) == "n/a"
 
 

@@ -25,6 +25,7 @@ def read_threshold():
 
 
 def register(app, db_path, needs_login, read_version):
+    """Add the /threshold route (login required; counts only steps 1 to 250)."""
     @app.route("/threshold")
     @needs_login
     def threshold():
@@ -37,7 +38,8 @@ def register(app, db_path, needs_login, read_version):
         grid = [value, *metrics.PRESETS]
         found = metrics.counts(db_path, version, grid)
         if found["rows"] == 0:
-            return render_template("threshold.html", version=version, empty=True, t=text, first_step=metrics.CONSOLE_STEPS[0],
+            return render_template("threshold.html", version=version, empty=True, t=text,
+                                   first_step=metrics.CONSOLE_STEPS[0],
                                    last_step=metrics.CONSOLE_STEPS[1])
 
         def row(alerts, true_alerts):

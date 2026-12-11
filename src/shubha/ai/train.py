@@ -124,7 +124,8 @@ def train_model(train_path, output_path, seed: int = 42, min_recall: float = 0.8
     if not version.strip():
         raise ValueError("version must not be empty")
     if runs_path is not None:
-        used = {run["model_version"] for run in load_runs(runs_path) if run["name"].startswith(("train-", "final-test-"))}
+        used = {run["model_version"] for run in load_runs(runs_path) if run["name"].startswith(("train-",
+            "final-test-"))}
         if version in used:
             raise ValueError(f"version {version!r} is already used in {runs_path}; give the new model its own version")
     train_sample = pd.read_csv(train_path)
@@ -150,6 +151,7 @@ def train_model(train_path, output_path, seed: int = 42, min_recall: float = 0.8
 
 
 def main() -> None:
+    """Command line entry point: compare balancing strategies on validation, then fit and save a new model."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--train", required=True, help="training sample CSV")
     parser.add_argument("--out", required=True, help="model JSON output path (must not exist), e.g. models/nb_v4.json")

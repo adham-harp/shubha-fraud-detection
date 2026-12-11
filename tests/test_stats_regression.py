@@ -537,7 +537,8 @@ def test_analysis_when_every_emptied_row_is_fraud_still_returns_statuses_and_a_f
 
 
 def test_a_large_intercept_alone_is_not_separation():
-    """With log10(amount) around 5 the intercept is far from zero; that is not a sign of separation (real PaySim: about -17)."""
+    """With log10(amount) around 5 the intercept is far from zero; that is not a sign of separation
+    (real PaySim: about -17)."""
     rng = np.random.default_rng(5)
     n = 200_000
     amount_log = rng.normal(5.0, 0.8, n)

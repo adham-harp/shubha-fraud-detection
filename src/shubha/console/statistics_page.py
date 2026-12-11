@@ -13,8 +13,15 @@ from pathlib import Path
 
 from flask import render_template
 
-from shubha.stats_schema import (SCHEMA_VERSION, format_count, format_number, format_p, format_percent,
-                                 format_ratio, normalise)
+from shubha.stats_schema import (
+    SCHEMA_VERSION,
+    format_count,
+    format_number,
+    format_p,
+    format_percent,
+    format_ratio,
+    normalise,
+)
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "statistics.json"
 MAX_BYTES = 1_000_000

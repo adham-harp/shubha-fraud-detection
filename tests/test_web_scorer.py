@@ -1,7 +1,7 @@
+import pytest
+
 from shubha.ai.naive_bayes import NaiveBayes
 from shubha.web.scorer import ScoringModel
-
-import pytest
 
 
 def tx(**updates):

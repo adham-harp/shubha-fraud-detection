@@ -97,7 +97,8 @@ def sql(path, statement, params=()):
 
 
 def without_csrf_token(body):
-    """Cut out the random CSRF token: it is not user input, but 43 random characters can contain "-0" or "01" by chance."""
+    """Cut out the random CSRF token: it is not user input, but 43 random characters can contain "-0" or "01"
+    by chance."""
     return re.sub(r'name="csrf_token" value="[^"]*"', 'name="csrf_token"', body)
 
 
@@ -558,7 +559,8 @@ def test_the_api_saving_decisions_while_the_page_reads(tmp_path):
         t.join(60)
     assert not any(t.is_alive() for t in threads)
     assert errors == [] and set(statuses) == {200}
-    assert all(stable(page) == stable(baseline) for page in pages)                    # decisions never move the page's numbers
+    # decisions never move the page's numbers
+    assert all(stable(page) == stable(baseline) for page in pages)
     assert queries.alerts(path, VERSION)[1] < queue_total_before      # but the writes really happened
 
 
@@ -749,7 +751,8 @@ def test_a_hostile_version_stored_in_the_database_is_never_put_in_the_page(tmp_p
     response = client.get("/threshold")
     html = response.get_data(as_text=True)
     assert response.status_code == 200
-    assert "<script>alert(1)</script>" not in html and "&lt;script" not in html   # a version outside the pattern is not used
+    # a version outside the pattern is not used
+    assert "<script>alert(1)</script>" not in html and "&lt;script" not in html
     assert "No predictions have been logged yet" in html
 
 
@@ -763,7 +766,8 @@ def test_a_stored_version_with_a_space_is_treated_as_no_predictions(tmp_path):
 
 def test_headers_on_the_threshold_page_and_on_its_errors(tmp_path):
     path, client = make_client(tmp_path, HAND)
-    for url in ("/threshold", "/threshold?t=0.9", "/threshold?t=bad", "/threshold?version=%20", "/threshold?version=none"):
+    for url in ("/threshold", "/threshold?t=0.9", "/threshold?t=bad", "/threshold?version=%20",
+                "/threshold?version=none"):
         response = client.get(url)
         csp = response.headers["Content-Security-Policy"]
         assert "script-src 'self'" in csp and "default-src 'none'" in csp
@@ -943,7 +947,8 @@ def test_inline_script_style_and_event_handler_free_markup(tmp_path):
     path, client = make_client(tmp_path, tie_rows(4, n=60))
     html = client.get("/threshold").get_data(as_text=True)
     assert re.findall(r"<script[^>]*>", html) == ['<script src="/static/slider.js">']
-    assert "</script>" in html and not re.search(r"<script[^>]*>\s*\S", html.replace('<script src="/static/slider.js">', "", 1)
+    assert "</script>" in html and not re.search(r"<script[^>]*>\s*\S", html.replace('<script src="/static/slider.js">',
+        "", 1)
                                                   .split("</script>")[0])
     assert not re.search(r"<style|\sstyle=|\son[a-z]+=|javascript:|https?://", html, re.I)
 
@@ -1017,7 +1022,8 @@ def test_slider_text_goes_into_textcontent_even_for_hostile_values(tmp_path):
 def test_the_script_file_is_small_and_has_no_network_or_html_building():
     js = (CONSOLE / "static" / "slider.js").read_text("utf-8")
     assert len(js.splitlines()) < 30
-    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval", "Function(", "setAttribute",
+    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval", "Function(",
+                   "setAttribute",
                    "fetch", "XMLHttpRequest", "WebSocket", "sendBeacon", "import(", "http://", "https://", "//cdn",
                    "localStorage", "sessionStorage", "document.cookie", "location", "window.open", "postMessage"):
         assert banned not in js, banned

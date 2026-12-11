@@ -77,6 +77,7 @@ def build_sample(df: pd.DataFrame, n_legit: int = 100_000,
 
 
 def main() -> None:
+    """Command line entry point: cut the natural-rate test set first, then build the training sample."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--input", required=True, help="path to the (cleaned) CSV")
     parser.add_argument("--out", default="data/processed", help="output folder")

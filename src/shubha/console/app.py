@@ -2,7 +2,8 @@
 
 Layers: the console reads the database read-only (queries.py) and saves a decision only by calling the API's
 POST /decisions. The queue and the decision never read the fraud labels; only the threshold page and the
-dashboard's fraud-rate chart show label counts (metrics.py). The API key and the console secret stay on the server. The console never imports the model.
+dashboard's fraud-rate chart show label counts (metrics.py). The API key and the console secret stay on the
+server. The console never imports the model.
 Every message shown to the analyst is a fixed sentence: nothing from the API, the database or an exception
 is ever put into a page.
 """

@@ -43,7 +43,8 @@ COUNT_SQL = "SELECT COUNT(*) " + ALERT_FROM + "WHERE " + ALERT_FILTER
 OPEN_ALERT_SQL = "SELECT 1 " + ALERT_FROM + "WHERE p.prediction_id = ? AND " + ALERT_FILTER
 LATEST_VERSION_SQL = ("SELECT model_version FROM predictions_log GROUP BY model_version "
                       "ORDER BY MAX(prediction_id) DESC LIMIT 200")
-HISTOGRAM_BINS = 20          # bin i holds the probabilities from i/20 up to (but not including) (i+1)/20; 1.0 is in the last
+# bin i holds the probabilities from i/20 up to (but not including) (i+1)/20; 1.0 is in the last
+HISTOGRAM_BINS = 20
 # the dashboard histogram: only a real number from 0 to 1 is counted (a damaged cell never lands in a bin), and
 # the bin number is worked out inside SQLite, so no row is fetched into Python
 HISTOGRAM_SQL = (

@@ -10,7 +10,7 @@ From the project root, with the virtual environment active:
 python -m pytest
 ```
 
-Every test must pass before a commit (CLAUDE.md rule 3). GitHub Actions runs the same suite on Python 3.12 and 3.14 for every pull request.
+Run `python -m ruff check .` too (it must say "All checks passed!"; GitHub Actions runs it before the tests). Every test must pass before a commit (CLAUDE.md rule 3). GitHub Actions runs the same suite on Python 3.12 and 3.14 for every pull request.
 
 What the suite covers, by file:
 

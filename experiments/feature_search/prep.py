@@ -27,7 +27,8 @@ from shubha.tracking import log_run
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path(__file__).resolve().parent / "cache"
 RUNS = ROOT / "experiments" / "runs.jsonl"
-CLEAN, TRAIN, TEST = (ROOT / "data" / "processed" / name for name in ("clean.csv", "train_sample.csv", "test_natural.csv"))
+CLEAN, TRAIN, TEST = (ROOT / "data" / "processed" / name for name in ("clean.csv", "train_sample.csv",
+    "test_natural.csv"))
 
 COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig", "nameDest",
            "oldbalanceDest", "newbalanceDest", "isFraud"]
@@ -44,6 +45,7 @@ def row_key(frame: pd.DataFrame) -> pd.Series:
 
 
 def main() -> None:
+    """Build the cached fit, validation and development sets and log a summary run."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--no-log", action="store_true", help="do not append the summary run to runs.jsonl")
     args = parser.parse_args()
@@ -80,7 +82,8 @@ def main() -> None:
     dev.to_pickle(CACHE / "dev.pkl")
     if not args.no_log:
         log_run("feature-search-devset", {"seed": SEED, "legit_sample": LEGIT_SAMPLE, "chunk_rows": CHUNK_ROWS,
-                                          "source": "train_sample.csv + clean.csv minus train_sample and test_natural rows"},
+                                          "source": ("train_sample.csv + clean.csv minus train_sample "
+                                                     "and test_natural rows")},
                 summary, path=RUNS)
 
 

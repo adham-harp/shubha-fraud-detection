@@ -330,6 +330,7 @@ def run(train_path, out_path, feature_set: str = DEFAULT_SET, seed: int = 42) ->
 
 
 def main(argv=None) -> int:
+    """Command line entry point; returns the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--train", required=True, help="training sample CSV (the only file read)")
     parser.add_argument("--out", required=True, help="markdown file to write (must not exist yet)")

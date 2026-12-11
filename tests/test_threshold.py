@@ -9,7 +9,8 @@ import pytest
 
 from shubha.ai.thresholds import confusion
 from shubha.console import metrics
-from tests.test_console import build_db, login, make_console, rows as decision_rows
+from tests.test_console import build_db, login, make_console
+from tests.test_console import rows as decision_rows
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
@@ -102,7 +103,8 @@ def test_page_needs_login_and_checks_inputs(big):
     assert client.get("/threshold").status_code == 302
     login(client)
     assert client.get("/threshold").status_code == 200
-    for bad in ("nan", "inf", "-1", "2", "a", "", "1e999", "0,5", "%EF%BC%90.5", "%20%200.5%20", "0.555", "1.01", "00.5", ".5"):
+    for bad in ("nan", "inf", "-1", "2", "a", "", "1e999", "0,5", "%EF%BC%90.5", "%20%200.5%20", "0.555", "1.01",
+                "00.5", ".5"):
         assert client.get(f"/threshold?t={bad}").status_code == 400, bad
     assert client.get("/threshold?t=0.5&t=0.6").status_code == 400
     assert client.get("/threshold?version=bad%20version").status_code == 400
@@ -162,7 +164,8 @@ def test_flipping_labels_changes_only_the_threshold_page(big):
 
 
 def test_labels_are_read_only_in_metrics_and_only_two_columns():
-    mentions = [p.name for p in CONSOLE.rglob("*") if p.suffix in {".py", ".html", ".js"} and "fraud_labels" in p.read_text("utf-8")]
+    mentions = [p.name for p in CONSOLE.rglob("*") if p.suffix in {".py", ".html", ".js"}
+                and "fraud_labels" in p.read_text("utf-8")]
     # queries.py only names the table to deny it; metrics.py is the one place that reads it
     assert sorted(mentions) == ["metrics.py", "queries.py"]
     assert "FORBIDDEN_TABLES" in (CONSOLE / "queries.py").read_text("utf-8")
@@ -215,7 +218,8 @@ def test_script_is_one_local_file_and_the_js_is_safe(big):
     assert re.findall(r"<script[^>]*>", html) == ['<script src="/static/slider.js">']
     assert "script-src 'self'" in client.get("/threshold").headers["Content-Security-Policy"]
     js = (CONSOLE / "static" / "slider.js").read_text("utf-8")
-    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval", "Function(", "setAttribute",
+    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval", "Function(",
+                   "setAttribute",
                    "fetch", "XMLHttpRequest", "http://", "https://", "localStorage", "cookie"):
         assert banned not in js, banned
     assert client.get("/static/slider.js").status_code == 200
@@ -298,7 +302,8 @@ def test_the_version_in_the_page_is_escaped_and_no_label_list_is_present(big):
 
 def test_a_newer_unusual_version_does_not_hide_the_usable_one(tmp_path):
     path = tmp_path / "n.db"
-    build_db(path, [{"p": 0.9, "sender": "SGOOD", "version": "nb-v2"}, {"p": 0.9, "sender": "SBAD", "version": "nb v3 (x)"}])
+    build_db(path, [{"p": 0.9, "sender": "SGOOD", "version": "nb-v2"}, {"p": 0.9, "sender": "SBAD",
+        "version": "nb v3 (x)"}])
     client = make_console(path)
     login(client)
     assert "SGOOD" in client.get("/queue").get_data(as_text=True)

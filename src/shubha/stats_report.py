@@ -32,8 +32,15 @@ import pandas as pd
 from scipy import stats
 
 from shubha import stats as shubha_stats
-from shubha.stats_schema import (SCHEMA_VERSION, format_count, format_number, format_p, format_percent,
-                                 format_ratio, unexpected_keys)
+from shubha.stats_schema import (
+    SCHEMA_VERSION,
+    format_count,
+    format_number,
+    format_p,
+    format_percent,
+    format_ratio,
+    unexpected_keys,
+)
 
 CONFIDENCE = 0.95
 MIN_ROWS_FOR_SHIPPED_FILE = 1_000_000

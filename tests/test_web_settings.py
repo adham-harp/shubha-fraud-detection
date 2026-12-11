@@ -28,7 +28,8 @@ def db_path(tmp_path):
 
 @pytest.fixture
 def old_model(tmp_path):
-    """An old-format file (4 features, no saved threshold) like the retired nb_v1.json, built with the project's code."""
+    """An old-format file (4 features, no saved threshold) like the retired nb_v1.json,
+    built with the project's code."""
     return write_v1_model(tmp_path / "old_nb_v1.json")
 
 
@@ -199,7 +200,8 @@ def test_app_with_true_prior_returns_smaller_probabilities_and_same_verdict(env)
     body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
             "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
     plain = app_from_env(env).test_client().post("/score", json=body, headers=AUTH).get_json()
-    fixed = app_from_env({**env, "SHUBHA_TRUE_PRIOR": "0.0012907"}).test_client().post("/score", json=body, headers=AUTH).get_json()
+    fixed = app_from_env({**env, "SHUBHA_TRUE_PRIOR": "0.0012907"}).test_client().post("/score", json=body,
+        headers=AUTH).get_json()
     assert fixed["probability"] < plain["probability"]
     assert fixed["verdict"] == plain["verdict"] == "FRAUD"
 
@@ -279,7 +281,8 @@ def test_a_blank_api_key_counts_as_missing(env):
         read_api_key({**env, "SHUBHA_API_KEY": "   "})
 
 
-@pytest.mark.parametrize("bad", ["short", "a" * 15, "has space in the key 123", "tab\tin-the-key-0123456", "caf\u00e9-key-0123456789"])
+@pytest.mark.parametrize("bad", ["short", "a" * 15, "has space in the key 123", "tab\tin-the-key-0123456",
+                                 "caf\u00e9-key-0123456789"])
 def test_a_weak_or_unusable_api_key_is_refused_without_printing_it(env, bad):
     with pytest.raises(ConfigError) as caught:
         read_api_key({**env, "SHUBHA_API_KEY": bad})
