@@ -467,9 +467,13 @@ def build_wheel(tmp_path):
             continue
         done = subprocess.run([python, "-m", "pip", "wheel", ".", "--no-deps", "--no-build-isolation", "-w", str(out)],
                               cwd=source, capture_output=True, text=True, timeout=300)
-        if done.returncode == 0 and list(out.glob("*.whl")):
-            return next(out.glob("*.whl"))
-    pytest.skip("pip with setuptools is not available to build a wheel")
+        # An old setuptools cannot read pyproject.toml and builds a wheel called UNKNOWN: try the next interpreter.
+        built = [w for w in out.glob("shubha-*.whl")] if out.exists() else []
+        if done.returncode == 0 and built:
+            return built[0]
+        if out.exists():
+            shutil.rmtree(out)
+    pytest.skip("pip with a recent setuptools is not available to build a wheel")
 
 
 def test_a_built_wheel_contains_templates_css_js_and_the_data_mapping(tmp_path):
