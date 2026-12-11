@@ -1,12 +1,12 @@
 """The analyst console app: login, the alert queue and the analyst's decision.
 
 Layers: the console reads the database read-only (queries.py) and saves a decision only by calling the API's
-POST /decisions. The API key and the console secret stay on the server. The console never imports the model.
+POST /decisions. The queue and the decision never read the fraud labels; only the threshold page shows label
+counts (metrics.py). The API key and the console secret stay on the server. The console never imports the model.
 Every message shown to the analyst is a fixed sentence: nothing from the API, the database or an exception
 is ever put into a page.
 """
 import hmac
-import re
 import secrets
 import sqlite3
 import time
@@ -15,21 +15,21 @@ from datetime import timedelta
 from flask import Flask, abort, flash, get_flashed_messages, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
 
-from shubha.console import queries
+from shubha.console import queries, threshold
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, make_opener, request_json
 
 MAX_BODY_BYTES = 8 * 1024
 MAX_ID = 2**63 - 1
 SESSION_HOURS = 8
 DECISIONS = ("fraud", "legitimate")
-VERSION_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,100}", re.ASCII)
+VERSION_PATTERN = queries.VERSION_PATTERN
 MESSAGES = {
     200: ("ok", "Decision saved."),
     404: ("bad", "This alert is not in the queue any more."),
     409: ("bad", "Someone else already decided this alert."),
 }
 SAVE_FAILED = ("bad", "The decision could not be saved. Try again in a moment.")
-CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; "
        "frame-ancestors 'none'; base-uri 'none'")
 
 
@@ -145,6 +145,8 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         rows, total = queries.alerts(db_path, version) if version else ([], 0)
         return render_template("queue.html", version=version, alerts=rows, total=total, limit=queries.QUEUE_LIMIT,
                                messages=get_flashed_messages(with_categories=True))
+
+    threshold.register(app, db_path, needs_login, read_version)
 
     @app.route("/queue/<int:prediction_id>/decision", methods=["POST"])
     @needs_login

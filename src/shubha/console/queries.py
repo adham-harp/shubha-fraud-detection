@@ -1,24 +1,29 @@
 """Read-only queries behind the console pages. Every value goes in through a ? placeholder.
 
-Nothing here may read the answer key: the fraud labels are not part of any query, and the connection's
-authorizer refuses a read of the fraud_labels table even if a query were changed by mistake.
+Nothing here reads the answer key: the fraud labels are not part of any query, and the connection's
+authorizer refuses a read of the fraud_labels table even if a query were changed by mistake. The queue and the
+decision never see a label. Only the threshold page (metrics.py) counts labels, through its own connection.
 """
 import json
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+VERSION_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,100}", re.ASCII)   # the only model versions the pages accept
 TIMEOUT_SECONDS = 2          # a busy writer (the API saving a row) must not hang a page
 QUEUE_LIMIT = 50
 FORBIDDEN_TABLES = ("fraud_labels",)
 
-# one undecided FRAUD alert per stored transaction of one model version: when a transaction was scored twice
-# only its latest prediction counts. Typed predictions (no transaction_id) are not part of this queue.
-ALERT_FILTER = (
-    "p.model_version = ? AND p.verdict = 'FRAUD' AND p.analyst_decision IS NULL "
+# the slice of one model version: one prediction per stored transaction (when a transaction was scored twice
+# only its latest prediction counts). Typed predictions (no transaction_id) are not part of it.
+SLICE_FILTER = (
+    "p.model_version = ? "
     "AND p.prediction_id IN (SELECT MAX(prediction_id) FROM predictions_log "
     "WHERE model_version = ? AND transaction_id IS NOT NULL GROUP BY transaction_id)"
 )
+# the queue: the undecided FRAUD alerts of that slice
+ALERT_FILTER = SLICE_FILTER + " AND p.verdict = 'FRAUD' AND p.analyst_decision IS NULL"
 # the joins make sure that an alert is counted and decided only if the page can show it (its transaction exists)
 ALERT_FROM = (
     "FROM predictions_log p "
@@ -35,7 +40,8 @@ ALERT_SQL = (
 )
 COUNT_SQL = "SELECT COUNT(*) " + ALERT_FROM + "WHERE " + ALERT_FILTER
 OPEN_ALERT_SQL = "SELECT 1 " + ALERT_FROM + "WHERE p.prediction_id = ? AND " + ALERT_FILTER
-LATEST_VERSION_SQL = "SELECT model_version FROM predictions_log ORDER BY prediction_id DESC LIMIT 1"
+LATEST_VERSION_SQL = ("SELECT model_version FROM predictions_log GROUP BY model_version "
+                      "ORDER BY MAX(prediction_id) DESC LIMIT 200")
 ALERT_FIELDS = ("prediction_id", "model_version", "probability", "reasons", "created_at", "transaction_id", "step",
                 "type", "amount", "sender", "old_sender", "new_sender", "receiver", "old_receiver", "new_receiver")
 
@@ -64,10 +70,13 @@ def parse_reasons(text):
 
 
 def latest_version(db_path):
-    """The model version of the newest prediction (the highest prediction_id), or None when there are none."""
+    """The newest model version (by its highest prediction_id) whose name the pages accept, or None.
+
+    A version with an unusual name (the API stores any text) is skipped, so it cannot hide the usable ones.
+    """
     with closing(connect(db_path)) as conn:
-        row = conn.execute(LATEST_VERSION_SQL).fetchone()
-    return row[0] if row else None
+        names = [row[0] for row in conn.execute(LATEST_VERSION_SQL)]
+    return next((n for n in names if isinstance(n, str) and VERSION_PATTERN.fullmatch(n)), None)
 
 
 def alerts(db_path, version, limit=QUEUE_LIMIT):

@@ -10,6 +10,7 @@
 <header>
   <h1>Shubha analyst console</h1>
   {% if session.get('user') %}
+  <nav><a href="{{ url_for('queue') }}">Alert queue</a> <a href="{{ url_for('threshold') }}">Threshold</a></nav>
   <form class="inline" method="post" action="{{ url_for('logout') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit">Log out</button>

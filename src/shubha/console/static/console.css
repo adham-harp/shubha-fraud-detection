@@ -26,3 +26,10 @@ button.fraud { border-color:var(--bad); color:var(--bad); }
 button.legit { border-color:var(--ok); color:var(--ok); }
 input[type=password] { font:inherit; padding:8px; width:100%; max-width:320px; border:1px solid var(--line);
                        border-radius:8px; background:var(--card); color:var(--text); }
+nav a { margin-right: 12px; color: var(--accent); }
+label { display:block; margin:8px 0 4px; }
+input[type=range] { width:100%; max-width:480px; display:block; margin:4px 0 8px; }
+table { border-collapse:collapse; width:100%; margin:12px 0; font-size:14px; background:var(--card); }
+th, td { border:1px solid var(--line); padding:6px 8px; text-align:right; }
+th:first-child, td:first-child { text-align:left; }
+caption { text-align:left; color:var(--muted); padding:4px 0; }
