@@ -43,7 +43,7 @@ Reference: E. A. Lopez-Rojas, A. Elmir and S. Axelsson, "PaySim: A financial mob
 
 ## Requirements
 
-Python 3.10 or later.
+Python 3.12 or later (the tests pass on 3.12, 3.13 and 3.14).
 
 ## Installation
 

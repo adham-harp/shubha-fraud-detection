@@ -43,7 +43,7 @@ FR8 to FR10 are the "triage" features. FR6, FR7, FR11 and FR12 are the four page
 
 | ID | Requirement |
 | --- | --- |
-| NFR1 | Python 3.10 or later; Flask for the web app; SQLite for the database |
+| NFR1 | Python 3.12 or later; Flask for the web app; SQLite for the database |
 | NFR2 | The repository runs from a clean machine by following the README (install, build the sample, load the database, start the app) |
 | NFR3 | At least 10 automated tests (pytest) pass; the CI workflow runs them on every pull request |
 | NFR4 | Scoring one transaction takes under one second on a normal laptop |

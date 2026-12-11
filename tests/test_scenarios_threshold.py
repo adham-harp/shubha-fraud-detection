@@ -96,6 +96,11 @@ def sql(path, statement, params=()):
         conn.commit()
 
 
+def without_csrf_token(body):
+    """Cut out the random CSRF token: it is not user input, but 43 random characters can contain "-0" or "01" by chance."""
+    return re.sub(r'name="csrf_token" value="[^"]*"', 'name="csrf_token"', body)
+
+
 def snapshot(path):
     with closing(sqlite3.connect(path)) as conn:
         return {name: conn.execute(f"SELECT * FROM {name} ORDER BY 1").fetchall()
@@ -647,7 +652,7 @@ def test_hostile_t_is_a_400_and_never_reflected(tmp_path, bad):
     path, client = make_client(tmp_path, HAND)
     before = snapshot(path)
     response = client.get("/threshold", query_string={"t": bad})
-    body = response.get_data(as_text=True)
+    body = without_csrf_token(response.get_data(as_text=True))
     assert response.status_code == 400
     assert "Traceback" not in body and str(tmp_path) not in body and "sqlite" not in body.lower()
     if len(bad) < 100 and not bad.isspace():
@@ -714,7 +719,7 @@ def test_hostile_version_is_a_400_and_never_reflected(tmp_path, bad):
     path, client = make_client(tmp_path, HAND)
     before = snapshot(path)
     response = client.get("/threshold", query_string={"version": bad})
-    body = response.get_data(as_text=True)
+    body = without_csrf_token(response.get_data(as_text=True))
     assert response.status_code == 400
     assert "Traceback" not in body and "49" not in re.findall(r"\b49\b", body)
     if 3 < len(bad) < 100:

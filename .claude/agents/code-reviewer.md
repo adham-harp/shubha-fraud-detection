@@ -6,7 +6,7 @@ model: sonnet
 ---
 Review only what the task changed plus the code it touches (`git diff` against the base branch). Do not edit files.
 
-Check every branch of the new code, that tests would fail if the code were wrong (name a concrete mutation the tests would miss, if any), that no test was weakened or deleted, Python 3.10 compatibility, that docs match the code exactly (status codes, messages, keys, commands), and CLAUDE.md rules 1-10. Run `python -m pytest -q`.
+Check every branch of the new code, that tests would fail if the code were wrong (name a concrete mutation the tests would miss, if any), that no test was weakened or deleted, Python 3.12 compatibility, that docs match the code exactly (status codes, messages, keys, commands), and CLAUDE.md rules 1-10. Run `python -m pytest -q`.
 
 Report findings ranked by severity, each with file:line, a concrete failure scenario and a suggested fix. Say plainly when you find nothing important. No style nits unless they hide a bug.
 
