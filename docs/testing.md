@@ -22,7 +22,7 @@ What the suite covers, by file:
 | Statistics | `test_stats.py` |
 | API: scoring, API key, transaction link, analyst decisions | `test_web.py`, `test_web_scorer.py`, `test_scenarios_api.py` |
 | API start-up settings | `test_web_settings.py` |
-| Analyst console: queue, login, CSRF, decisions through a real API, settings | `test_console.py`, `test_scenarios_console.py`, `test_threshold.py`, `test_scenarios_threshold.py` (threshold page) |
+| Analyst console: queue, login, CSRF, decisions through a real API, settings | `test_console.py`, `test_scenarios_console.py`, `test_threshold.py`, `test_scenarios_threshold.py` (threshold page), `test_dashboard.py` (dashboard: label counts per type, probability histogram, logged results, settings) |
 | Console "Try the AI" page (strict number parsing, CSRF, every kind of API trouble, PRG, examples, real model and API) and "About" page (limits stated, no numbers) | `test_try_ai.py`, `test_about.py` |
 | Timing (NFR4) and the smoke-test command | `test_benchmark.py`, `test_smoke.py` |
 | Results notebook reads only the experiment log | `test_notebook_results.py` |

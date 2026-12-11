@@ -13,6 +13,7 @@
   {% if session.get('user') %}
   <nav aria-label="Pages">
     <a href="{{ url_for('queue') }}"{% if request.endpoint in ('queue', 'home') %} aria-current="page"{% endif %}>Alert queue</a>
+    <a href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
     <a href="{{ url_for('threshold') }}"{% if request.endpoint == 'threshold' %} aria-current="page"{% endif %}>Threshold</a>
     <a href="{{ url_for('try_ai') }}"{% if request.endpoint == 'try_ai' %} aria-current="page"{% endif %}>Try the AI</a>
     <a href="{{ url_for('about') }}"{% if request.endpoint == 'about' %} aria-current="page"{% endif %}>About</a>

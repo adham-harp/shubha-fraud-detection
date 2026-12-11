@@ -6,14 +6,14 @@ The sources below are Mermaid, which GitHub draws automatically. When the code c
 
 ## Use-case diagram
 
-Status at M3: UC8 and UC9 exist as command-line steps (see the README). UC2 exists as the `POST /score` API and as the console's "Try the AI" page (`/try`, FR7: a plain-words form that calls the API; each check is logged without a transaction link, so it never reaches the queue). UC4 exists as the `POST /decisions` API (one decision per prediction) and, with UC3, as the analyst console pages (`src/shubha/console/`: login, alert queue, decision buttons, threshold slider (UC5, exploratory: it does not change the model's threshold); the console reads the database read-only and saves decisions by calling the API). UC7 exists as the console's fixed-text "About" page (`/about`, FR12). UC1 and UC6 are planned and not built.
+Status at M3: UC8 and UC9 exist as command-line steps (see the README). UC2 exists as the `POST /score` API and as the console's "Try the AI" page (`/try`, FR7: a plain-words form that calls the API; each check is logged without a transaction link, so it never reaches the queue). UC4 exists as the `POST /decisions` API (one decision per prediction) and, with UC3, as the analyst console pages (`src/shubha/console/`: login, alert queue, decision buttons, threshold slider (UC5, exploratory: it does not change the model's threshold); the console reads the database read-only and saves decisions by calling the API). UC7 exists as the console's fixed-text "About" page (`/about`, FR12). UC1 exists as the dashboard page (`/dashboard`: fraud rate by transaction type, a histogram of the logged probabilities, and the logged precision, recall and F1 of nb-v3 against the baselines, each as a server-drawn SVG with a table). UC6 is planned and not built.
 
 ```mermaid
 flowchart LR
     analyst([Fraud analyst])
     admin([Team / maintainer])
     subgraph Shubha
-        UC1("View dashboard (planned)")
+        UC1("View dashboard (built: console page /dashboard)")
         UC2("Try the AI on a transaction (built: console page /try and POST /score)")
         UC3("Review alert queue (built: console page)")
         UC4("Record decision: fraud or legitimate (built: console page and POST /decisions)")

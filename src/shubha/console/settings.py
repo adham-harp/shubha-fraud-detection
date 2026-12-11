@@ -8,6 +8,9 @@
                            (decisions would still be saved, but so could anyone who reaches that API).
   SHUBHA_CONSOLE_SECRET    signs the session cookie, 32+ characters
   SHUBHA_CONSOLE_PASSWORD  the analysts' shared password, 12+ characters
+  SHUBHA_RUNS_LOG          optional: the experiment log the dashboard reads, default experiments/runs.jsonl (relative to
+                           the working directory). A missing file is not an error: the dashboard then says that no
+                           results are logged. It must be a file path, not a folder.
   SHUBHA_CONSOLE_INSECURE_COOKIE=1  lets the session cookie travel over plain http (local development only)
 The three secrets must differ from each other. A wrong setting stops the start; messages never contain a secret.
 """
@@ -18,8 +21,10 @@ from pathlib import Path
 from shubha.replay_score import (CONNECTION_ERRORS, ApiAnswerError, UsageError, check_api_url, make_opener,
                                  request_json)
 from shubha.console.app import create_console
+from shubha.console.results import DEFAULT_RUNS_LOG
 
 DEFAULT_API_URL = "http://127.0.0.1:5000"
+MAX_PATH_CHARS = 4096
 MIN_KEY, MIN_SECRET, MIN_PASSWORD = 16, 32, 12
 NEEDED_TABLES = ("predictions_log", "transactions", "transaction_types", "accounts")
 
@@ -52,6 +57,22 @@ def check_database(path):
     return db
 
 
+def check_runs_log(text):
+    """The experiment log path: a non-empty file path (a missing file is allowed), never an existing folder."""
+    value = (text or "").strip() or DEFAULT_RUNS_LOG
+    if "\x00" in value or len(value) > MAX_PATH_CHARS:
+        raise ConfigError("SHUBHA_RUNS_LOG is not a usable file path.")
+    path = Path(value)
+    if path.is_dir():
+        raise ConfigError("SHUBHA_RUNS_LOG must be a file, not a folder.")
+    return path
+
+
+def load_runs_log(env):
+    """The optional SHUBHA_RUNS_LOG setting as a Path (kept apart from load_settings: it is not needed to start)."""
+    return check_runs_log(env.get("SHUBHA_RUNS_LOG"))
+
+
 def load_settings(env):
     db = check_database(_text(env, "SHUBHA_DB"))
     key = _text(env, "SHUBHA_API_KEY", MIN_KEY)
@@ -82,6 +103,6 @@ def warn_if_api_down(api_url, log):
 
 def app_from_env(env):
     settings = load_settings(env)
-    app = create_console(**settings)
+    app = create_console(**settings, runs_log=load_runs_log(env))
     warn_if_api_down(settings["api_url"], app.logger)
     return app

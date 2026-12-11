@@ -16,6 +16,7 @@
   --night: #0f1f1e;
   --night-text: #e6efec;
   --focus: #0b6b5d;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --grid: #e7e7e7; --axis: #c2c2c2;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
@@ -36,6 +37,7 @@
     --ok-soft: #14301f;
     --night: #08100f;
     --focus: #4fc2ae;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --grid: #303030; --axis: #474747;
   }
 }
 * { box-sizing: border-box; }
@@ -205,3 +207,19 @@ main label { display: block; font-weight: 600; margin: .25rem 0 .35rem; }
 .examples a { margin-right: 1rem; }
 .prose { max-width: 46rem; }
 .prose h2 { margin-top: 1.75rem; font-family: var(--serif); }
+
+/* Dashboard charts */
+.chart-card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin:0 0 16px; }
+.chart-card h3 { margin:0 0 6px; font-size:17px; }
+svg.chart { width:100%; height:auto; display:block; margin:8px 0; }
+svg.chart text { fill:var(--ink); font:12px var(--sans); }
+svg.chart text.tick { fill:var(--mute); }
+svg.chart text.value { font-weight:700; }
+svg.chart .grid { stroke:var(--grid); stroke-width:1; }
+svg.chart .axis { stroke:var(--axis); stroke-width:1; }
+svg.chart .whisker { stroke:var(--ink); stroke-width:1.5; }
+svg.chart .s1, .swatch.s1 { fill:var(--s1); background:var(--s1); }
+svg.chart .s2, .swatch.s2 { fill:var(--s2); background:var(--s2); }
+svg.chart .s3, .swatch.s3 { fill:var(--s3); background:var(--s3); }
+ul.legend { list-style:none; display:flex; flex-wrap:wrap; gap:4px 16px; padding:0; margin:4px 0; font-size:14px; }
+.swatch { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:middle; }

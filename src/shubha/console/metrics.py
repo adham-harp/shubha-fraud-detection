@@ -1,9 +1,9 @@
-"""Counts for the threshold page: how many alerts a threshold gives and how many of them are real fraud.
+"""Label counts for the threshold page and the dashboard: alerts per threshold, fraud per transaction type.
 
 This is the ONLY console file that reads the fraud labels. It uses its own read-only connection whose authorizer
 allows just fraud_labels.transaction_id and fraud_labels.is_fraud, and it returns plain numbers, never a row.
-The queue and the decision (queries.py, app.py) never read a label. An analyst who looks at this page has seen
-label counts, so from then on the analyst no longer decides blind.
+The queue and the decision (queries.py, app.py) never read a label. An analyst who looks at the threshold page or
+at the dashboard's fraud-rate chart has seen label counts, so from then on the analyst no longer decides blind.
 """
 import sqlite3
 from contextlib import closing
@@ -17,6 +17,7 @@ MIN_STEPS_PER_DAY = 24       # a daily figure needs at least one full day of ste
 # SQLite sorts text above every number: a damaged non-numeric cell must never count as an alert
 NUMERIC = "typeof(p.fraud_probability) IN ('real', 'integer')"
 ALLOWED_LABEL_COLUMNS = ("transaction_id", "is_fraud")
+MAX_TYPES = 20               # the dashboard draws at most this many transaction types (PaySim has five)
 
 
 def _label_authorizer(action, arg1, arg2, db_name, source):
@@ -58,6 +59,30 @@ def counts(db_path, version, thresholds):
     rows, fraud, steps, stored_alerts, stored_true = (int(v) for v in row[:5])
     at = [(int(row[5 + 2 * i]), int(row[6 + 2 * i])) for i in range(len(thresholds))]
     return {"rows": rows, "fraud": fraud, "steps": steps, "stored": (stored_alerts, stored_true), "at": at}
+
+
+TYPE_SQL = ("SELECT CAST(tt.type_name AS TEXT), COUNT(*), COALESCE(SUM(f.is_fraud = 1), 0) FROM predictions_log p "
+            "JOIN transactions t ON t.transaction_id = p.transaction_id "
+            "JOIN transaction_types tt ON tt.type_id = t.type_id "
+            "JOIN fraud_labels f ON f.transaction_id = p.transaction_id WHERE t.step BETWEEN ? AND ? AND "
+            + SLICE_FILTER + " GROUP BY tt.type_id ORDER BY COUNT(*) DESC, tt.type_id LIMIT ?")
+
+
+def type_counts(db_path, version):
+    """Scored transactions and real fraud per transaction type, for one model version.
+
+    Same slice as counts(): steps 1 to 250 only, a transaction scored twice counts once, a typed prediction
+    (no transaction) is not counted. A type without a row in the slice is not listed.
+
+    Returns {"types": [{"type": text, "rows": int, "fraud": int}, ...] (most rows first, at most MAX_TYPES),
+    "more": True when further types were left out}.
+    """
+    params = list(CONSOLE_STEPS) + [version, version, MAX_TYPES + 1]
+    with closing(_connect(db_path)) as conn:
+        found = conn.execute(TYPE_SQL, params).fetchall()
+    types = [{"type": str(name), "rows": int(rows), "fraud": min(int(fraud), int(rows))}
+             for name, rows, fraud in found[:MAX_TYPES]]
+    return {"types": types, "more": len(found) > MAX_TYPES}
 
 
 def summarize(fraud, steps, alerts, true_alerts):

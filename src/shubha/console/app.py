@@ -1,8 +1,8 @@
 """The analyst console app: login, the alert queue and the analyst's decision.
 
 Layers: the console reads the database read-only (queries.py) and saves a decision only by calling the API's
-POST /decisions. The queue and the decision never read the fraud labels; only the threshold page shows label
-counts (metrics.py). The API key and the console secret stay on the server. The console never imports the model.
+POST /decisions. The queue and the decision never read the fraud labels; only the threshold page and the
+dashboard's fraud-rate chart show label counts (metrics.py). The API key and the console secret stay on the server. The console never imports the model.
 Every message shown to the analyst is a fixed sentence: nothing from the API, the database or an exception
 is ever put into a page.
 """
@@ -15,7 +15,7 @@ from datetime import timedelta
 from flask import Flask, abort, flash, get_flashed_messages, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
 
-from shubha.console import about, queries, threshold, try_ai
+from shubha.console import about, dashboard, queries, results, threshold, try_ai
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, make_opener, request_json
 
 MAX_BODY_BYTES = 8 * 1024
@@ -34,8 +34,11 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
 
 
 def create_console(db_path, api_url, api_key, secret_key, password, *, opener=None, secure_cookie=True,
-                   login_delay=1.0):
-    """opener is for tests; the default never uses a proxy and never follows a redirect (the key must not leave)."""
+                   login_delay=1.0, runs_log=None):
+    """opener is for tests; the default never uses a proxy and never follows a redirect (the key must not leave).
+
+    runs_log is the experiment log file the dashboard reads (default experiments/runs.jsonl); it may be missing.
+    """
     for name, value in (("api_url", api_url), ("api_key", api_key), ("secret_key", secret_key),
                         ("password", password)):
         if not isinstance(value, str) or not value:
@@ -149,6 +152,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     threshold.register(app, db_path, needs_login, read_version)
     try_ai.register(app, api_url, api_key, opener, needs_login, csrf_ok)
     about.register(app, needs_login)
+    dashboard.register(app, db_path, needs_login, read_version, runs_log or results.DEFAULT_RUNS_LOG)
 
     @app.route("/queue/<int:prediction_id>/decision", methods=["POST"])
     @needs_login
