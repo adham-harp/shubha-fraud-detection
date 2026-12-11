@@ -48,7 +48,7 @@ FR8 to FR10 are the "triage" features. FR6, FR7, FR11 and FR12 are the four page
 | NFR3 | At least 10 automated tests (pytest) pass; the CI workflow runs them on every pull request |
 | NFR4 | Scoring one transaction takes under one second on a normal laptop |
 | NFR5 | Code is organized in modules, with docstrings and PEP 8 style |
-| NFR6 | The model code can be swapped for another model without changing the web app (same methods: `fit`, `predict_proba`, `predict`, `save`, `load`) |
+| NFR6 | The model code can be swapped for another model without changing the web app (same methods: `fit`, `predict_proba`, `predict`, `save`, `load`; the API itself only needs an object with `score_transaction`, `model_name`, `model_version` and `threshold`, see `docs/traceability.md`) |
 | NFR7 | No real personal data is used; account names in PaySim are anonymous |
 | NFR8 | A Dockerfile that builds and runs the app is a bonus, not a requirement |
 
