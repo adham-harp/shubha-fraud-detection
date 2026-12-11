@@ -1,7 +1,8 @@
 """Read-only queries behind the console pages. Every value goes in through a ? placeholder.
 
-Nothing here may read the answer key: the fraud labels are not part of any query, and the connection's
-authorizer refuses a read of the fraud_labels table even if a query were changed by mistake.
+Nothing here reads the answer key: the fraud labels are not part of any query, and the connection's
+authorizer refuses a read of the fraud_labels table even if a query were changed by mistake. The queue and the
+decision never see a label. Only the threshold page (metrics.py) counts labels, through its own connection.
 """
 import json
 import sqlite3
@@ -12,13 +13,15 @@ TIMEOUT_SECONDS = 2          # a busy writer (the API saving a row) must not han
 QUEUE_LIMIT = 50
 FORBIDDEN_TABLES = ("fraud_labels",)
 
-# one undecided FRAUD alert per stored transaction of one model version: when a transaction was scored twice
-# only its latest prediction counts. Typed predictions (no transaction_id) are not part of this queue.
-ALERT_FILTER = (
-    "p.model_version = ? AND p.verdict = 'FRAUD' AND p.analyst_decision IS NULL "
+# the slice of one model version: one prediction per stored transaction (when a transaction was scored twice
+# only its latest prediction counts). Typed predictions (no transaction_id) are not part of it.
+SLICE_FILTER = (
+    "p.model_version = ? "
     "AND p.prediction_id IN (SELECT MAX(prediction_id) FROM predictions_log "
     "WHERE model_version = ? AND transaction_id IS NOT NULL GROUP BY transaction_id)"
 )
+# the queue: the undecided FRAUD alerts of that slice
+ALERT_FILTER = SLICE_FILTER + " AND p.verdict = 'FRAUD' AND p.analyst_decision IS NULL"
 # the joins make sure that an alert is counted and decided only if the page can show it (its transaction exists)
 ALERT_FROM = (
     "FROM predictions_log p "

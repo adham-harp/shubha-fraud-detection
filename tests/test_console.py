@@ -248,6 +248,8 @@ def test_security_headers_on_every_kind_of_answer(db):
 def test_templates_have_no_inline_script_style_or_external_url():
     for path in (ROOT / "src/shubha/console/templates").glob("*.html"):
         text = path.read_text(encoding="utf-8")
+        # the only script allowed is the one file served from this site
+        text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='slider\.js'\) \}\}\"></script>", "", text)
         assert not re.search(r"<script|\sstyle=|\son[a-z]+=|https?://", text), path.name
 
 
