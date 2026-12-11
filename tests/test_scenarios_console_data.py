@@ -549,7 +549,7 @@ def test_written_text_is_kept_exactly_as_read(tmp_path, capsys):
     b'{"model_version": "nb-v3", "verdict": {"a": 1}}',
     b'{"model_version": ["nb-v3"], "verdict": "FRAUD"}',
     b'{"model_version": null, "verdict": "FRAUD"}',
-    b'{"model_version": "NB-V2", "verdict": "FRAUD"}',
+    b'{"model_version": "NB-V3", "verdict": "FRAUD"}',
     b'{"model_version": "nb-v3 ", "verdict": "FRAUD"}',
 ])
 def test_200_with_unusable_body_stops_cleanly(tmp_path, stub, capsys, answer):
