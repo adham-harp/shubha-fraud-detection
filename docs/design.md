@@ -4,7 +4,7 @@ The sources below are Mermaid, which GitHub draws automatically. The same source
 
 ## Use-case diagram
 
-Status at M5 (final): all nine use cases exist. UC8 and UC9 are command-line steps (see the README). UC2 is the `POST /score` API and the console's "Try the AI" page (`/try`, FR7). UC4 is the `POST /decisions` API and the decision buttons of the alert queue; UC3 is the queue (`/queue`). UC5 is the threshold page (`/threshold`, exploratory: it does not change the model's threshold). UC7 is the fixed-text About page (`/about`, FR12). UC1 is the dashboard (`/dashboard`, FR6). UC6 is the Statistics page (`/statistics`, FR11), which reads a JSON file of aggregates that `python -m shubha.stats_report` writes from the full cleaned data. Every analyst page needs the shared-password login. The console opens on the Overview (`/overview`, pulse strip and four counts from `predictions_log` and `transactions` only) inside a sidebar shell with the groups Work, Analysis and Learn; the nav labels are Overview, Alerts, Performance, What-if, Evidence, Try it and How it works, and every route and page title is unchanged.
+Status at M5 (final): all nine use cases exist. UC8 and UC9 are command-line steps (see the README). UC2 is the `POST /score` API and the console's "Try the AI" page (`/try`, FR7). UC4 is the `POST /decisions` API and the decision buttons of the alert queue (and of the case file); UC3 is the queue (`/queue`: one card per alert with its reasons, sortable newest first) and the case file of one alert (`/alerts/<id>`: the transaction in full, the history of the receiver and of the sender, console range only). The Overview and the Alerts page update while rows are being scored: `static/live.js` polls `GET /live.json` (a fixed small answer, same cache and same slice rules as the Overview). `python -m shubha.export_decisions` is the offline step that turns the stored decisions of one model version into a CSV for the next training run; the console never imports it. UC5 is the threshold page (`/threshold`, exploratory: it does not change the model's threshold). UC7 is the fixed-text About page (`/about`, FR12). UC1 is the dashboard (`/dashboard`, FR6). UC6 is the Statistics page (`/statistics`, FR11), which reads a JSON file of aggregates that `python -m shubha.stats_report` writes from the full cleaned data. Every analyst page needs the shared-password login. The console opens on the Overview (`/overview`, pulse strip and four counts from `predictions_log` and `transactions` only) inside a sidebar shell with the groups Work, Analysis and Learn; the nav labels are Overview, Alerts, Performance, What-if, Evidence, Try it and How it works, and every route and page title is unchanged.
 
 ```mermaid
 flowchart LR
@@ -98,6 +98,8 @@ classDiagram
         <<Flask app console/app.py>>
         +/login /logout
         +/queue
+        +/alerts/id
+        +/live.json
         +decision()
     }
     class PageModules {

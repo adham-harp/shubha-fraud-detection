@@ -263,12 +263,13 @@ A test checks that the console package does not import the model packages. The l
 
 ### 8.1 The pages
 
-The console has eight pages. Every page needs the login. The sidebar groups them as Work (Overview, Alerts), Analysis (Performance, What-if, Evidence) and Learn (Try it, How it works); the page titles below are the headings on the pages.
+The console has eight pages and the case file of one alert. Every page needs the login. The sidebar groups them as Work (Overview, Alerts), Analysis (Performance, What-if, Evidence) and Learn (Try it, How it works); the page titles below are the headings on the pages.
 
 | Page | Requirement | What it does |
 | --- | --- | --- |
-| Overview `/overview` | FR8 (home page) | The pulse strip (one bar per scored transaction of the newest model version, the newest on the right, alerts tall with a cap), four counts read from `predictions_log` and `transactions` for steps 1 to 250 only (scored, alerts raised, alerts decided, and the share that needed a person with its formula), the Score / Triage / Learn sequence, and the decisions collected. It never reads the labels |
-| Alert queue `/queue` (menu: Alerts) | FR8, FR9 | Open FRAUD alerts of one model version, highest probability first (first 50 and the total), with the sender and receiver balances before and after, and the reasons. "Confirm fraud" and "Mark legitimate" save a decision through the API |
+| Overview `/overview` | FR8 (home page) | The pulse strip (one bar per scored transaction of the newest model version, the newest on the right, alerts tall with a cap), four counts read from `predictions_log` and `transactions` for steps 1 to 250 only (scored, alerts raised, alerts decided, and the share that needed a person with its formula), the Score / Triage / Learn sequence, and the decisions collected (with the command of the offline `export_decisions` tool that writes them to a CSV for the next model). It never reads the labels. While rows are being scored it updates every 4 seconds |
+| Alert queue `/queue` (menu: Alerts) | FR8, FR9 | Open FRAUD alerts of one model version as cards, highest probability first or newest first (`?sort=new`; first 50 and the total). Each card has the probability with a thin bar, the sender and receiver balances before and after, the reasons (`Rule:` and `Model:` in separate lists) and an "Open case file" link. "Confirm fraud" and "Mark legitimate" save a decision through the API. While rows are being scored a "N new alerts" link appears |
+| Case file `/alerts/<id>` (from a card; menu: Alerts) | FR8, FR9 | One open alert in full: the reasons, the balances before and after, the history of the receiver (count, total, first and last step, the 10 latest transactions with their own verdict) and of the sender, steps 1 to 250 only, and the same decision form. In PaySim receivers repeat and senders almost never do, so the sender history is usually empty and the page says so |
 | Dashboard `/dashboard` (menu: Performance) | FR6 | Fraud rate by type with Wilson intervals; histogram of the logged probabilities; precision, recall and F1 of the baselines and nb-v3 read from the logged final test runs. Each chart is drawn on the server as SVG and has a table |
 | Threshold `/threshold` (menu: What-if) | FR10 | A slider shows alerts, false alarms, missed fraud, precision, recall, F1 and alerts per day for a threshold. It explores; it does not change the model |
 | Statistics `/statistics` (menu: Evidence) | FR11 | Distribution fits, intervals, the tests, the correlation and the regression of Section 5, each with a plain-words reading; read from a file written by `stats_report` |
@@ -279,10 +280,12 @@ The console has eight pages. Every page needs the login. The sidebar groups them
 ![Overview. Made with the demo data set (invented, synthetic, NOT PaySim): the strip and the counts are those of the invented rows and the three decisions were made by hand for the screenshot.](figures/console_overview.png){width=12cm}
 
 ::: pair
-![Alert queue. Made with the demo data set (invented, synthetic, NOT PaySim): the numbers on it are not results of this project.](figures/console_queue.png){width=100%}
+![Alert queue (cards with the probability bar, the Rule and Model reasons and the case file link). Made with the demo data set (invented, synthetic, NOT PaySim): the numbers on it are not results of this project.](figures/console_queue.png){width=100%}
 
 ![Dashboard, fraud rate by type. Same demo data set (invented, synthetic, NOT PaySim): not a result of this project.](figures/console_dashboard.png){width=100%}
 :::
+
+![Case file of one alert, opened from a card. Same demo data set (invented, synthetic, NOT PaySim): the receiver history and every number on it are not results of this project.](figures/console_casefile.png){width=12cm}
 
 ::: pair
 ![Try the AI, after the example "a transfer that empties the account". Same demo data set (invented, synthetic, NOT PaySim). The probability of 100.0% is the inflated model probability.](figures/console_try.png){width=100%}

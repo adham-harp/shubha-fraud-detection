@@ -23,7 +23,7 @@ Where a table cell is formatted differently from its source (for example `442,29
 | Never-fraud accuracy | `python3 -c "print(round(100*(1-8213/6362620),2))"` | 99.87 |
 | Figure sizes | `ls -l docs/figures` | each below 600 KB (checked by `tests/test_final_docs.py`) |
 
-Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, `console_dashboard.png`, `console_try.png`, `console_threshold.png`, `console_overview.png` come from the invented demo data set (5,000 rows, seed 7) and are **not** used in any text of the report. `console_statistics_2.png` shows the real-data aggregates of `src/shubha/console/data/statistics.json`.
+Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, `console_dashboard.png`, `console_try.png`, `console_threshold.png`, `console_overview.png`, `console_casefile.png` come from the invented demo data set (5,000 rows, seed 7) and are **not** used in any text of the report. `console_statistics_2.png` shows the real-data aggregates of `src/shubha/console/data/statistics.json`.
 
 ## Numbers of the report
 
