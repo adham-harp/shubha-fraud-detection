@@ -31,6 +31,8 @@ EMPTY_COMMAND = ("python -m shubha.replay_score --db data/console.db --api-url h
 # geometry of the strips (viewBox units); bars sit on a baseline, an alert gets a cap above its bar
 PULSE_WIDTH, PULSE_HEIGHT, PULSE_BASE, PULSE_PLOT, PULSE_MIN, PULSE_CAP = 900, 180, 170, 148, 3.0, 6.0
 SPARK_WIDTH, SPARK_HEIGHT, SPARK_BASE, SPARK_PLOT, SPARK_MIN = 120, 32, 30, 28, 1.5
+EXPORT_COMMAND = ("python -m shubha.export_decisions --db data/console.db --model-version {version} "
+                  "--out decisions-{version}.csv")
 LOW, MID = 0.25, 0.6        # probability bands of the colour ramp for predictions that raised no alert
 
 
@@ -186,6 +188,7 @@ def _build_overview(db_path, version):
     view["shown_alerts"] = sum(1 for item in shown if item[3])
     view["first_step"] = min((item[1] for item in shown), default=None)
     view["last_step"] = max((item[1] for item in shown), default=None)
+    view["export_command"] = EXPORT_COMMAND.format(version=version)      # the version matched VERSION_PATTERN
     view["share"] = f"{found['alerts'] / found['scored'] * 100:.1f}%" if found["scored"] else "n/a"
     view["table"] = [{"position": len(shown) - index, "step": step, "percent": f"{p * 100:.1f}%", "alert": is_alert}
                      for index, (_, step, p, is_alert) in enumerate(reversed(shown))]

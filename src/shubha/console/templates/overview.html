@@ -74,6 +74,8 @@
     <div><dt>Marked legitimate</dt><dd>{{ '{:,}'.format(view.legitimate) }}</dd></div>
   </dl>
   <p>These decisions are the training signal for the next model version. They are kept with each prediction in the database.</p>
+  <p>To collect them for training, run this once the analysts have decided. It writes a new file and never overwrites one:</p>
+  <p><code>{{ view.export_command }}</code></p>
 </section>
 
 <p class="links">
