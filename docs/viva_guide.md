@@ -20,7 +20,7 @@ Run the tests once, so you know what "green" looks like: `python -m pytest` (see
 
 ## Area 1: data and statistics
 
-Files: `src/shubha/cleaning.py`, `src/shubha/sampling.py`, `src/shubha/stats.py`, `notebooks/00_data_inspection.ipynb`, `notebooks/01_eda.ipynb`, `notebooks/02_statistics.ipynb`, `data/README.md`, `docs/statistics.md`, `docs/data_split.md`, tests `tests/test_cleaning.py`, `tests/test_sampling.py`, `tests/test_stats.py`.
+Files: `src/shubha/cleaning.py`, `src/shubha/sampling.py`, `src/shubha/stats.py`, `src/shubha/stats_report.py`, `src/shubha/console/statistics_page.py`, `notebooks/00_data_inspection.ipynb`, `notebooks/01_eda.ipynb`, `notebooks/02_statistics.ipynb`, `data/README.md`, `docs/statistics.md`, `docs/statistics_tables.md`, `docs/data_split.md`, tests `tests/test_cleaning.py`, `tests/test_sampling.py`, `tests/test_stats.py`, `tests/test_stats_regression.py`, `tests/test_stats_report.py`, `tests/test_statistics_page.py`.
 
 Can you explain this in plain words?
 
@@ -44,6 +44,7 @@ Questions:
 | 8 | Why the Wilson interval and not the Wald interval? What does Wilson give when there are 0 frauds in 1.4 million rows, and what would Wald give? | `stats.wilson_interval` (the `successes == 0` branch); `docs/statistics.md` section 3 |
 | 9 | Cohen's d is 1.15 (large) but Cramer's V is only 0.059 (small). Are these contradictory? What does each one measure? | `stats.cohens_d`, `stats.cramers_v`; `docs/statistics.md` sections 2 and 3 |
 | 10 | With 6.36 million rows every p-value is about 0. Why do the documents still report effect sizes and intervals, and why did we not use Shapiro-Wilk? Which assumption of the tests is violated by this data (hint: repeated accounts, paired transfer and cash-out)? | `docs/statistics.md` sections 1, 2 "Limitations", 4 |
+| 11 | The regression gives an odds ratio of 48.667 for "account emptied" and 4.533 per tenfold amount. What is an odds ratio and what does "holding the other term fixed" mean? Why were only TRANSFER and CASH_OUT rows used, what is quasi-separation, and what would the code do if it happened? Which assumption of the regression is not met, and which is not met by the data as a whole? | `docs/statistics.md` section 5; `docs/statistics_tables.md`; `stats.logistic_fit`, `stats.firth_fit` |
 
 If you have time: how are the distribution fits judged (KS distance, AIC), and why does the normal fit fail for legitimate amounts? (`stats.fit_distributions`, `docs/statistics.md` section 4.)
 
@@ -83,7 +84,7 @@ If you have time: why is a model saved as JSON counts and not as a pickle file (
 
 ## Area 3: database and web
 
-Files: `src/shubha/db/schema.sql`, `db/load.py`, `src/shubha/web/app.py`, `web/scorer.py`, `web/settings.py`, `web/wsgi.py`, `web/smoke.py`, `web/benchmark.py`, `src/shubha/console/app.py`, `console/queries.py`, `console/metrics.py`, `console/threshold.py`, `console/settings.py`, `console/templates/`, `console/static/`, `src/shubha/console_range.py`, `src/shubha/replay_score.py`, `src/shubha/replay.py`, `docs/er_diagram.mmd`, `docs/3nf_explanation.md`, `docs/design.md`, tests `test_schema.py`, `test_load.py`, `test_web.py`, `test_web_settings.py`, `test_scenarios_api.py`, `test_console.py`, `test_scenarios_console.py`.
+Files: `src/shubha/db/schema.sql`, `db/load.py`, `src/shubha/web/app.py`, `web/scorer.py`, `web/settings.py`, `web/wsgi.py`, `web/smoke.py`, `web/benchmark.py`, `src/shubha/console/app.py`, `console/queries.py`, `console/metrics.py`, `console/threshold.py`, `console/dashboard.py`, `console/results.py`, `console/try_ai.py`, `console/about.py`, `console/statistics_page.py`, `console/settings.py`, `console/templates/`, `console/static/`, `src/shubha/console_range.py`, `src/shubha/replay_score.py`, `src/shubha/replay.py`, `docs/er_diagram.mmd`, `docs/3nf_explanation.md`, `docs/design.md`, tests `test_schema.py`, `test_load.py`, `test_web.py`, `test_web_settings.py`, `test_scenarios_api.py`, `test_console.py`, `test_scenarios_console.py`, `test_threshold.py`, `test_dashboard.py`, `test_try_ai.py`, `test_about.py`, `test_statistics_page.py`.
 
 Can you explain this in plain words?
 

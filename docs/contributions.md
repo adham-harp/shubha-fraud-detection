@@ -23,6 +23,8 @@ All numbers come from the local copy of `origin/main` at commit `db14e3e` (the m
 
 The mapping of identities to members is an assumption that the team must confirm (see the notes below the table).
 
+Update on 2026-12-11 for the final report: the branch that holds the M5 documents (base commit `e4ccb33`) has 122 commits, 79 without merges, checked with `git log --oneline | wc -l` and `git log --no-merges --oneline | wc -l`. The 13 commits added since `db14e3e` are all under Adham's identities (`git shortlog -sne --no-merges` gives 33 + 13 + 11 + 6 + 5 = 68 for Adham, 4 + 2 = 6 for Abdelrahman, 3 for Nasr and 2 for Fathy, the same as above). The table below keeps the numbers at `db14e3e`.
+
 ## Git identities
 
 | Git name and email | Commits (all) | Commits (no merges) | First and last commit date | Member |
