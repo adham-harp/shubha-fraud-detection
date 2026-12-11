@@ -30,8 +30,8 @@ MESSAGES = {
     409: ("bad", "Someone else already decided this alert."),
 }
 SAVE_FAILED = ("bad", "The decision could not be saved. Try again in a moment.")
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; "
-       "frame-ancestors 'none'; base-uri 'none'")
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+       "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
 def create_console(db_path, api_url, api_key, secret_key, password, *, opener=None, secure_cookie=True,

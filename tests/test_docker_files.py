@@ -166,7 +166,8 @@ def test_package_data_lists_the_non_python_files_the_installed_package_reads():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"shubha.db" = ["schema.sql"]' in pyproject
     assert (ROOT / "src" / "shubha" / "db" / "schema.sql").is_file()
-    assert '"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js", "data/*.json"]' in pyproject
+    assert ('"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js", "static/fonts/*", '
+            '"data/*.json"]') in pyproject
 
 
 # ---------------------------------------------------------------- docker-compose.yml

@@ -269,8 +269,8 @@ def test_static_files_are_local_only():
 
 # ------------------------------------------------------------------ 2. the CSP and the other headers on every answer
 
-EXPECTED_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; "
-                "frame-ancestors 'none'; base-uri 'none'")
+EXPECTED_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+                "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
 def check_headers(response, static=False):

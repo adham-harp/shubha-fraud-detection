@@ -18,6 +18,6 @@ def test_every_table_sits_in_a_focusable_scroll_region():
 
 
 def test_the_navigation_wraps_instead_of_running_off_the_screen():
-    assert re.search(r"\.bar nav \{[^}]*flex-wrap: wrap", CSS)
-    assert re.search(r"@media \(max-width: 56rem\) \{\s*\.bar \{ flex-wrap: wrap", CSS)
+    assert re.search(r"\.side-inner \{[^}]*flex-wrap: wrap", CSS)
+    assert re.search(r"@media \(max-width: 56rem\) \{\s*\.shell \{ grid-template-columns: minmax\(0, 1fr\)", CSS)
     assert ".scroll { overflow-x: auto" in CSS
