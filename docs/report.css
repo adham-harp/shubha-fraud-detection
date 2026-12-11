@@ -1,0 +1,28 @@
+/* Style for docs/final_report.md when it is turned into a PDF (pandoc + wkhtmltopdf, A4, 11pt). */
+body { font-family: "DejaVu Serif", "Liberation Serif", "Times New Roman", serif; font-size: 11pt; line-height: 1.32; color: #111; margin: 0; zoom: 1.28; }
+h1.title { font-size: 24pt; margin: 6pt 0 8pt 0; border: 0; }
+h2 { font-size: 15pt; margin: 16pt 0 5pt 0; border-bottom: 1px solid #888; padding-bottom: 2pt; page-break-after: avoid; }
+h3 { font-size: 12.5pt; margin: 11pt 0 3pt 0; page-break-after: avoid; }
+p, li { margin: 4pt 0; text-align: left; orphans: 3; widows: 3; }
+ul, ol { margin: 3pt 0 3pt 0; padding-left: 20pt; }
+code { font-family: "DejaVu Sans Mono", "Liberation Mono", monospace; font-size: 8.8pt; background: #f1f1f1; padding: 0 1pt; word-wrap: break-word; }
+pre { font-size: 8.3pt; background: #f4f4f4; padding: 5pt; margin: 5pt 0; white-space: pre-wrap; word-wrap: break-word; page-break-inside: avoid; }
+pre code { background: none; font-size: 8.3pt; }
+table { border-collapse: collapse; margin: 6pt 0; width: 100%; font-size: 9pt; page-break-inside: avoid; }
+th, td { border: 1px solid #999; padding: 2pt 4pt; vertical-align: top; text-align: left; }
+th { background: #e8e8e8; }
+td[align="right"], th[align="right"] { text-align: right; }
+figure { margin: 6pt auto; text-align: center; page-break-inside: avoid; }
+figure img { max-width: 100%; height: auto; }
+figcaption { font-size: 8.8pt; color: #333; margin-top: 2pt; text-align: left; }
+.small { font-size: 8.8pt; color: #444; }
+.cover { page-break-after: always; }
+.cover table { width: auto; min-width: 60%; }
+a { color: #0b4f8a; text-decoration: none; }
+h2#appendices { page-break-before: always; }
+h3 { page-break-inside: avoid; }
+.pair { text-align: center; page-break-inside: avoid; }
+.pair figure { display: inline-block; width: 48.5%; vertical-align: top; margin: 4pt 0.4%; }
+.pair figure img { width: 100%; border: 1px solid #bbb; }
+.pair figcaption { text-align: left; }
+h3#appendix-b-user-guide { page-break-before: always; }

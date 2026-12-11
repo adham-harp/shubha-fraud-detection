@@ -24,8 +24,8 @@ Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mam
 | [Design diagrams](docs/design.md) | Use-case diagram and class diagram |
 | [ER diagram](docs/er_diagram.mmd) and [3NF explanation](docs/3nf_explanation.md) | The 5 database tables and why they are in third normal form |
 | [Fraud rules](docs/rules.md) | The 3 explainable rules and their numbers on the train pool |
-| [Features](docs/features.md) | The 4 categorical features used by Naive Bayes |
-| [Statistics](docs/statistics.md) | Hypothesis tests and effect sizes (notebook: [`notebooks/02_statistics.ipynb`](notebooks/02_statistics.ipynb)) |
+| [Features](docs/features.md) | The 4 categorical features of the first feature set (the 3-feature set of the kept model `nb_v3` is in [`docs/feature_search.md`](docs/feature_search.md)) |
+| [Statistics](docs/statistics.md) | Hypothesis tests, effect sizes, distribution fit, correlation and logistic regression (notebook: [`notebooks/02_statistics.ipynb`](notebooks/02_statistics.ipynb); generated tables: [`docs/statistics_tables.md`](docs/statistics_tables.md)) |
 | [Model results](docs/results.md) | Never-fraud vs rules vs Naive Bayes on the held-out test set |
 | [Test-set split](docs/data_split.md) | Which test rows the console shows (steps 1 to 250) and which are kept for the final evaluation (steps 251 to 743) |
 | [Extra modules](docs/extras.md) | Balancing, SMOTE, experiment tracking, thresholds, replay |
@@ -34,6 +34,9 @@ Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mam
 | [Data dictionary](data/README.md) | The 11 PaySim variables and the data source |
 | [Progress log](docs/progress_log.md) | Weekly progress |
 | [AI-use statement](docs/ai_use_statement.md) | Which AI tools we used and how we checked the output |
+| [Final report](docs/final_report.md) | The final report (course Appendix D structure); build the PDF with the commands in the "Final report" section below |
+| [Traceability](docs/traceability.md) and [number audit](docs/number_audit.md) | Requirement to code to test table; where every number of the report comes from |
+| [Testing](docs/testing.md) | The three test levels and the review agents |
 
 ## Data
 
@@ -151,7 +154,7 @@ python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/
 
 The file holds only aggregates plus a `meta` block (input file name, row count, sha256 of the input, date, git commit, versions). Writing to the shipped path needs an input of at least 1,000,000 rows (`--allow-small` is for test runs only), and the tool refuses `train_sample.csv`, `test_natural.csv` and `console_range.csv`. The method and the limits are in [`docs/statistics.md`](docs/statistics.md), Section 5. Do not commit a `statistics.json` made from a small or synthetic file.
 
-Limits: one shared password and no analyst name (the API stores no analyst identity yet); a wrong password waits one second, but there is no rate limit and no lock-out, so parallel guesses are not slowed; a session ends 8 hours after the last page request and is a signed cookie (logging out removes the cookie in that browser, it cannot cancel a copy); a model version with a space or other unusual character in its name is skipped when the console picks the default version and cannot be opened with `?version=` (use names like `nb-v4`); a typed prediction of another model version becomes the default queue, so use `?version=`; there is no HTTPS in the app, put a reverse proxy in front of it. PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud. The threshold page counts only steps 1 to 250 (the console range), whatever the database holds.
+Limits: one shared password and no analyst name (the API stores no analyst identity yet); a wrong password waits one second, but there is no rate limit and no lock-out, so parallel guesses are not slowed; a session ends 8 hours after the last page request and is a signed cookie (logging out removes the cookie in that browser, it cannot cancel a copy); a model version with a space or other unusual character in its name is skipped when the console picks the default version and cannot be opened with `?version=` (use names like `nb-v4`); a typed prediction of another model version becomes the default queue, so use `?version=` (there is no version picker); there is no HTTPS in the app, put a reverse proxy in front of it. PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud. The threshold page counts only steps 1 to 250 (the console range), whatever the database holds.
 
 
 ## Web API (scoring)
@@ -351,6 +354,19 @@ By default it reads `./data/processed/console_range.csv`; set `SHUBHA_INPUT_FILE
 The containers run as a non-root user with a read-only file system, no extra Linux capabilities and no new privileges. The API and the console each run one gunicorn worker with four threads (SQLite allows one writer at a time). Secrets are visible to anyone who can run `docker inspect` on your machine. `requirements-runtime.txt` lists what the image installs (the app's imports only); `requirements.txt` is the development set.
 
 CI builds the image and starts this stack with random secrets on every pull request (`docker` job in `.github/workflows/python-app.yml`).
+
+## Final report
+
+The final report is `docs/final_report.md` (the structure of the course guidelines, Appendix D; the main text is sections 1 to 11, the appendices follow). The PDF is not committed (`build/` is git-ignored). To build it, install `pandoc` and `wkhtmltopdf`, then from the project root:
+
+```bash
+mkdir -p build
+pandoc docs/final_report.md -f markdown -t html5 --standalone --embed-resources --resource-path=docs -c docs/report.css --metadata pagetitle="Shubha final report" -o build/final_report.html
+wkhtmltopdf --quiet --enable-local-file-access -s A4 -T 20mm -B 20mm -L 20mm -R 20mm --disable-smart-shrinking build/final_report.html build/final_report.pdf
+pdfinfo build/final_report.pdf | grep Pages
+```
+
+`docs/report.css` sets the 11 pt text size (it scales the page because the unpatched `wkhtmltopdf` build ignores `--zoom`). `docs/traceability.md` maps every requirement to its code and tests, and `docs/number_audit.md` says where each number of the report comes from. The screenshots in `docs/figures/` were made with the invented demo data set (not PaySim), except that the Statistics page reads the real-data file; each caption says so.
 
 ## Repository layout
 
