@@ -15,7 +15,7 @@ Safety
   A rerun is safe: rows that already have a prediction of the same --model-version are skipped.
 
 Usage (from the project root; the API must be running on the SAME database):
-    python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v2 --steps 1-24
+    python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v3 --steps 1-24
 
 Exit codes: 0 done, 1 stopped during the run, 2 bad arguments, missing key or API not reachable at the start.
 """
@@ -299,7 +299,7 @@ def main(argv=None) -> int:
                "Run one copy at a time: parallel runs could log the same transaction twice.")
     parser.add_argument("--db", required=True, help="the console database (the API must use the same file)")
     parser.add_argument("--api-url", required=True, help="API address, for example http://127.0.0.1:5000")
-    parser.add_argument("--model-version", required=True, help="the model version the API runs, for example nb-v2")
+    parser.add_argument("--model-version", required=True, help="the model version the API runs, for example nb-v3")
     parser.add_argument("--steps", required=True, help="steps to score, for example 5 or 1-24 (1 to 250)")
     parser.add_argument("--allow-remote", action="store_true", help="allow plain http to a non-local host")
     args = parser.parse_args(argv)

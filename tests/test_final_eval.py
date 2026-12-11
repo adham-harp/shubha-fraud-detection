@@ -52,10 +52,10 @@ def test_a_model_without_threshold_needs_one(setup, tmp_path):
 
 
 @pytest.mark.parametrize("text, expected", [
-    ("models/nb_v1.json:0.5", ("models/nb_v1.json", 0.5)),
-    ("models/nb_v2.json", ("models/nb_v2.json", None)),
-    (r"C:\models\nb_v2.json", (r"C:\models\nb_v2.json", None)),
-    (r"C:\models\nb_v1.json:0.5", (r"C:\models\nb_v1.json", 0.5)),
+    ("models/old_model.json:0.5", ("models/old_model.json", 0.5)),
+    ("models/nb_v3.json", ("models/nb_v3.json", None)),
+    (r"C:\models\nb_v3.json", (r"C:\models\nb_v3.json", None)),
+    (r"C:\models\old_model.json:0.5", (r"C:\models\old_model.json", 0.5)),
 ])
 def test_model_argument_parsing(text, expected):
     from shubha.ai.final_eval import parse_model_arg
@@ -108,7 +108,7 @@ def test_a_threshold_override_is_refused_for_a_model_that_has_a_saved_threshold(
             final_evaluation(csv, [(new, override)], runs_path=runs_path)
     assert load_runs(runs_path) == []  # refused before anything was scored
     assert final_evaluation(csv, [(new, None)], runs_path=runs_path)[0]["threshold"] == 0.6
-    assert final_evaluation(csv, [(old, 0.5)], runs_path=runs_path)[0]["threshold"] == 0.5  # nb-v1 style: allowed
+    assert final_evaluation(csv, [(old, 0.5)], runs_path=runs_path)[0]["threshold"] == 0.5  # an old file without a saved threshold: allowed
 
 
 def test_a_threshold_outside_0_1_is_refused_for_a_model_without_a_saved_threshold(setup, tmp_path):

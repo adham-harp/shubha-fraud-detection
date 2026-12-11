@@ -32,6 +32,8 @@ What the suite covers, by file:
 
 `test_scenarios_api.py` and `test_scenarios_data.py` hold the long scenarios: the full analyst workflow, an auth matrix over every route and method, seeded random fuzzing of the request bodies, concurrent decisions, broken databases and every combination of start-up settings.
 
+Tests that need a real saved model read `models/nb_v3.json`, the only model kept in the repository (nb-v1 and nb-v2 were retired on 2026-12-11; they stay in git history). The old file format (four features, no saved threshold) must still load, so those tests build tiny old-format models in `tmp_path` with the project's own code (`tests/old_models.py`). `test_repo_hygiene.py` checks that `models/nb_v3.json` is unchanged (a model file is never overwritten) and that the retired files do not come back.
+
 ## 2. Smoke test of the running API
 
 This checks the real server over HTTP, the way the analyst console will use it.
@@ -40,7 +42,7 @@ Terminal 1, start the API (use a development database, because the smoke test wr
 
 ```powershell
 $env:SHUBHA_DB="data/shubha.db"
-$env:SHUBHA_MODEL="models/nb_v2.json"
+$env:SHUBHA_MODEL="models/nb_v3.json"
 $env:SHUBHA_API_KEY="choose-a-long-secret-here"
 flask --app shubha.web.wsgi run
 ```

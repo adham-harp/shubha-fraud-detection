@@ -35,12 +35,12 @@ Measured on 6 Dec 2026 on the real data, with `python -m shubha.console_range --
 | 1 to 168 | 385,988 | 379 |
 | 1 to 250 (whole console range) | 649,903 | 566 |
 
-`shubha.console_range` read 1,272,524 rows and skipped 622,621 (the held-out range), which matches the 621,544 legitimate and 1,077 fraud rows of the held-out range above. Scoring through the API with `python -m shubha.replay_score ... --model-version nb-v2 --steps 1-2` took 5.2 ms per transaction (757 transactions, Linux, Python 3.10, API on the same machine). At that rate steps 1 to 72 take roughly 18 minutes and the whole range roughly an hour; the threshold slider needs enough fraud rows in the scored slice to mean anything.
+`shubha.console_range` read 1,272,524 rows and skipped 622,621 (the held-out range), which matches the 621,544 legitimate and 1,077 fraud rows of the held-out range above. Scoring through the API with `python -m shubha.replay_score ... --model-version nb-v2 --steps 1-2` took 5.2 ms per transaction (757 transactions, Linux, Python 3.10, API on the same machine; nb-v2 was retired from the repository on 2026-12-11, the current model is nb-v3). At that rate steps 1 to 72 take roughly 18 minutes and the whole range roughly an hour; the threshold slider needs enough fraud rows in the scored slice to mean anything.
 
 ## Effect on reported results
 
 The numbers in [`results.md`](results.md) were computed on the whole test set (steps 1 to 743), before this split was decided. From Phase 1 on, the final evaluation is reported on the held-out range, and `results.md` will say which range each number comes from.
 
-Phase 1 did this with `python -m shubha.ai.final_eval` (`evaluate_csv(..., step_range=(251, 743))`), after nb-v2 was frozen. On the held-out range the test set has 1,077 fraud and 621,544 legitimate rows (from the TP, FN, FP and TN counts of the `final-test-*` runs). The precision, recall and F1 for nb-v1 and nb-v2 on both ranges are in [`experiments.md`](experiments.md), section 2.
+Phase 1 did this with `python -m shubha.ai.final_eval` (`evaluate_csv(..., step_range=(251, 743))`), after nb-v2 was frozen. On the held-out range the test set has 1,077 fraud and 621,544 legitimate rows (from the TP, FN, FP and TN counts of the `final-test-*` runs). The precision, recall and F1 for nb-v1 and nb-v2 on both ranges are in [`experiments.md`](experiments.md), section 2. Those two models were retired from the repository on 2026-12-11 and can be recovered from git history (commit a441247, or `git log --all -- models/nb_v1.json`); their logged results stay in `experiments/runs.jsonl`.
 
 The held-out range has been scored three times: nb-v1 and nb-v2 in Phase 1, and nb-v3 after the feature search. The nb-v3 features were chosen on training data only, but after the nb-v1 test results (432 false alarms) were known, so the held-out range is not fully untouched for nb-v3. No further model may be scored on it.

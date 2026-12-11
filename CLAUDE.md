@@ -13,7 +13,7 @@ Shubha is a fraud-triage tool for mobile-wallet operators. It scores each transa
 - `src/shubha/run_console.py` (+ `run_console.bat`): one-command local demo (builds `data/console.db` if missing, starts the API with a random key, runs `replay_score`, starts the console, prints the run's password; Ctrl+C stops only what it started; logs in `data/run_logs/`).
 - `src/shubha/tracking.py` (experiment log in `experiments/runs.jsonl`), `replay.py` (play stored transactions in `step` order).
 - `notebooks/`: 00 inspection, 01 EDA, 02 statistics, 03 model results. `docs/`: requirements, design, ER diagram, rules, features, statistics, results, extras, reports.
-- `models/nb_v1.json`: first saved model (no threshold inside; use 0.5). `models/nb_v2.json`: same counts as nb-v1, threshold 0.5 saved inside. `models/nb_v3.json`: feature set v2 (`type`, `amount_band`, `orig_state`), threshold 0.9 saved inside. Each file records its feature set; scorers must use it. Never overwrite a model file; train a new version.
+- `models/nb_v3.json`: feature set v2 (`type`, `amount_band`, `orig_state`), threshold 0.9 saved inside. It is the only model kept in the repository: nb-v1 and nb-v2 were retired on 2026-12-11 and can be recovered from git history (commit a441247, or `git log --all -- models/nb_v1.json`); the loader still reads their old file format (4 features, no saved threshold). Each file records its feature set; scorers must use it. Never overwrite a model file; train a new version.
 - `experiments/runs.jsonl`: experiment log (tracked); `docs/experiments.md` tables come from it.
 - `docs/testing.md`: the three test levels (pytest, smoke test, by hand) and the review agents in `.claude/agents/` (plan-reviewer, test-designer, code-reviewer, security-reviewer, judge, Explore). Every task: plan review before coding, test-designer + code + security review after, judge before the commit.
 
@@ -27,11 +27,11 @@ python -m shubha.cleaning
 python -m shubha.sampling --input data/processed/clean.csv --out data/processed
 python -m shubha.db.load --input data/processed/train_sample.csv --db data/shubha.db   # refuses an existing DB; add --rebuild to delete and reload
 python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v4.json --version nb-v4   # --version is required; refuses an existing --out; add --features v2 for the 3-feature set
-$env:SHUBHA_MODEL="models/nb_v2.json"; $env:SHUBHA_DB="data/shubha.db"; $env:SHUBHA_API_KEY="a-long-secret-of-16+-chars"   # SHUBHA_THRESHOLD optional override
+$env:SHUBHA_MODEL="models/nb_v3.json"; $env:SHUBHA_DB="data/shubha.db"; $env:SHUBHA_API_KEY="a-long-secret-of-16+-chars"   # SHUBHA_THRESHOLD optional override
 flask --app shubha.web.wsgi run
 python -m shubha.console_range --out data/processed/console_range.csv   # steps 1-250 only; refuses an existing --out
 python -m shubha.db.load --input data/processed/console_range.csv --db data/console.db   # separate from data/shubha.db
-python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v2 --steps 1-24   # API must use the same console.db; one run at a time
+python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v3 --steps 1-24   # API must use the same console.db; one run at a time
 $env:SHUBHA_CONSOLE_SECRET="32+ random characters"; $env:SHUBHA_CONSOLE_PASSWORD="12+ characters"; $env:SHUBHA_CONSOLE_INSECURE_COOKIE="1"   # plus SHUBHA_DB and SHUBHA_API_KEY as for the API
 flask --app shubha.console.wsgi run --port 5001   # the analyst console
 python -m shubha.run_console   # or run_console.bat: API + scoring + console in one command (local demo)

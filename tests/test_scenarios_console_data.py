@@ -30,7 +30,7 @@ from shubha.web.app import create_app
 from shubha.web.settings import app_from_env
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = str(ROOT / "models" / "nb_v2.json")
+MODEL = str(ROOT / "models" / "nb_v3.json")
 KEY = "scenario-key-0123456789abcdef"
 COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
            "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud"]
@@ -249,7 +249,7 @@ def quiet_werkzeug():
     logger.disabled = old
 
 
-def score_cli(capsys, db, url, steps, version="nb-v2", extra=()):
+def score_cli(capsys, db, url, steps, version="nb-v3", extra=()):
     code = score_main(["--db", str(db), "--api-url", url, "--model-version", version, "--steps", steps, *extra])
     captured = capsys.readouterr()
     assert KEY not in captured.out + captured.err, "the API key was printed"
@@ -264,7 +264,7 @@ def range_cli(capsys, src, out):
     return code, captured.out, captured.err
 
 
-def valid_answer(version="nb-v2", verdict="NOT_FRAUD"):
+def valid_answer(version="nb-v3", verdict="NOT_FRAUD"):
     return json.dumps({"prediction_id": 1, "probability": 0.1, "verdict": verdict, "reasons": [],
                        "model_version": version}).encode()
 
@@ -317,18 +317,18 @@ def test_end_to_end_pipeline_pieces_two_versions_and_decisions(tmp_path, serve, 
         frauds += number(out, "FRAUD")
         assert number(out, "FRAUD") + number(out, "NOT_FRAUD") == number(out, "scored")
     assert (scored, skipped) == (20, 20)  # 1-3 and 4-10 scored 20 rows; 1-10 skipped all of them
-    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE model_version='nb-v2'") == [(20,)]
+    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE model_version='nb-v3'") == [(20,)]
 
     code, out, _ = score_cli(capsys, db, real.url, "1-250")
     assert code == 0 and number(out, "scored") == 480 and number(out, SKIPPED) == 20
     scored += number(out, "scored")
     frauds += number(out, "FRAUD")
 
-    # exactly one prediction per transaction for nb-v2, all linked; printed counts equal the database
+    # exactly one prediction per transaction for nb-v3, all linked; printed counts equal the database
     assert query(db, "SELECT COUNT(*), COUNT(DISTINCT transaction_id), SUM(transaction_id IS NULL) "
-                     "FROM predictions_log WHERE model_version='nb-v2'") == [(500, 500, 0)]
+                     "FROM predictions_log WHERE model_version='nb-v3'") == [(500, 500, 0)]
     assert scored == 500 and frauds > 0
-    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE verdict='FRAUD' AND model_version='nb-v2'") == [(frauds,)]
+    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE verdict='FRAUD' AND model_version='nb-v3'") == [(frauds,)]
 
     # second model version: independent, again exactly once per transaction
     code, out, _ = score_cli(capsys, db, fake.url, "1-250", version="fake-v1")
@@ -336,7 +336,7 @@ def test_end_to_end_pipeline_pieces_two_versions_and_decisions(tmp_path, serve, 
     code, out, _ = score_cli(capsys, db, fake.url, "1-250", version="fake-v1")
     assert code == 0 and number(out, "scored") == 0 and number(out, SKIPPED) == 500
     assert query(db, "SELECT model_version, COUNT(*), COUNT(DISTINCT transaction_id) FROM predictions_log "
-                     "GROUP BY model_version ORDER BY 1") == [("fake-v1", 500, 500), ("nb-v2", 500, 500)]
+                     "GROUP BY model_version ORDER BY 1") == [("fake-v1", 500, 500), ("nb-v3", 500, 500)]
 
     # nothing above step 250 reached the API or the database, and no label was sent
     for bucket in seen.values():
@@ -349,7 +349,7 @@ def test_end_to_end_pipeline_pieces_two_versions_and_decisions(tmp_path, serve, 
 
     # the FRAUD rows can now get an analyst decision, once
     fraud_ids = [r[0] for r in query(db, "SELECT prediction_id FROM predictions_log "
-                                          "WHERE verdict='FRAUD' AND model_version='nb-v2' ORDER BY 1")]
+                                          "WHERE verdict='FRAUD' AND model_version='nb-v3' ORDER BY 1")]
 
     def post(body):
         req = urllib.request.Request(real.url + "/decisions", data=json.dumps(body).encode(), method="POST",
@@ -541,16 +541,16 @@ def test_written_text_is_kept_exactly_as_read(tmp_path, capsys):
 
 @pytest.mark.parametrize("answer", [
     b"{}", b"[]", b"null", b'"text"', b"123", b"\xff\xfe", b"",
-    b'{"model_version": "nb-v2"}',
+    b'{"model_version": "nb-v3"}',
     b'{"verdict": "FRAUD"}',
-    b'{"model_version": "nb-v2", "verdict": "fraud"}',
-    b'{"model_version": "nb-v2", "verdict": null}',
-    b'{"model_version": "nb-v2", "verdict": ["FRAUD"]}',
-    b'{"model_version": "nb-v2", "verdict": {"a": 1}}',
-    b'{"model_version": ["nb-v2"], "verdict": "FRAUD"}',
+    b'{"model_version": "nb-v3", "verdict": "fraud"}',
+    b'{"model_version": "nb-v3", "verdict": null}',
+    b'{"model_version": "nb-v3", "verdict": ["FRAUD"]}',
+    b'{"model_version": "nb-v3", "verdict": {"a": 1}}',
+    b'{"model_version": ["nb-v3"], "verdict": "FRAUD"}',
     b'{"model_version": null, "verdict": "FRAUD"}',
     b'{"model_version": "NB-V2", "verdict": "FRAUD"}',
-    b'{"model_version": "nb-v2 ", "verdict": "FRAUD"}',
+    b'{"model_version": "nb-v3 ", "verdict": "FRAUD"}',
 ])
 def test_200_with_unusable_body_stops_cleanly(tmp_path, stub, capsys, answer):
     db = tiny_db(tmp_path)
@@ -831,7 +831,7 @@ def test_keys_http_cannot_carry_fail_cleanly(tmp_path, stub, capsys, monkeypatch
     db = tiny_db(tmp_path)
     monkeypatch.setenv("SHUBHA_API_KEY", bad_key)
     server = stub(score=lambda b, h: (200, valid_answer()))
-    code = score_main(["--db", str(db), "--api-url", server.url, "--model-version", "nb-v2", "--steps", "1-2"])
+    code = score_main(["--db", str(db), "--api-url", server.url, "--model-version", "nb-v3", "--steps", "1-2"])
     captured = capsys.readouterr()
     assert code in (1, 2)
     assert "Traceback" not in captured.err and bad_key not in captured.out + captured.err
@@ -841,7 +841,7 @@ def test_keys_http_cannot_carry_fail_cleanly(tmp_path, stub, capsys, monkeypatch
 def test_key_echoed_back_by_the_api_is_not_printed(tmp_path, stub, capsys):
     db = tiny_db(tmp_path)
     server = stub(score=lambda b, h: (401, json.dumps({"error": "bad header: " + h["Authorization"]}).encode()))
-    code = score_main(["--db", str(db), "--api-url", server.url, "--model-version", "nb-v2", "--steps", "1-2"])
+    code = score_main(["--db", str(db), "--api-url", server.url, "--model-version", "nb-v3", "--steps", "1-2"])
     captured = capsys.readouterr()
     assert code == 1
     assert KEY not in captured.out + captured.err

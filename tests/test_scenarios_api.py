@@ -13,6 +13,7 @@ import pytest
 from shubha.db.load import load_csv
 from shubha.replay import replay
 from shubha.web.settings import ConfigError, app_from_env
+from tests.old_models import write_v1_model
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "models"
@@ -47,11 +48,18 @@ def write_csv(path):
     return path
 
 
+def old_style_model(tmp_path):
+    """The repository keeps only models/nb_v3.json. The old format (4 features, threshold 0.5 saved inside, like the
+    retired nb-v2) is built in tmp_path with the project's own code, so the API is still tested with both."""
+    return write_v1_model(tmp_path / "nb_v2.json", version="nb-v2", threshold=0.5)
+
+
 def make_env(tmp_path, model="nb_v2", **extra):
     csv_path = write_csv(tmp_path / "tiny.csv")
     db = tmp_path / "shubha.db"
     load_csv(csv_path, db)
-    env = {"SHUBHA_DB": str(db), "SHUBHA_MODEL": str(MODELS / f"{model}.json"), "SHUBHA_API_KEY": KEY}
+    model_path = MODELS / f"{model}.json" if model == "nb_v3" else old_style_model(tmp_path)
+    env = {"SHUBHA_DB": str(db), "SHUBHA_MODEL": str(model_path), "SHUBHA_API_KEY": KEY}
     env.update(extra)
     return env
 
@@ -77,7 +85,7 @@ def client(env):
 
 @pytest.fixture
 def plain(tmp_path):
-    """One nb_v2 environment for tests that do not depend on the model."""
+    """One old-style (4-feature, nb-v2 format) environment for tests that do not depend on the model."""
     env = make_env(tmp_path)
     return env, app_from_env(env).test_client()
 
@@ -785,7 +793,8 @@ def settings_options(tmp_path):
     return {
         "SHUBHA_MODEL": {"unset": None, "blank": "  ", "missing": str(tmp_path / "gone.json"),
                          "folder": str(tmp_path / "folder"), "garbage": write_garbage(tmp_path / "bad.json"),
-                         "v1": str(MODELS / "nb_v1.json"), "v2": str(MODELS / "nb_v2.json"),
+                         "v1": str(write_v1_model(tmp_path / "nb_v1.json", version="nb-v1")),  # old format: no saved threshold
+                         "v2": str(old_style_model(tmp_path)),    # old format: threshold 0.5 saved inside
                          "v3": str(MODELS / "nb_v3.json")},
         "SHUBHA_THRESHOLD": {"unset": None, "blank": " ", "word": "abc", "comma": "0,5", "nan": "nan", "inf": "inf",
                              "negative": "-0.1", "above": "1.01", "zero": "0", "one": "1", "spaced": " 0.4 "},

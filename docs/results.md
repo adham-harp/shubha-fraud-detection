@@ -29,9 +29,9 @@ Training and saving the model:
 python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v4.json --version nb-v4
 ```
 
-(`nb_v1.json` already exists and the trainer never overwrites a model file, so use a new name; this page's numbers are those of `nb_v1.json`.)
+(The trainer never overwrites a model file, so always use a new name. This page's numbers are those of `nb_v1.json`, which was retired from the repository on 2026-12-11; the file can be recovered from git history, commit a441247 or `git log --all -- models/nb_v1.json`. The only model kept in the repository is `models/nb_v3.json`, see [`feature_search.md`](feature_search.md).)
 
-The seed defaults to 42. The threshold is selected using the training sample only: use the threshold with the best precision among those reaching at least 80% validation recall; if none reaches the goal, use the threshold with the best validation F1. The final model is fit on the complete training sample. The saved JSON is 1,503 bytes and records model version `nb-v1`.
+The seed defaults to 42. The threshold is selected using the training sample only: use the threshold with the best precision among those reaching at least 80% validation recall; if none reaches the goal, use the threshold with the best validation F1. The final model is fit on the complete training sample. The saved nb-v1 JSON was 1,503 bytes and recorded model version `nb-v1`.
 
 Run the notebook from the project root:
 

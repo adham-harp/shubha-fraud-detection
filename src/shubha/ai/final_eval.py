@@ -4,7 +4,7 @@ Each model is scored on the whole test set and on the held-out range (steps 251 
 see docs/data_split.md). Nothing here chooses or tunes anything; results are only logged.
 
     python -m shubha.ai.final_eval --test data/processed/test_natural.csv \
-        --model models/nb_v1.json:0.5 --model models/nb_v2.json
+        --model models/nb_v3.json
 """
 
 import argparse
@@ -21,7 +21,7 @@ SYSTEM = "Naive Bayes"
 def final_evaluation(test_path, models, runs_path=DEFAULT_PATH, chunksize: int = 50_000,
                      allow_repeat: bool = False) -> list:
     """models: list of (model_path, threshold or None for the threshold saved in the file).
-    A threshold may be given only for a file that has none saved (nb-v1: 0.5); it is refused otherwise.
+    A threshold may be given only for a file that has none saved (old files such as the retired nb-v1: 0.5); it is refused otherwise.
     Returns one row per (model, range) with the Naive Bayes and rules-only metrics.
 
     The test set is for ONE final look per model. If the log already holds a final-test run of the same
@@ -81,7 +81,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--test", required=True, help="natural-rate test CSV")
     parser.add_argument("--model", action="append", required=True, type=parse_model_arg,
-                        help="model JSON; path:threshold only for a file with no saved threshold, e.g. nb_v1.json:0.5 "
+                        help="model JSON; path:threshold only for a file with no saved threshold, e.g. old_model.json:0.5 "
                              "(repeat for each model)")
     parser.add_argument("--runs", default=str(DEFAULT_PATH))
     parser.add_argument("--allow-repeat", action="store_true",

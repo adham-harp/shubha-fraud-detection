@@ -54,8 +54,15 @@ def test_threshold_is_saved_inside_the_model_file(tmp_path):
         model.save(tmp_path / "bad.json")
 
 
-def test_model_file_without_a_threshold_still_loads():
-    from pathlib import Path
+def test_model_file_without_a_threshold_still_loads(tmp_path):
+    """The retired nb-v1 file had no threshold and no feature_set key; files in that format must still load."""
+    import json
 
-    old = NaiveBayes.load(Path(__file__).resolve().parents[1] / "models" / "nb_v1.json")  # nb-v1 has no threshold
-    assert old.model_version == "nb-v1" and old.threshold is None
+    from tests.old_models import write_v1_model
+
+    path = write_v1_model(tmp_path / "old_model.json")  # same format as the retired models/nb_v1.json
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert "threshold" not in saved and "feature_set" not in saved
+    old = NaiveBayes.load(path)
+    assert old.model_version == "nb-v1" and old.threshold is None and old.feature_set == "v1"
+    assert old.n_features_ == 4

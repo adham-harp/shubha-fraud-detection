@@ -71,7 +71,7 @@ Run these steps in order from the project root.
    ```bash
    python -m shubha.ai.train --train data/processed/train_sample.csv --out models/nb_v4.json --version nb-v4
    ```
-   `--features v2` trains on the three features `type`, `amount_band`, `orig_state` (`features_v2.py`); without it the four original features are used. `models/nb_v2.json` was made with the default features and `models/nb_v3.json` with `--features v2` (see `docs/experiments.md` and `docs/feature_search.md`). Each model file records its own feature set, and every scorer reads it from the file.
+   `--features v2` trains on the three features `type`, `amount_band`, `orig_state` (`features_v2.py`); without it the four original features are used. `models/nb_v3.json`, the only model kept in the repository, was made with `--features v2` (see `docs/experiments.md` and `docs/feature_search.md`). nb-v1 and nb-v2 used the four original features; they were retired from the repository on 2026-12-11 and can be recovered from git history (commit a441247, or `git log --all -- models/nb_v1.json`). Each model file records its own feature set, and every scorer reads it from the file.
    Then open `notebooks/03_model_results.ipynb` to compare never-fraud, the rules and Naive Bayes on the held-out test set. The results are explained in `docs/results.md`. Do not run that notebook from the top again: its scoring cell covers the whole test set, including the held-out range, and refuses to run unless `SHUBHA_ALLOW_TEST_SCORING=1` is set. Its last section only reads the logged `final-test-*` runs and shows nb-v1, nb-v2 and nb-v3 side by side.
 5. Create and load the database:
    ```bash
@@ -85,7 +85,7 @@ Run these steps in order from the project root.
 
 7. Start the scoring API (Windows PowerShell). Steps 4 and 5 must have run first:
    ```powershell
-   $env:SHUBHA_MODEL="models/nb_v1.json"; $env:SHUBHA_THRESHOLD="0.5"; $env:SHUBHA_DB="data/shubha.db"; $env:SHUBHA_API_KEY="choose-a-long-secret-here"
+   $env:SHUBHA_MODEL="models/nb_v3.json"; $env:SHUBHA_DB="data/shubha.db"; $env:SHUBHA_API_KEY="choose-a-long-secret-here"
    flask --app shubha.web.wsgi run
    ```
    The API checks these settings before it starts and stops with a clear message if the API key is missing or shorter than 16 characters, the threshold is not a number from 0 to 1, the model file is missing, or the database file does not exist (it never creates an empty database). It serves `GET /health` and `POST /score`. `POST /score` needs the header `Authorization: Bearer <SHUBHA_API_KEY>`; `GET /health` does not. Every authorised `POST /score` call writes one row to the `predictions_log` table. The analyst console (alert queue and decisions) is a separate app, see "Analyst console" below.
@@ -102,7 +102,7 @@ The analyst console shows real transactions from the console range only (steps 1
 ```bash
 python -m shubha.console_range --out data/processed/console_range.csv
 python -m shubha.db.load --input data/processed/console_range.csv --db data/console.db
-python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v2 --steps 1-24
+python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v3 --steps 1-24
 ```
 
 1. `shubha.console_range` reads `data/processed/test_natural.csv`, keeps only steps 1 to 250 and writes a new CSV. It refuses an input named `train_sample.csv` or `clean.csv` (also through a link), an existing output file and an output folder that does not exist, and a bad output never gets the final file name.
@@ -161,7 +161,7 @@ pip install -e .
 | --- | --- |
 | `SHUBHA_DB` | SQLite file, built by the loader (`python -m shubha.db.load ...`). Default `data/shubha.db`. Never commit it. |
 | `SHUBHA_MODEL` | Path of the trained Naive Bayes JSON file (written by `NaiveBayes.save`). Required. |
-| `SHUBHA_THRESHOLD` | Optional override of the threshold saved in the model file, a number from 0 to 1. `nb_v2.json` saves 0.5; `nb_v1.json` saves none, so it needs this variable. |
+| `SHUBHA_THRESHOLD` | Optional override of the threshold saved in the model file, a number from 0 to 1. `nb_v3.json` saves 0.9, so the variable can stay unset; an older model file without a saved threshold needs it. |
 | `SHUBHA_API_KEY` | Required secret for `POST /score` (at least 16 characters, no spaces). Callers send it as `Authorization: Bearer <key>`; a missing or wrong key gets `401 {"error": "Unauthorized"}` and nothing is scored or saved. `GET /health` needs no key. Keep it out of git. For local development only, `SHUBHA_ALLOW_NO_AUTH=1` starts the API without a key (a key, if set, always wins). |
 | `SHUBHA_TRUE_PRIOR` | Optional fraud rate (strictly between 0 and 1) for the prior correction of probabilities, e.g. `0.0012907`. Alerts do not change. See `docs/experiments.md`. |
 
@@ -171,7 +171,7 @@ Linux / macOS:
 
 ```bash
 export SHUBHA_DB=data/shubha.db
-export SHUBHA_MODEL=models/nb_v2.json
+export SHUBHA_MODEL=models/nb_v3.json
 export SHUBHA_API_KEY=choose-a-long-secret-here
 flask --app shubha.web.wsgi run
 ```
@@ -180,7 +180,7 @@ Windows PowerShell:
 
 ```powershell
 $env:SHUBHA_DB="data/shubha.db"
-$env:SHUBHA_MODEL="models/nb_v2.json"
+$env:SHUBHA_MODEL="models/nb_v3.json"
 $env:SHUBHA_API_KEY="choose-a-long-secret-here"
 flask --app shubha.web.wsgi run
 ```
@@ -217,11 +217,11 @@ curl -X POST http://127.0.0.1:5000/score \
 Successful answer (HTTP 200; the numbers depend on the trained model):
 
 ```json
-{"prediction_id": 17, "probability": 0.9920, "verdict": "FRAUD",
+{"prediction_id": 17, "probability": 0.9998, "verdict": "FRAUD",
  "reasons": ["Rule: The sender moved 99% to 100% of their balance in a transfer or cash-out.",
-             "Model: The sender moved 99% to 100% of their balance, emptying the account. This value is about 1,220 times more common among fraud than among legitimate transactions.",
-             "..."],
- "model_version": "nb-v2"}
+             "Model: The sender sent exactly their whole balance, emptying the account. This value is about 97,541 times more common among fraud than among legitimate transactions.",
+             "Model: The transaction is a TRANSFER to another account. This value is about 5.9 times more common among fraud than among legitimate transactions."],
+ "model_version": "nb-v3"}
 ```
 
 Reasons are labelled by source: `Rule:` for each rule that fired, then `Model:` for the feature values that raised the Naive Bayes score most (only when the model flags the transaction, so every alert has at least one reason).
@@ -248,7 +248,7 @@ curl -X POST http://127.0.0.1:5000/decisions \
 The body has exactly two fields: `prediction_id` (a whole number, 1 or more) and `decision` (exactly `"fraud"` or `"legitimate"`, in lower case). Successful answer (HTTP 200); `reviewed_at` is the UTC time of the decision, in the same `YYYY-MM-DD HH:MM:SS` format as `created_at`:
 
 ```json
-{"prediction_id": 17, "decision": "fraud", "reviewed_at": "2026-12-06 10:15:30", "model_version": "nb-v2"}
+{"prediction_id": 17, "decision": "fraud", "reviewed_at": "2026-12-06 10:15:30", "model_version": "nb-v3"}
 ```
 
 | Situation | Answer |

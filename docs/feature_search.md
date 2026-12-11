@@ -8,7 +8,7 @@ Scripts (run from the project root, on Windows or Linux): `python experiments/fe
 
 ## Question
 
-nb-v2 (Phase 1) gave exactly the same alerts as nb-v1, because the model has only 240 possible inputs and rebalancing the training data only moves the threshold. The limit is the features, so we searched for better ones.
+nb-v2 (Phase 1) gave exactly the same alerts as nb-v1, because the model has only 240 possible inputs and rebalancing the training data only moves the threshold. The limit is the features, so we searched for better ones. nb-v1 and nb-v2 were retired from the repository on 2026-12-11, so only `models/nb_v3.json` is kept; the two old files can be recovered from git history (commit a441247, or `git log --all -- models/nb_v1.json`), and every number about them on this page comes from `experiments/runs.jsonl`.
 
 ## Where the false alarms come from
 

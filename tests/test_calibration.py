@@ -9,7 +9,7 @@ from shubha.ai.calibration import TRAIN_POOL_PRIOR, correct_prior
 from shubha.ai.naive_bayes import NaiveBayes
 from shubha.web.scorer import ScoringModel
 
-MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "nb_v1.json"
+MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "nb_v3.json"
 TRAIN_PRIOR = 6_570 / 106_570
 
 
@@ -57,6 +57,8 @@ def test_scoring_model_verdicts_and_ranking_are_unchanged_by_the_correction():
     rows = [{"step": rng.randint(1, 743), "type": rng.choice(["TRANSFER", "CASH_OUT", "PAYMENT", "CASH_IN"]),
              "amount": 10 ** rng.uniform(1, 7), "oldbalanceOrg": rng.choice([0.0, 100.0, 5e4, 1e6]),
              "oldbalanceDest": rng.choice([0.0, 1e3, 1e6])} for _ in range(400)]
+    for row in rows:  # nb-v3 (feature set v2) also looks at how the sender's account was left
+        row["newbalanceOrig"] = rng.choice([0.0, row["oldbalanceOrg"], row["oldbalanceOrg"] * 0.3])
     raw = [plain.score_transaction(r)[0] for r in rows]
     fixed = [corrected.score_transaction(r)[0] for r in rows]
     assert [p >= plain.threshold for p in raw] == [p >= corrected.threshold for p in fixed]
