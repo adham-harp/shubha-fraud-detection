@@ -118,7 +118,7 @@ def test_about_ignores_query_text(client):
 
 def test_navigation_links_to_both_new_pages_after_the_threshold_link(client):
     html = client.get("/queue").get_data(as_text=True)
-    nav = re.search(r"<nav>(.*?)</nav>", html, re.S).group(1)
+    nav = re.search(r"<nav[^>]*>(.*?)</nav>", html, re.S).group(1)
     labels = re.findall(r">([^<]+)</a>", nav)
     assert labels == ["Alert queue", "Threshold", "Try the AI", "About"]
     assert 'href="/try"' in nav and 'href="/about"' in nav
@@ -134,7 +134,7 @@ def test_the_current_page_is_marked_in_the_navigation(client, path, label):
 
 def test_the_navigation_is_not_shown_before_login(db):
     html = make_console(db).get("/login").get_data(as_text=True)
-    assert "<nav>" not in html and "About" not in html
+    assert "<nav" not in html and 'href="/about"' not in html and 'href="/try"' not in html
 
 
 def test_the_queue_is_still_the_home_page_after_login(db):
