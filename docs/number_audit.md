@@ -10,8 +10,8 @@ Where a table cell is formatted differently from its source (for example `442,29
 
 | What | Command | Result |
 | --- | --- | --- |
-| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `6647 passed, 1 skipped, 4 xfailed in 221.57s (0:03:41)` (run on 2026-12-12) |
-| Test files | `ls tests/test_*.py \| wc -l` | 84 |
+| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `7177 passed, 1 skipped, 4 xfailed in 231.46s (0:03:51)` (run on 2026-12-12) |
+| Test files | `ls tests/test_*.py \| wc -l` | 90 |
 | Real data check | none | No IEEE-CIS number is written in any document: the check has not been run on the real tables (`docs/real_data.md`). The numbers of that page's method (70/15/15 split, 30 categories, 64 bins, 90% and 0.95 limits) are constants in `src/shubha/ai/real_data.py` and `gbm.py` |
 | Requirement counts | `grep -c '^\| FR' docs/requirements.md` and the same for `NFR` and `UC` | 13, 8, 9 |
 | Scoring time, nb-v3 | `python -m shubha.web.benchmark --model models/nb_v3.json --n 2000 --runs <scratch file>` (Linux sandbox, in-process; the repository's `runs.jsonl` was not touched) | n 2000, mean 0.0016917 s (1.69 ms), median 0.0015883 s, p95 0.002268 s (2.27 ms), max 0.0073955 s (7.40 ms), meets NFR4: True |
@@ -183,7 +183,7 @@ Performance and Evidence pages (phase 3): every figure is produced by the page c
 | Error analysis | 225 | 6.7 | `docs/error_analysis_tables.md` | found in the file |
 | Error analysis | 207 | 6.7 | `docs/error_analysis_tables.md` | found in the file |
 | Error analysis | misses by type 20 / 2; by state 13 / 7 / 2; no rule fired 4; very_high 18 | 6.7 | docs/error_analysis_tables.md slice tables (FN columns) | recomputed from the source |
-| System | 84 test files | 8.3 | ls tests/test_*.py | wc -l | command run on 2026-12-12 |
+| System | 90 test files | 8.3 | ls tests/test_*.py | wc -l | command run on 2026-12-12 |
 | System | 13 FR, 8 NFR, 9 UC | 7.1, 7.2 | grep -c '^| FR' / '^| NFR' / '^| UC' docs/requirements.md gave 13, 8, 9 | command run on 2026-12-11 |
 | System | 0.006565 | 8.3 (6.57 ms, nb-v2, Windows laptop) | `docs/experiments.md` | found in the file |
 | System | 5,000 rows | 8.2 | `README.md` | found in the file |
