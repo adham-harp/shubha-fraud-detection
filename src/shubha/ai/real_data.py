@@ -305,8 +305,11 @@ def run(transaction_path, identity_path, out, version, runs_path=None, allow_rep
     nb.threshold = float(best_f1_threshold(y_all[val].tolist(), nb_val.tolist()))
     progress("Training gradient boosting ...")
     model = GradientBoosting(model_version=version, feature_set="ieee-cis-v1", feature_names=names, **gbm_params)
-    model.fit(matrix[train], y_all[train], matrix[val], y_all[val], progress=lambda line: progress(
-        f"  tree {line['tree']}: train logloss {line['train_logloss']:.4f}, validation {line.get('val_logloss', 0):.4f}"))
+    def show(line):
+        progress(f"  tree {line['tree']}: train logloss {line['train_logloss']:.4f}, "
+                 f"validation {line.get('val_logloss', 0):.4f}")
+
+    model.fit(matrix[train], y_all[train], matrix[val], y_all[val], progress=show)
     gbm_val = model.predict_proba_array(matrix[val])
     model.threshold = float(best_f1_threshold(y_all[val].tolist(), gbm_val.tolist()))
 
