@@ -126,7 +126,7 @@ class GradientBoosting:
 
     # training --------------------------------------------------------------------------------------------------
     def fit(self, X, y, X_val=None, y_val=None, progress=None, progress_every=10):
-        """Train on X (rows x features, NaN allowed) and y (0/1). Early stopping and progress use the validation set only."""
+        """Train on X (rows x features, NaN allowed) and y (0/1); early stopping uses the validation set only."""
         X = as_matrix(X)
         y = np.asarray(y, dtype=np.float64)
         if len(X) != len(y) or len(y) == 0 or not np.isin(y, (0.0, 1.0)).all():
@@ -398,14 +398,18 @@ class GradientBoosting:
                 bad()
         n_feat = data["n_features"]
         names = data["feature_names"]
-        if not _is_int(n_feat) or not 1 <= n_feat <= MAX_FEATURES or not isinstance(names, list) or len(names) != n_feat:
+        if not _is_int(n_feat) or not 1 <= n_feat <= MAX_FEATURES:
+            bad()
+        if not isinstance(names, list) or len(names) != n_feat:
             bad()
         if any(not isinstance(s, str) or not 0 < len(s) <= MAX_STRING for s in names):
             bad()
         if data["classes"] != [0, 1] or any(_is_int(c) is False for c in data["classes"]):
             bad()
         counts = data["class_counts"]
-        if not isinstance(counts, dict) or set(counts) != {"0", "1"} or not all(_is_int(v) and v >= 0 for v in counts.values()):
+        if not isinstance(counts, dict) or set(counts) != {"0", "1"}:
+            bad()
+        if not all(_is_int(v) and v >= 0 for v in counts.values()):
             bad()
         if not _is_num(data["base_score"]):
             bad()
