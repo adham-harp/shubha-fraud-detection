@@ -84,16 +84,16 @@ def test_end_to_end_writes_model_report_and_three_runs(tables, tmp_path, capsys)
 
 def test_second_scoring_of_the_same_version_and_file_is_refused(tables, tmp_path, capsys):
     runs = tmp_path / "runs.jsonl"
-    assert cli(*tables, tmp_path / "a.json", runs=runs) == 0
-    assert cli(*tables, tmp_path / "b.json", runs=runs) == 2
-    assert "one look" in capsys.readouterr().err and not (tmp_path / "b.json").exists()
-    assert cli(*tables, tmp_path / "c.json", version="gbm-ieee-other", runs=runs) == 0
-    assert cli(*tables, tmp_path / "d.json", runs=runs, extra=["--allow-repeat"]) == 0
+    assert cli(*tables, tmp_path / "gbm_a.json", runs=runs) == 0
+    assert cli(*tables, tmp_path / "gbm_b.json", runs=runs) == 2
+    assert "one look" in capsys.readouterr().err and not (tmp_path / "gbm_b.json").exists()
+    assert cli(*tables, tmp_path / "gbm_c.json", version="gbm-ieee-other", runs=runs) == 0
+    assert cli(*tables, tmp_path / "gbm_d.json", runs=runs, extra=["--allow-repeat"]) == 0
     assert len(load_runs(runs)) == 9
 
 
 def test_existing_output_is_never_overwritten(tables, tmp_path, capsys):
-    out = tmp_path / "m.json"
+    out = tmp_path / "gbm_m.json"
     out.write_text("keep me")
     assert cli(*tables, out, runs=tmp_path / "r.jsonl") == 2
     assert out.read_text() == "keep me" and not (tmp_path / "r.jsonl").exists()
@@ -102,13 +102,13 @@ def test_existing_output_is_never_overwritten(tables, tmp_path, capsys):
 def test_out_inside_data_and_paysim_inputs_are_refused(tables, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "data").mkdir()
-    assert cli(*tables, tmp_path / "data" / "m.json", runs=tmp_path / "r.jsonl") == 2
+    assert cli(*tables, tmp_path / "data" / "gbm_m.json", runs=tmp_path / "r.jsonl") == 2
     assert cli(*tables, "data/m.json", runs=tmp_path / "r.jsonl") == 2
     processed = tmp_path / "data" / "processed"
     processed.mkdir()
     (processed / "train_sample.csv").write_text("a\n1\n")
-    assert cli(processed / "train_sample.csv", tables[1], tmp_path / "ok.json", runs=tmp_path / "r.jsonl") == 2
-    assert "PaySim" in capsys.readouterr().err and not (tmp_path / "ok.json").exists()
+    assert cli(processed / "train_sample.csv", tables[1], tmp_path / "gbm_ok.json", runs=tmp_path / "r.jsonl") == 2
+    assert "PaySim" in capsys.readouterr().err and not (tmp_path / "gbm_ok.json").exists()
 
 
 @pytest.mark.parametrize("mutate,text", [
@@ -122,9 +122,9 @@ def test_out_inside_data_and_paysim_inputs_are_refused(tables, tmp_path, monkeyp
 def test_bad_tables_are_refused_with_a_fixed_sentence(tables, tmp_path, capsys, mutate, text):
     t, i = tables
     mutate(pd.read_csv(t)).to_csv(t, index=False)
-    assert cli(t, i, tmp_path / "m.json", runs=tmp_path / "r.jsonl") == 2
+    assert cli(t, i, tmp_path / "gbm_m.json", runs=tmp_path / "r.jsonl") == 2
     err = capsys.readouterr().err
-    assert text in err and not (tmp_path / "m.json").exists() and not (tmp_path / "r.jsonl").exists()
+    assert text in err and not (tmp_path / "gbm_m.json").exists() and not (tmp_path / "r.jsonl").exists()
 
 
 def test_garbage_csv_is_refused_without_echoing_it(tmp_path, capsys):
@@ -132,7 +132,7 @@ def test_garbage_csv_is_refused_without_echoing_it(tmp_path, capsys):
     bad.write_bytes(b"\xff\xfe\x00SECRETSTUFF")
     ok = tmp_path / "ok.csv"
     ok.write_text("TransactionID\n1\n")
-    assert cli(bad, ok, tmp_path / "m.json", runs=tmp_path / "r.jsonl") == 2
+    assert cli(bad, ok, tmp_path / "gbm_m.json", runs=tmp_path / "r.jsonl") == 2
     assert "SECRETSTUFF" not in capsys.readouterr().err
 
 
@@ -142,11 +142,11 @@ def test_validation_and_test_never_leak_into_the_model_or_threshold(tmp_path):
     b = make_ieee(tmp_path, name="b", flip_test_labels=True)
     rep = {}
     for key, (t, i) in (("a", a), ("b", b)):
-        out = tmp_path / f"{key}.json"
+        out = tmp_path / f"gbm_{key}.json"
         assert cli(t, i, out, runs=tmp_path / f"{key}.jsonl") == 0
         rep[key] = json.loads(out.with_suffix(".report.json").read_text())
-    assert (tmp_path / "a.json").read_bytes().replace(b"gbm-ieee-t", b"") == \
-        (tmp_path / "b.json").read_bytes().replace(b"gbm-ieee-t", b"")
+    assert (tmp_path / "gbm_a.json").read_bytes().replace(b"gbm-ieee-t", b"") == \
+        (tmp_path / "gbm_b.json").read_bytes().replace(b"gbm-ieee-t", b"")
     assert rep["a"]["results"]["gbm"]["validation"] == rep["b"]["results"]["gbm"]["validation"]
     assert rep["a"]["results"]["nb"]["validation"]["threshold"] == rep["b"]["results"]["nb"]["validation"]["threshold"]
     assert rep["a"]["results"]["gbm"]["test"]["pr_auc"] != rep["b"]["results"]["gbm"]["test"]["pr_auc"]
@@ -162,8 +162,8 @@ def test_threshold_comes_from_validation_only(tables, tmp_path, monkeypatch):
         return real(y, p)
 
     monkeypatch.setattr(rd, "best_f1_threshold", spy)
-    assert cli(*tables, tmp_path / "m.json", runs=tmp_path / "r.jsonl") == 0
-    report = json.loads((tmp_path / "m.report.json").read_text())
+    assert cli(*tables, tmp_path / "gbm_m.json", runs=tmp_path / "r.jsonl") == 0
+    report = json.loads((tmp_path / "gbm_m.report.json").read_text())
     assert seen["calls"] == [report["rows"]["validation"]] * 2
 
 

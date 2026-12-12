@@ -219,7 +219,7 @@ Rows that the rules flag and the model does not: 225 rows, of which 18 are fraud
 
 ### 6.8 Real data check (IEEE-CIS): built, not run yet
 
-One model per dataset: besides Naive Bayes on PaySim the project has a gradient boosting model written from scratch and an offline pipeline for the real IEEE-CIS tables (`docs/real_data.md`). It splits by time, picks thresholds on validation data only and scores the test slice once. It has not been run on the real tables yet, so this report holds no IEEE-CIS number, and the dashboard block "Real data check" shows a fixed "not run yet" sentence. The feature choice may be informed by earlier look at similar data, which `docs/real_data.md` states.
+One model per dataset: besides Naive Bayes on PaySim the project has a gradient boosting model written from scratch and an offline pipeline for the real IEEE-CIS tables (`docs/real_data.md`). It splits by time, picks thresholds on validation data only and scores the test slice once. It has not been run on the real tables yet, so this report holds no IEEE-CIS number, and the dashboard block "Real data check" shows a fixed "not run yet" sentence. A throw-away script was run on the same IEEE-CIS file with the same time split, and its test-slice results were seen before this pipeline was written, so the feature choice may be informed by them and the result is not a fully clean test.
 
 ## 7 System design
 

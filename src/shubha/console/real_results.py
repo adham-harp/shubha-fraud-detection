@@ -18,8 +18,8 @@ SYSTEMS = (("real-ieee-never", "Never fraud"), ("real-ieee-nb", "Naive Bayes"), 
 RATIOS = ("pr_auc", "roc_auc", "precision", "recall", "f1", "top1pct_precision", "top1pct_recall", "fraud_rate")
 COUNTS = ("alerts", "rows", "fraud_rows")
 NOT_AVAILABLE = "not available"
-SEVERAL = ("More than one run set is logged, which means the test slice was looked at more than once. "
-           "Only the newest complete set is shown.")
+SEVERAL = ("More than one set of runs is logged, or a run was repeated. Check the test file and the version of each "
+           "set; only the newest complete set is shown.")
 
 
 class _Damaged(ValueError):
@@ -73,7 +73,7 @@ def load_real_results(path):
 
     Lines are grouped by (test file, version name). The newest complete group (all three systems) is shown; when no
     group is complete, the newest group is shown with the systems it has. Rows never mix two groups. "several" is
-    True when more than one group is logged, which means more than one look at a test slice.
+    True when more than one group is logged, a system appears twice in a group, or a line is marked as a repeat.
     """
     try:
         file = Path(path)
@@ -83,6 +83,7 @@ def load_real_results(path):
     except (OSError, ValueError, TypeError):
         return None
     labels = dict(SYSTEMS)
+    repeated = False
     groups = {}                                   # key -> {"last": line number, "rows": {name: row}}
     for number, line in enumerate(text.splitlines()):
         try:
@@ -98,6 +99,9 @@ def load_real_results(path):
             continue
         group = groups.setdefault(_group_key(record), {"last": number, "rows": {}})
         group["last"] = number
+        params = record.get("params")
+        if record["name"] in group["rows"] or (isinstance(params, dict) and params.get("repeat") is True):
+            repeated = True
         group["rows"][record["name"]] = row
     if not groups:
         return None
@@ -105,4 +109,4 @@ def load_real_results(path):
     chosen = max(complete or groups.values(), key=lambda g: g["last"])
     rows = [chosen["rows"][name] for name, _ in SYSTEMS if name in chosen["rows"]]
     return {"rows": rows, "test_rows": rows[-1]["rows"], "test_fraud": rows[-1]["fraud_rows"],
-            "several": len(groups) > 1}
+            "several": len(groups) > 1 or repeated}

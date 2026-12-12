@@ -58,7 +58,7 @@ def write(tmp_path, df, ident, name="a", **csv_kw):
 
 
 def go(tmp_path, t, i, version="v1", out=None, runs=True, **kw):
-    out = out or tmp_path / "out" / f"{version}.json"
+    out = out or tmp_path / "out" / f"gbm_{version}.json"
     out.parent.mkdir(exist_ok=True)
     runs_path = tmp_path / "runs.jsonl" if runs else None
     kw.setdefault("gbm_params", FAST)
@@ -107,7 +107,7 @@ def test_duplicate_transaction_ids_refused(tmp_path):
     df.loc[5, "TransactionID"] = df.loc[4, "TransactionID"]
     with pytest.raises(real_data.DataError, match="duplicate"):
         go(tmp_path, *write(tmp_path, df, ident))
-    assert not (tmp_path / "out" / "v1.json").exists()
+    assert not (tmp_path / "out" / "gbm_v1.json").exists()
 
 
 @pytest.mark.parametrize("col", ["TransactionID", "TransactionDT", "isFraud"])
@@ -425,8 +425,8 @@ def test_repeat_guard_same_version_and_file(tmp_path):
     t, i = write(tmp_path, df, ident)
     go(tmp_path, t, i)
     with pytest.raises(real_data.DataError, match="already scored"):
-        go(tmp_path, t, i, out=tmp_path / "out" / "other.json")
-    assert not (tmp_path / "out" / "other.json").exists()
+        go(tmp_path, t, i, out=tmp_path / "out" / "gbm_other.json")
+    assert not (tmp_path / "out" / "gbm_other.json").exists()
     assert len(load_runs(tmp_path / "runs.jsonl")) == 3
 
 
@@ -438,8 +438,8 @@ def test_repeat_guard_allows_new_version_other_file_and_flag(tmp_path):
     other = df.copy()
     other.loc[0, "TransactionAmt"] += 1.0                      # a different file: same version name is allowed
     t2, i2 = write(tmp_path, other, ident, name="other")
-    go(tmp_path, t2, i2, version="v1", out=tmp_path / "out" / "o3.json")
-    go(tmp_path, t, i, version="v1", out=tmp_path / "out" / "o4.json", allow_repeat=True)
+    go(tmp_path, t2, i2, version="v1", out=tmp_path / "out" / "gbm_o3.json")
+    go(tmp_path, t, i, version="v1", out=tmp_path / "out" / "gbm_o4.json", allow_repeat=True)
     assert len(load_runs(tmp_path / "runs.jsonl")) == 12
 
 
@@ -448,7 +448,7 @@ def test_repeat_guard_applies_to_nb_version_suffix(tmp_path):
     t, i = write(tmp_path, df, ident)
     go(tmp_path, t, i, version="v1")
     with pytest.raises(real_data.DataError, match="already scored"):
-        go(tmp_path, t, i, version="v1-nb", out=tmp_path / "out" / "z.json")
+        go(tmp_path, t, i, version="v1-nb", out=tmp_path / "out" / "gbm_z.json")
 
 
 def test_repeat_guard_survives_hostile_runs_lines(tmp_path):
@@ -472,7 +472,7 @@ def test_repeat_guard_with_junk_in_the_log(tmp_path):
 def test_existing_out_or_report_refused_and_untouched(tmp_path):
     df, ident = make_tables()
     t, i = write(tmp_path, df, ident)
-    out = tmp_path / "out" / "m.json"
+    out = tmp_path / "out" / "gbm_m.json"
     out.parent.mkdir()
     out.write_text("keep")
     with pytest.raises(FileExistsError):
@@ -491,7 +491,7 @@ def test_refusals_write_nothing(tmp_path):
     t, i = write(tmp_path, df, ident)
     with pytest.raises(real_data.DataError):
         go(tmp_path, t, i)
-    assert not (tmp_path / "out" / "v1.json").exists() and not (tmp_path / "runs.jsonl").exists()
+    assert not (tmp_path / "out" / "gbm_v1.json").exists() and not (tmp_path / "runs.jsonl").exists()
 
 
 def test_paysim_named_inputs_in_data_processed_refused(tmp_path):
@@ -508,7 +508,7 @@ def test_out_inside_data_refused_relative_and_absolute(tmp_path, monkeypatch):
     t, i = write(tmp_path, df, ident)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "data").mkdir()
-    for out in (tmp_path / "data" / "m.json", "data/m.json", "data/sub/../m.json"):
+    for out in (tmp_path / "data" / "gbm_m.json", "data/gbm_m.json", "data/sub/../gbm_m.json"):
         with pytest.raises(real_data.DataError, match="outside the data folder"):
             real_data.run(t, i, out, "vx", runs_path=None, progress=lambda m: None)
     assert not any((tmp_path / "data").iterdir())
@@ -598,15 +598,15 @@ def test_cli_success_and_exit_codes(tmp_path, capsys):
     (tmp_path / "out").mkdir()
     base = ["--dataset", "ieee-cis", "--transaction", str(t), "--identity", str(i), "--version", "c1",
             "--runs", str(tmp_path / "runs.jsonl"), "--n-trees", "3", "--max-depth", "2"]
-    assert train_real.main(base + ["--out", str(tmp_path / "out" / "c1.json")]) == 0
+    assert train_real.main(base + ["--out", str(tmp_path / "out" / "gbm_c1.json")]) == 0
     assert "Done." in capsys.readouterr().out
-    assert train_real.main(base + ["--out", str(tmp_path / "out" / "c2.json")]) == 2     # repeat guard
+    assert train_real.main(base + ["--out", str(tmp_path / "out" / "gbm_c2.json")]) == 2     # repeat guard
     err = capsys.readouterr().err
     assert err.startswith("Refused:") and "Traceback" not in err
-    assert train_real.main(base + ["--out", str(tmp_path / "out" / "c1.json")]) == 2     # exists
-    assert train_real.main(base + ["--out", str(tmp_path / "out" / "c3.json"), "--allow-repeat"]) == 0
+    assert train_real.main(base + ["--out", str(tmp_path / "out" / "gbm_c1.json")]) == 2     # exists
+    assert train_real.main(base + ["--out", str(tmp_path / "out" / "gbm_c3.json"), "--allow-repeat"]) == 0
     assert train_real.main(["--dataset", "ieee-cis", "--transaction", "/nope", "--identity", "/nope",
-                            "--out", str(tmp_path / "out" / "c4.json"), "--version", "x"]) == 2
+                            "--out", str(tmp_path / "out" / "gbm_c4.json"), "--version", "x"]) == 2
 
 
 @pytest.mark.parametrize("argv", [[], ["--dataset", "paysim"], ["--dataset", "ieee-cis"]])
@@ -620,7 +620,7 @@ def test_cli_hostile_n_trees_gives_refusal_not_traceback(tmp_path, capsys):
     df, ident = make_tables()
     t, i = write(tmp_path, df, ident)
     code = train_real.main(["--dataset", "ieee-cis", "--transaction", str(t), "--identity", str(i),
-                            "--out", str(tmp_path / "m.json"), "--version", "q", "--runs",
+                            "--out", str(tmp_path / "gbm_m.json"), "--version", "q", "--runs",
                             str(tmp_path / "r.jsonl"), "--n-trees", "-5"])
     assert code == 2 and "Traceback" not in capsys.readouterr().err
-    assert not (tmp_path / "m.json").exists()
+    assert not (tmp_path / "gbm_m.json").exists()

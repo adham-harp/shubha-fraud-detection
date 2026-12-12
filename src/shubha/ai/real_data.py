@@ -11,6 +11,7 @@ Rules kept here:
     learned from train and validation only. The test slice is scored once per run.
   * Only train and validation rows decide anything; the test labels are read only to count the final metrics.
 """
+import gc
 import hashlib
 import json
 import math
@@ -62,10 +63,45 @@ def _header(path) -> list:
         raise DataError("A table could not be read as a CSV file.") from None
 
 
-def read_tables(transaction_path, identity_path, chunksize: int = 100_000):
+def _v_in_header(path) -> list:
+    """The V columns the transaction table has, in the table's own order of the V list."""
+    header = set(_header(path))
+    return [c for c in V_COLUMNS if c in header]
+
+
+def _read_chunked(path, cols, chunksize):
+    """Read the chosen columns in chunks. Numbers are float32; text columns are stored as category codes, so a
+    value is kept once and not once per row."""
+    text = [c for c in cols if c in CATEGORICAL]
+    dtypes = {c: "float32" for c in cols if c in NUMERIC or c in V_COLUMNS}
+    dtypes.update({c: str for c in text})
+    dtypes["TransactionID"] = "int64"
+    vocab = {c: {} for c in text}
+    pieces, codes = [], {c: [] for c in text}
+    try:
+        for chunk in pd.read_csv(path, usecols=cols, chunksize=chunksize, on_bad_lines="error", low_memory=False,
+                                 dtype={k: v for k, v in dtypes.items() if k in cols}):
+            for c in text:
+                table = vocab[c]
+                for value in chunk[c].dropna().unique():
+                    table.setdefault(value, len(table))
+                codes[c].append(chunk[c].map(table).fillna(-1).astype("int32").to_numpy())
+            pieces.append(chunk.drop(columns=text))
+    except (ValueError, pd.errors.ParserError, UnicodeDecodeError, OSError):
+        raise DataError("A table has values that do not match the expected types.") from None
+    frame = pd.concat(pieces, ignore_index=True)
+    del pieces
+    for c in text:
+        frame[c] = pd.Categorical.from_codes(np.concatenate(codes[c]), categories=list(vocab[c]))
+    return frame
+
+
+def read_tables(transaction_path, identity_path, chunksize: int = 20_000, include_v: bool = True):
     """Read both tables in chunks (float32 numbers) and LEFT-join identity onto transactions.
 
     Returns (frame, skipped_columns, has_identity array). Transaction ids that exist only in identity are ignored.
+    With include_v=False the V columns are not read (the pipeline streams them later, see stream_v_rule); they are
+    still listed as skipped when the table does not have them.
     """
     t_cols = _header(transaction_path)
     i_cols = _header(identity_path)
@@ -75,23 +111,13 @@ def read_tables(transaction_path, identity_path, chunksize: int = 100_000):
     if "TransactionID" not in i_cols:
         raise DataError("The identity table is missing the column TransactionID.")
     wanted = set(NUMERIC) | set(CATEGORICAL) | set(V_COLUMNS) | {"TransactionAmt"}
-    t_use = [c for c in t_cols if c in REQUIRED or c in wanted]
+    skip_v = set() if include_v else set(V_COLUMNS)
+    t_use = [c for c in t_cols if c in REQUIRED or (c in wanted and c not in skip_v)]
     i_use = [c for c in i_cols if c == "TransactionID" or (c in wanted and c not in t_cols)]
     skipped = sorted(c for c in wanted if c not in t_cols and c not in i_cols)
 
-    def dtypes(cols):
-        return {c: "float32" for c in cols if c in NUMERIC or c in V_COLUMNS}
-
-    def read(path, cols):
-        try:
-            parts = pd.read_csv(path, usecols=cols, chunksize=chunksize, on_bad_lines="error", low_memory=False,
-                                dtype={**dtypes(cols), "TransactionID": "int64"})
-            return pd.concat(list(parts), ignore_index=True)
-        except (ValueError, pd.errors.ParserError, UnicodeDecodeError, OSError):
-            raise DataError("A table has values that do not match the expected types.") from None
-
-    trans = read(transaction_path, t_use)
-    ident = read(identity_path, i_use)
+    trans = _read_chunked(transaction_path, t_use, chunksize)
+    ident = _read_chunked(identity_path, i_use, chunksize)
     if trans["TransactionID"].duplicated().any():
         raise DataError("The transaction table has duplicate TransactionID values.")
     ident = ident.drop_duplicates("TransactionID", keep="first")
@@ -103,6 +129,7 @@ def read_tables(transaction_path, identity_path, chunksize: int = 100_000):
         raise DataError("isFraud must be 0 or 1 on every row.")
     trans["TransactionDT"], trans["isFraud"] = dt.astype("float64"), labels.astype("int8")
     merged = trans.merge(ident.assign(_has_identity=1), on="TransactionID", how="left")
+    del trans, ident
     has_identity = merged.pop("_has_identity").fillna(0).astype("int8").to_numpy()
     for col in [c for c in merged.columns if c in NUMERIC or c in V_COLUMNS]:
         values = merged[col].to_numpy()
@@ -114,6 +141,66 @@ def read_tables(transaction_path, identity_path, chunksize: int = 100_000):
             else:                                               # a few infinite values count as missing
                 merged[col] = np.where(infinite, np.nan, values).astype(values.dtype)
     return merged, sorted(skipped), has_identity
+
+
+def _v_chunks(path, columns, chunksize):
+    """Yield the chosen V columns of each chunk as a float32 array (infinite values become NaN) with a flag array
+    saying which cells were infinite."""
+    try:
+        for chunk in pd.read_csv(path, usecols=columns, chunksize=chunksize, on_bad_lines="error", low_memory=False,
+                                 dtype="float32"):
+            values = chunk[columns].to_numpy(dtype=np.float32, copy=True)
+            infinite = np.isinf(values)
+            values[infinite] = np.nan
+            yield values, infinite
+    except (ValueError, pd.errors.ParserError, UnicodeDecodeError, OSError):
+        raise DataError("A table has values that do not match the expected types.") from None
+
+
+def stream_v_rule(transaction_path, train_pos, n_rows, chunksize: int = 20_000):
+    """The V-column rule of select_v_columns, applied while streaming the V columns chunk by chunk.
+
+    Only the TRAIN rows decide. Memory stays at one chunk plus the 50,000-row sample. Returns (kept columns,
+    all-infinite columns that were left out). The answer equals select_v_columns on the full frame.
+    """
+    cols = _v_in_header(transaction_path)
+    if not cols:
+        return [], []
+    is_train = np.zeros(n_rows, dtype=bool)
+    is_train[train_pos] = True
+    slot = np.full(n_rows, -1, dtype=np.int64)
+    sample_pos = np.asarray(train_pos)[:V_CORR_ROWS]
+    slot[sample_pos] = np.arange(len(sample_pos))
+    sample = np.full((len(sample_pos), len(cols)), np.nan, dtype=np.float32)
+    missing = np.zeros(len(cols), dtype=np.int64)
+    finite = np.zeros(len(cols), dtype=np.int64)
+    saw_inf = np.zeros(len(cols), dtype=bool)
+    offset = 0
+    for values, infinite in _v_chunks(transaction_path, cols, chunksize):
+        rows = slice(offset, offset + len(values))
+        finite += np.isfinite(values).sum(axis=0)
+        saw_inf |= infinite.any(axis=0)
+        missing += np.isnan(values[is_train[rows]]).sum(axis=0)
+        wanted = slot[rows] >= 0
+        sample[slot[rows][wanted]] = values[wanted]
+        offset += len(values)
+    if offset != n_rows:
+        raise DataError("The transaction table changed while it was being read.")
+    all_infinite = [c for c, f, i in zip(cols, finite, saw_inf) if f == 0 and i]
+    usable = [j for j, c in enumerate(cols)
+              if c not in all_infinite and missing[j] / len(train_pos) <= V_MAX_MISSING]
+    return _v_core([cols[j] for j in usable], sample[:, usable]), all_infinite
+
+
+def fill_v_columns(transaction_path, kept, inverse, matrix, first_column, chunksize: int = 20_000):
+    """Stream the kept V columns into matrix[:, first_column:] (rows placed by inverse: file row -> matrix row)."""
+    if not kept:
+        return
+    offset = 0
+    for values, _ in _v_chunks(transaction_path, kept, chunksize):
+        rows = inverse[offset: offset + len(values)]
+        matrix[rows, first_column: first_column + len(kept)] = values
+        offset += len(values)
 
 
 # split -----------------------------------------------------------------------------------------------------------
@@ -157,21 +244,20 @@ def encode_categorical(series: pd.Series, categories: list) -> np.ndarray:
     return out
 
 
-def select_v_columns(frame: pd.DataFrame, train_pos: np.ndarray) -> list:
-    """V columns kept by a rule that looks at TRAIN rows only: under 90% missing, then drop |corr| above 0.95."""
-    cols = [c for c in V_COLUMNS if c in frame.columns]
-    train = frame.iloc[train_pos]
-    cols = [c for c in cols if train[c].isna().mean() <= V_MAX_MISSING]
+def _v_core(cols, sample) -> list:
+    """Drop constant columns, then greedily drop a column whose |corr| with a kept column is above the limit."""
     if not cols:
         return []
-    sample = train[cols].iloc[:V_CORR_ROWS].to_numpy(dtype=np.float64)
+    sample = np.array(sample, dtype=np.float64)                   # a private copy: it is filled in place below
     means = np.nanmean(sample, axis=0)
-    sample = np.where(np.isnan(sample), means, sample)
+    holes = np.isnan(sample)
+    sample[holes] = means[np.nonzero(holes)[1]]                  # fill in place: no second copy of the sample
+    del holes
     std = sample.std(axis=0)
     usable = [i for i in range(len(cols)) if std[i] > 0]
     if not usable:
         return []
-    corr = np.abs(np.corrcoef(sample[:, usable], rowvar=False))
+    corr = np.abs(np.corrcoef(sample if len(usable) == len(cols) else sample[:, usable], rowvar=False))
     kept = []
     for j in range(len(usable)):
         if all(corr[j, k] <= V_MAX_CORR for k in kept):
@@ -179,26 +265,47 @@ def select_v_columns(frame: pd.DataFrame, train_pos: np.ndarray) -> list:
     return [cols[usable[j]] for j in kept]
 
 
-def build_gbm_matrix(frame, has_identity, train_pos, categories, v_cols):
-    """(matrix float32, names) for the gradient boosting model; learned pieces come from train only."""
-    cols, names = [], []
+def select_v_columns(frame: pd.DataFrame, train_pos: np.ndarray) -> list:
+    """V columns kept by a rule that looks at TRAIN rows only: under 90% missing, then drop |corr| above 0.95."""
+    cols = [c for c in V_COLUMNS if c in frame.columns]
+    train = frame.iloc[train_pos]
+    cols = [c for c in cols if train[c].isna().mean() <= V_MAX_MISSING]
+    if not cols:
+        return []
+    return _v_core(cols, train[cols].iloc[:V_CORR_ROWS].to_numpy(dtype=np.float64))
+
+
+def _base_columns(frame, has_identity, categories):
+    """Yield (name, float64 column) for every non-V feature, one at a time."""
     dt = frame["TransactionDT"].to_numpy()
-    cols += [(dt // 3600) % 24, (dt // 86400) % 7, has_identity.astype(np.float64)]
-    names += ["hour", "weekday", "has_identity"]
+    yield "hour", (dt // 3600) % 24
+    yield "weekday", (dt // 86400) % 7
+    yield "has_identity", has_identity.astype(np.float64)
     for c in NUMERIC:
         if c in frame.columns:
-            cols.append(frame[c].to_numpy(dtype=np.float64))
-            names.append(c)
+            yield c, frame[c].to_numpy(dtype=np.float64)
     for c in CATEGORICAL:
         if c in frame.columns:
-            cols.append(encode_categorical(frame[c], categories[c]))
-            names.append(c + "_code")
-    for c in v_cols:
-        cols.append(frame[c].to_numpy(dtype=np.float64))
-        names.append(c)
-    matrix = np.empty((len(frame), len(cols)), dtype=np.float32)
-    for j, col in enumerate(cols):
-        matrix[:, j] = col
+            yield c + "_code", encode_categorical(frame[c], categories[c])
+
+
+def build_gbm_matrix(frame, has_identity, train_pos, categories, v_cols, order=None, extra=0):
+    """(matrix float32, names) for the gradient boosting model; learned pieces come from train only.
+
+    Without order the rows stay in file order and the V columns come from the frame. With order (file positions in
+    time order) the rows are written in that order and `extra` empty columns are left at the end for the streamed V
+    columns (the names then hold only the non-V features).
+    """
+    names = ["hour", "weekday", "has_identity"] + [c for c in NUMERIC if c in frame.columns] \
+        + [c + "_code" for c in CATEGORICAL if c in frame.columns]
+    width = len(names) + (extra if order is not None else len(v_cols))
+    matrix = np.empty((len(frame), width), dtype=np.float32)
+    for j, (_, col) in enumerate(_base_columns(frame, has_identity, categories)):
+        matrix[:, j] = col if order is None else col[order]
+    if order is None:
+        for j, c in enumerate(v_cols, start=len(names)):
+            matrix[:, j] = frame[c].to_numpy(dtype=np.float64)
+        names = names + list(v_cols)
     return matrix, names
 
 
@@ -210,24 +317,28 @@ def amount_edges(amounts: np.ndarray, bands: int = AMOUNT_BANDS) -> list:
     return sorted(set(float(e) for e in np.quantile(valid, np.linspace(0, 1, bands + 1)[1:-1])))
 
 
-def build_nb_rows(frame, has_identity, categories, edges) -> list:
-    """Readable text features for Naive Bayes: categories, an amount band, the hour and whether identity exists."""
-    n = len(frame)
+def build_nb_rows(frame, has_identity, categories, edges, positions=None) -> list:
+    """Readable text features for Naive Bayes: categories, an amount band, the hour and whether identity exists.
+
+    positions: build only these file rows (in this order); the default is every row.
+    """
+    pick = np.arange(len(frame)) if positions is None else np.asarray(positions)
     columns = []
     for c in NB_CATEGORICAL:
         if c in frame.columns:
-            raw = frame[c]
+            raw = frame[c].iloc[pick]
             known = set(categories[c])
+            text = raw.astype(str)
             values = np.where(raw.isna().to_numpy(), "missing",
-                              np.where(raw.astype(str).isin(known).to_numpy(), raw.astype(str).to_numpy(), OTHER))
+                              np.where(text.isin(known).to_numpy(), text.to_numpy(), OTHER))
             columns.append(values.tolist())
     if "TransactionAmt" in frame.columns:
-        amt = frame["TransactionAmt"].to_numpy(dtype=np.float64)
+        amt = frame["TransactionAmt"].to_numpy(dtype=np.float64)[pick]
         band = np.searchsorted(np.asarray(edges), amt, side="left")
         columns.append([("missing" if math.isnan(a) else f"band{b}") for a, b in zip(amt, band)])
-    columns.append([f"h{int(h)}" for h in (frame["TransactionDT"].to_numpy() // 3600) % 24])
-    columns.append(["id" if h else "no_id" for h in has_identity])
-    return [[col[i] for col in columns] for i in range(n)]
+    columns.append([f"h{int(h)}" for h in (frame["TransactionDT"].to_numpy()[pick] // 3600) % 24])
+    columns.append(["id" if h else "no_id" for h in has_identity[pick]])
+    return [list(row) for row in zip(*columns)]
 
 
 # metrics ---------------------------------------------------------------------------------------------------------
@@ -347,6 +458,9 @@ def check_paths(transaction_path, identity_path, out, runs_path, version, allow_
         if _in_paysim_folder(p):
             raise DataError("Files in data/raw and data/processed are PaySim files and cannot be used here; "
                             "this command is for the IEEE-CIS tables.")
+    if not re.fullmatch(r"gbm_[A-Za-z0-9._-]+\.json", out.name) or out.name.endswith(".report.json"):
+        raise DataError("The model file must be named gbm_<something>.json, for example models/gbm_ieee_v1.json "
+                        "(only such names are ignored by git).")
     if _in_data_folder(out):
         raise DataError("Write the model outside the data folder (for example into models/).")
     if os.path.lexists(out) or os.path.lexists(report):
@@ -401,32 +515,48 @@ def run(transaction_path, identity_path, out, version, runs_path=None, allow_rep
         _release(out)
         raise
     try:
-        return _run(transaction_path, identity_path, out, report_path, sha, version, runs_path, gbm_params, progress)
+        return _run(transaction_path, identity_path, out, report_path, sha, version, runs_path, gbm_params, progress,
+                    allow_repeat)
     except BaseException:
         _release(out)
         _release(report_path)
         raise
 
 
-def _run(transaction_path, identity_path, out, report_path, sha, version, runs_path, gbm_params, progress):
+def _run(transaction_path, identity_path, out, report_path, sha, version, runs_path, gbm_params, progress,
+         allow_repeat=False):
     progress("Reading the tables ...")
-    frame, skipped, has_identity = read_tables(transaction_path, identity_path)
+    frame, skipped, has_identity = read_tables(transaction_path, identity_path, include_v=False)
+    n_rows = len(frame)
     train, val, test = time_split(frame["TransactionDT"].to_numpy(), frame["TransactionID"].to_numpy())
     y_all = frame["isFraud"].to_numpy()
     for name, pos in (("train", train), ("validation", val)):
         if y_all[pos].sum() == 0 or y_all[pos].sum() == len(pos):
             raise DataError(f"The {name} slice needs both classes.")
     progress(f"Split: train {len(train)}, validation {len(val)}, test {len(test)} rows.")
-    train_frame = frame.iloc[train]
-    categories = {c: fit_categories(train_frame[c]) for c in CATEGORICAL if c in frame.columns}
-    v_cols = select_v_columns(frame, train)
-    edges = amount_edges(train_frame["TransactionAmt"].to_numpy(dtype=np.float64)) \
+    categories = {c: fit_categories(frame[c].iloc[train]) for c in CATEGORICAL if c in frame.columns}
+    edges = amount_edges(frame["TransactionAmt"].to_numpy(dtype=np.float64)[train]) \
         if "TransactionAmt" in frame.columns else []
-    matrix, names = build_gbm_matrix(frame, has_identity, train, categories, v_cols)
-    nb_rows = build_nb_rows(frame, has_identity, categories, edges)
+    progress("Choosing the V columns on the training rows ...")
+    v_cols, all_infinite = stream_v_rule(transaction_path, train, n_rows)
+    skipped = sorted(skipped + all_infinite)
+    order = np.concatenate([train, val, test])                       # file rows in time order
+    matrix, names = build_gbm_matrix(frame, has_identity, train, categories, v_cols, order=order, extra=len(v_cols))
+    inverse = np.empty(n_rows, dtype=np.int64)
+    inverse[order] = np.arange(n_rows)
+    fill_v_columns(transaction_path, v_cols, inverse, matrix, len(names))
+    names = names + v_cols
+    del inverse
+    y_sorted = y_all[order]
+    keep = set(NB_CATEGORICAL) | {"TransactionAmt", "TransactionDT", "TransactionID", "isFraud"}
+    frame = frame[[c for c in frame.columns if c in keep]]                  # the matrix has the rest
+    gc.collect()
+    cut1, cut2 = len(train), len(train) + len(val)
+    tr, va, te = slice(0, cut1), slice(cut1, cut2), slice(cut2, n_rows)
 
-    nb = NaiveBayes(model_version=version + "-nb").fit([nb_rows[i] for i in train], y_all[train].tolist())
-    nb_val = np.array(nb.predict_proba([nb_rows[i] for i in val]))
+    nb = NaiveBayes(model_version=version + "-nb").fit(build_nb_rows(frame, has_identity, categories, edges, train),
+                                                       y_all[train].tolist())
+    nb_val = np.array(nb.predict_proba(build_nb_rows(frame, has_identity, categories, edges, val)))
     nb.threshold = float(best_f1_threshold(y_all[val].tolist(), nb_val.tolist()))
     progress("Training gradient boosting ...")
     model = GradientBoosting(model_version=version, feature_set="ieee-cis-v1", feature_names=names, **gbm_params)
@@ -435,14 +565,14 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
         progress(f"  tree {line['tree']}: train logloss {line['train_logloss']:.4f}, "
                  f"validation {line.get('val_logloss', 0):.4f}")
 
-    model.fit(matrix[train], y_all[train], matrix[val], y_all[val], progress=show)
-    gbm_val = model.predict_proba_array(matrix[val])
+    model.fit(matrix[tr], y_sorted[tr], matrix[va], y_sorted[va], progress=show)
+    gbm_val = model.predict_proba_array(matrix[va])
     model.threshold = float(best_f1_threshold(y_all[val].tolist(), gbm_val.tolist()))
 
     # the one look at the test slice
     progress("Scoring the test slice (once) ...")
-    nb_test = np.array(nb.predict_proba([nb_rows[i] for i in test]))
-    gbm_test = model.predict_proba_array(matrix[test])
+    nb_test = np.array(nb.predict_proba(build_nb_rows(frame, has_identity, categories, edges, test)))
+    gbm_test = model.predict_proba_array(matrix[te])
     results = {
         "never": {"validation": never_fraud_metrics(y_all[val]), "test": never_fraud_metrics(y_all[test])},
         "nb": {"validation": score_metrics(y_all[val], nb_val, nb.threshold),
@@ -452,7 +582,8 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
     }
     dt = frame["TransactionDT"].to_numpy()
     report = {
-        "dataset": "ieee-cis", "model_version": version, "test_scored_once": True, "transaction_sha256": sha,
+        "dataset": "ieee-cis", "model_version": version, "test_scored_once": not allow_repeat,
+        "repeat": bool(allow_repeat),        "transaction_sha256": sha,
         "rows": {"train": int(len(train)), "validation": int(len(val)), "test": int(len(test))},
         "dt_ranges": {k: [float(dt[p].min()), float(dt[p].max())] for k, p in
                       (("train", train), ("validation", val), ("test", test))},
@@ -462,7 +593,7 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
         "results": results,
         "notes": ["Train, validation and test are consecutive in time; the origin of TransactionDT is unknown.",
                   "Thresholds and early stopping use the validation slice only.",
-                  "The test slice was scored once by this run.",
+                  "This run scored the test slice once; it is marked as a repeat if --allow-repeat was used.",
                   "The saved model file holds no categories or bin edges; they are in this report."],
     }
     if runs_path is not None:      # first: the look at the test slice is on record even if saving fails below
@@ -486,7 +617,8 @@ def log_results(runs_path, report, file_name, sha, version, gbm_params):
         val = report["results"][key]["validation"]
         params = {"dataset": "ieee-cis", "test_file": file_name, "test_sha256": sha,
                   "version_key": version_key(version), "split": "time 70/15/15", "rows": rows,
-                  "test_scored_once": True, "threshold": test.get("threshold"),
+                  "test_scored_once": not report["repeat"], "repeat": report["repeat"],
+                  "threshold": test.get("threshold"),
                   "validation_pr_auc": val.get("pr_auc"), "validation_roc_auc": val.get("roc_auc")}
         if key == "gbm":
             params["gbm_params"] = gbm_params

@@ -38,8 +38,8 @@ def late_only_tables(tmp_path):
 
 def test_nothing_learned_from_validation_or_test_rows(tmp_path):
     t, i, df = late_only_tables(tmp_path)
-    assert cli(t, i, tmp_path / "m.json", tmp_path / "r.jsonl") == 0
-    report = json.loads((tmp_path / "m.report.json").read_text())
+    assert cli(t, i, tmp_path / "gbm_m.json", tmp_path / "r.jsonl") == 0
+    report = json.loads((tmp_path / "gbm_m.report.json").read_text())
     assert "valonly.example" not in report["preprocessing"]["categories"]["P_emaildomain"]
     assert "V6" not in report["features"]
     frame, _, _ = rd.read_tables(t, i)
@@ -60,11 +60,11 @@ def test_saved_threshold_is_the_best_f1_threshold_on_validation(tmp_path, monkey
 
     monkeypatch.setattr(rd, "best_f1_threshold", spy)
     t, i = make_ieee(tmp_path)
-    assert cli(t, i, tmp_path / "m.json", tmp_path / "r.jsonl") == 0
-    report = json.loads((tmp_path / "m.report.json").read_text())
+    assert cli(t, i, tmp_path / "gbm_m.json", tmp_path / "r.jsonl") == 0
+    report = json.loads((tmp_path / "gbm_m.report.json").read_text())
     y, p, expected = calls[1]                                   # the second call is the gradient boosting model
     assert len(y) == report["rows"]["validation"]
-    assert load_model(tmp_path / "m.json").threshold == expected
+    assert load_model(tmp_path / "gbm_m.json").threshold == expected
     assert report["results"]["gbm"]["validation"]["threshold"] == expected
     assert expected == real(y, p)
 
@@ -177,12 +177,12 @@ def test_time_split_breaks_ties_by_transaction_id():
 def test_same_content_under_another_name_is_the_same_file_but_new_content_is_not(tmp_path):
     t, i = make_ieee(tmp_path)
     runs = tmp_path / "r.jsonl"
-    assert cli(t, i, tmp_path / "a.json", runs) == 0
+    assert cli(t, i, tmp_path / "gbm_a.json", runs) == 0
     copy = tmp_path / "copy.csv"
     shutil.copy(t, copy)
-    assert cli(copy, i, tmp_path / "b.json", runs) == 2                  # renamed copy: same hash, refused
-    assert cli(t, i, tmp_path / "c.json", runs, version="  GBM-IEEE-M ") == 2   # name compared stripped, lower-case
+    assert cli(copy, i, tmp_path / "gbm_b.json", runs) == 2                  # renamed copy: same hash, refused
+    assert cli(t, i, tmp_path / "gbm_c.json", runs, version="  GBM-IEEE-M ") == 2   # name compared stripped, lower-case
     other = pd.read_csv(t)
     other.loc[0, "TransactionAmt"] += 1
     other.to_csv(tmp_path / "other.csv", index=False)
-    assert cli(tmp_path / "other.csv", i, tmp_path / "d.json", runs) == 0
+    assert cli(tmp_path / "other.csv", i, tmp_path / "gbm_d.json", runs) == 0

@@ -90,3 +90,37 @@ def test_template_text_has_no_hard_coded_ieee_digits():
     block = text.split('id="real-data"', 1)[1].split("</section>")[0]
     plain = re.sub(r"\{[{%].*?[}%]\}|<[^>]+>|aria-label=\"[^\"]*\"", "", block).replace("F1", "")
     assert not re.search(r"\d", plain)
+
+
+def test_repeat_flag_and_a_system_logged_twice_both_raise_the_several_note(tmp_path):
+    plain = [line("real-ieee-never"), line("real-ieee-nb"), line()]
+    assert real_results.load_real_results(_write(tmp_path, "\n".join(plain) + "\n"))["several"] is False
+    twice = plain + [line()]
+    assert real_results.load_real_results(_write(tmp_path, "\n".join(twice) + "\n"))["several"] is True
+    flagged = json.loads(plain[2])
+    flagged["params"] = {"repeat": True}
+    found = real_results.load_real_results(_write(tmp_path, "\n".join(plain[:2] + [json.dumps(flagged)]) + "\n"))
+    assert found["several"] is True
+
+
+def test_cli_repeat_run_is_marked_and_the_page_shows_the_note(tmp_path):
+    from shubha.ai.train_real import main
+    from tests.ieee_fixture import make_ieee
+
+    t, i = make_ieee(tmp_path, n=800, name="rp")
+    runs = tmp_path / "runs.jsonl"
+    base = ["--dataset", "ieee-cis", "--transaction", str(t), "--identity", str(i), "--version", "gbm-rp",
+            "--runs", str(runs), "--n-trees", "5", "--max-depth", "2"]
+    assert main(base + ["--out", str(tmp_path / "gbm_one.json")]) == 0
+    assert main(base + ["--out", str(tmp_path / "gbm_two.json"), "--allow-repeat"]) == 0
+    records = [json.loads(x) for x in runs.read_text().splitlines()]
+    assert [r["params"]["repeat"] for r in records] == [False] * 3 + [True] * 3
+    assert [r["params"]["test_scored_once"] for r in records] == [True] * 3 + [False] * 3
+    assert json.loads((tmp_path / "gbm_two.report.json").read_text())["repeat"] is True
+    assert real_results.load_real_results(runs)["several"] is True
+    db = tmp_path / "d.db"
+    build_db(db, make_specs(7))
+    client = make_console(db, runs_log=runs)
+    login(client)
+    html = client.get("/dashboard?version=nb-t1").get_data(as_text=True)
+    assert real_results.SEVERAL in html
