@@ -111,3 +111,41 @@ def test_every_token_of_the_brief_is_defined_in_both_themes():
 
 def test_the_helper_matches_known_values():
     assert round(ratio("#000000", "#ffffff"), 2) == 21.0 and round(ratio("#777777", "#ffffff"), 2) == 4.48
+
+
+# ---------------------------------------------------------------- the colours of the cards, the case file, the pill
+
+def rule_colors(selector):
+    """(color token, background token or None) used by the CSS rule that has exactly this selector."""
+    found = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", CSS)
+    assert found, selector
+    body = found.group(1)
+    color = re.search(r"(?<![-\w])color:\s*var\(--([a-z0-9-]+)\)", body)
+    background = re.search(r"background:\s*var\(--([a-z0-9-]+)\)", body)
+    return (color.group(1) if color else "ink"), (background.group(1) if background else None)
+
+
+# (selector, the surface it sits on when it has no background of its own)
+NEW_RULES = [
+    (".pill", None), (".sortbar .on", None), (".button.case-link", "surface"), (".verdict.hit", "surface"),
+    (".history .role-title", "ground"), (".empty-line", "ground"), (".live-note", "ground"),
+]
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("selector, surface", NEW_RULES)
+def test_the_new_rules_reach_aa_on_the_surface_they_sit_on(theme, selector, surface):
+    colors = themes()[theme]
+    foreground, background = rule_colors(selector)
+    if background in (None, "transparent"):
+        background = surface
+    assert background is not None, selector
+    assert ratio(colors[foreground], colors[background]) >= 4.5, (theme, selector, foreground, background)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_case_file_verdict_and_the_empty_lines_also_read_on_the_card_and_the_page(theme):
+    colors = themes()[theme]
+    for foreground, background in (("alert", "surface"), ("alert", "ground"), ("muted", "surface"),
+                                   ("muted", "ground"), ("brand", "surface"), ("brand", "ground")):
+        assert ratio(colors[foreground], colors[background]) >= 4.5, (theme, foreground, background)

@@ -230,7 +230,7 @@ def test_a_failing_build_is_not_cached_and_does_not_block_the_next_request():
     assert cache.get("k", lambda: "ok") == "ok" and not cache.flights
 
 
-def test_made_up_versions_are_cached_and_bounded(tmp_path, monkeypatch):
+def test_made_up_versions_are_not_stored_and_cannot_push_the_real_entry_out(tmp_path, monkeypatch):
     _, client = make(tmp_path, [{"p": 0.97}])
     monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)
     monkeypatch.setattr(overview, "MAX_CACHE_ENTRIES", 5)
@@ -238,12 +238,29 @@ def test_made_up_versions_are_cached_and_bounded(tmp_path, monkeypatch):
     calls = []
     real = overview._build_overview
     monkeypatch.setattr(overview, "_build_overview", lambda *a: calls.append(a[1]) or real(*a))
+    assert "Transactions scored" in get(client, "/overview?version=nb-t1")       # the real version is stored
+    stored = set(overview._cache.entries)
+    assert stored
     for _ in range(3):
         assert "has no scored transactions" in get(client, "/overview?version=nb-unknown")
-    assert calls == ["nb-unknown"]                          # the answer "no such version" is cached too
+    assert calls.count("nb-unknown") == 3                   # an answer without any scored row is not kept (new)
     for n in range(40):
         get(client, f"/overview?version=nb-made-up-{n}")
-    assert len(overview._cache.entries) <= 5 and len(calls) == 41
+    assert set(overview._cache.entries) == stored           # the real entry is still there
+    assert len(calls) == 1 + 3 + 40
+    get(client, "/overview?version=nb-t1")
+    assert len(calls) == 1 + 3 + 40                         # and it is still served from the cache
+
+
+def test_the_cache_bound_still_holds_for_real_versions(tmp_path, monkeypatch):
+    rows = [{"p": 0.97, "version": f"nb-v{n}"} for n in range(9)]
+    _, client = make(tmp_path, rows)
+    monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)
+    monkeypatch.setattr(overview, "MAX_CACHE_ENTRIES", 5)
+    overview.clear_cache()
+    for n in range(9):
+        get(client, f"/overview?version=nb-v{n}")
+    assert len(overview._cache.entries) <= 5
 
 
 def test_a_decision_still_clears_the_cache_for_every_version(tmp_path, monkeypatch):
@@ -329,7 +346,10 @@ def test_headings_never_skip_a_level(tmp_path, path):
 def test_the_dashboard_chart_titles_are_h2(tmp_path):
     _, client = make(tmp_path, [{"p": 0.9}])
     html = get(client, "/dashboard")
-    assert re.findall(r"<h2>(\d)\. ", html) == ["1", "2", "3"] and "<h3" not in html
+    assert re.findall(r"<h2>([^<]+)</h2>", html) == [
+        "How many transactions need a person?", "How does the model compare with the simple rules?",
+        "When do the alerts happen?", "Which transaction types are fraud?",
+        "What probabilities does the model give?"] and "<h3" not in html
 
 
 # ---------------------------------------------------------------- CSS and template rules of the review

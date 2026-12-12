@@ -16,6 +16,7 @@ import threading
 import time
 from collections import OrderedDict
 from contextlib import closing
+from decimal import ROUND_HALF_UP, Decimal
 
 from flask import abort, render_template, request
 
@@ -31,6 +32,12 @@ EMPTY_COMMAND = ("python -m shubha.replay_score --db data/console.db --api-url h
 # geometry of the strips (viewBox units); bars sit on a baseline, an alert gets a cap above its bar
 PULSE_WIDTH, PULSE_HEIGHT, PULSE_BASE, PULSE_PLOT, PULSE_MIN, PULSE_CAP = 900, 180, 170, 148, 3.0, 6.0
 SPARK_WIDTH, SPARK_HEIGHT, SPARK_BASE, SPARK_PLOT, SPARK_MIN = 120, 32, 30, 28, 1.5
+EXPORT_COMMAND = ("python -m shubha.export_decisions --db data/console.db --model-version {version} "
+                  "--out decisions-{version}.csv")
+EXPORT_NOTE = (
+    "These decisions are made on rows of the test split (the console range). "
+    "If they are used for training, those rows are no longer unseen: use a fresh split, "
+    "or keep them out of any later final evaluation.")
 LOW, MID = 0.25, 0.6        # probability bands of the colour ramp for predictions that raised no alert
 
 
@@ -54,8 +61,12 @@ class _Cache:
             return hit
         return None
 
-    def get(self, key, build):
-        """The cached value for key, or the result of build() (only one thread builds a key at a time)."""
+    def get(self, key, build, keep=None):
+        """The cached value for key, or the result of build() (only one thread builds a key at a time).
+
+        keep(value) -> bool decides whether a built value is stored; None stores everything. A value that is not stored
+        is still returned, so made-up keys (for example a ?version= that has no rows) never push real entries out.
+        """
         with self.lock:
             hit = self._fresh(key)
             if hit is not None:
@@ -70,7 +81,7 @@ class _Cache:
             value = build()
             stamp = time.monotonic()                     # taken after the build: the answer is as old as its end
             with self.lock:
-                if generation == self.generation:        # clear_cache() ran meanwhile: the answer may be stale
+                if generation == self.generation and (keep is None or keep(value)):   # not after clear_cache()
                     self.entries[key] = (stamp, value)
                     self.entries.move_to_end(key)
                     while len(self.entries) > MAX_CACHE_ENTRIES:
@@ -82,9 +93,14 @@ class _Cache:
 
 _cache = _Cache()
 
+# CROSS JOIN fixes the order of the loops: SQLite walks the newest predictions (primary key, newest first) and looks
+# each transaction up by its primary key; planned from the transactions side it would read every transaction.
 RECENT_SQL = (
     "SELECT p.prediction_id, p.transaction_id, t.step, p.fraud_probability, p.verdict FROM predictions_log p "
-    "JOIN transactions t ON t.transaction_id = p.transaction_id "
+    "CROSS JOIN transactions t ON t.transaction_id = p.transaction_id "
+    "JOIN transaction_types tt ON tt.type_id = t.type_id "
+    "JOIN accounts s ON s.account_id = t.sender_id "
+    "JOIN accounts r ON r.account_id = t.receiver_id "
     "WHERE p.model_version = ? AND t.step BETWEEN ? AND ? "
     "ORDER BY p.prediction_id DESC LIMIT ?"
 )
@@ -93,7 +109,7 @@ TOTALS_SQL = (
     "COALESCE(SUM(p.verdict = 'FRAUD' AND p.analyst_decision IS NOT NULL), 0), "
     "COALESCE(SUM(p.verdict = 'FRAUD' AND p.analyst_decision = 'fraud'), 0), "
     "COALESCE(SUM(p.verdict = 'FRAUD' AND p.analyst_decision = 'legitimate'), 0) "
-    "FROM predictions_log p JOIN transactions t ON t.transaction_id = p.transaction_id "
+    "FROM predictions_log p " + queries.SLICE_JOINS +
     "WHERE t.step BETWEEN ? AND ? AND " + queries.SLICE_FILTER
 )
 
@@ -101,6 +117,11 @@ TOTALS_SQL = (
 def clear_cache():
     """Forget every cached answer and stop builds that are running from storing theirs (after a decision, in tests)."""
     _cache.clear()
+
+
+def cached(key, build, keep=None):
+    """The cached answer for key (same 3 s cache, single flight and bound as the Overview), for other pages."""
+    return _cache.get(key, build, keep=keep)
 
 
 def _usable(value):
@@ -111,11 +132,13 @@ def recent(db_path, version, limit):
     """The newest `limit` scored transactions of one version in console-range steps, oldest first.
 
     One item per transaction (its latest prediction of this version, like the counts), as
-    (prediction_id, step, probability, is_alert). A latest prediction whose probability is not a number from 0 to 1
-    is left out. Only the newest FETCH_ROWS predictions are read.
+    (prediction_id, step, probability, is_alert, transaction_id). A latest prediction whose probability is not a number
+    from 0 to 1 is left out. Only the newest FETCH_ROWS predictions are read.
     """
     first, last = metrics.CONSOLE_STEPS
     with closing(queries.connect(db_path)) as conn:
+        if not queries.version_known(conn, version):
+            return []
         found = conn.execute(RECENT_SQL, (version, first, last, FETCH_ROWS)).fetchall()
     seen, items = set(), []
     for prediction_id, transaction_id, step, probability, verdict in found:      # newest first
@@ -123,20 +146,54 @@ def recent(db_path, version, limit):
             continue
         seen.add(transaction_id)
         if _usable(probability):
-            items.append((int(prediction_id), int(step), float(probability), verdict == "FRAUD"))
+            items.append((int(prediction_id), int(step), float(probability), verdict == "FRAUD", int(transaction_id)))
         if len(items) == limit:
             break
     items.reverse()
     return items
 
 
-def totals(db_path, version):
-    """Counts of the slice of one version in console-range steps: scored, alerts, decided, fraud, legitimate."""
+def totals(db_path, version, conn=None):
+    """Counts of the slice of one version in console-range steps: scored, alerts, decided, fraud, legitimate.
+
+    Pass conn (a queries.connect connection) to read inside the caller's snapshot; otherwise one is opened.
+    A version without any prediction is answered with zeros after a cheap check, without the join."""
+    if conn is None:
+        with closing(queries.connect(db_path)) as own:
+            return _totals_on(own, version)
+    return _totals_on(conn, version)
+
+
+def _totals_on(conn, version):
     first, last = metrics.CONSOLE_STEPS
-    with closing(queries.connect(db_path)) as conn:
-        row = conn.execute(TOTALS_SQL, (first, last, version, version)).fetchone()
+    if not queries.version_known(conn, version):
+        return {"scored": 0, "alerts": 0, "decided": 0, "fraud": 0, "legitimate": 0}
+    row = conn.execute(TOTALS_SQL, (first, last, version, version)).fetchone()
     scored, alerts, decided, fraud, legitimate = (int(v) for v in row)
     return {"scored": scored, "alerts": alerts, "decided": decided, "fraud": fraud, "legitimate": legitimate}
+
+
+def live_view(db_path, version):
+    """(counts, recent items) for GET /live.json, one build per CACHE_SECONDS like the Overview figures.
+
+    counts is totals(); items are recent() of PULSE_BARS: (prediction_id, step, probability, is_alert, transaction_id),
+    oldest first. An answer that found no scored row at all is not kept (see _Cache.get(keep=...)).
+    """
+    return _cache.get((str(db_path), "live", version),
+                      lambda: (totals(db_path, version), recent(db_path, version, PULSE_BARS)),
+                      keep=lambda value: value[0]["scored"] > 0 or bool(value[1]))
+
+
+def shown_probability(probability):
+    """The probability as the page and /live.json show it: three digits. live.js gets this very value, so the bar
+    height, the colour band and the table percentage are worked out from the same number in both places."""
+    return round(float(probability), 3)
+
+
+def one_decimal(value):
+    """A non-negative number with one decimal, rounding a tie up like JavaScript's toFixed(1) (Python's own format
+    rounds an exact tie to even: 6.25 would give 6.2 here and 6.3 in live.js)."""
+    return str(Decimal(value).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
 def _ramp(probability, is_alert):
@@ -155,7 +212,8 @@ def strip_bars(items, count, width, base, plot, minimum, cap=0.0):
     pitch = width / count
     bar_width = pitch * 0.72
     bars = []
-    for index, (_, _, probability, is_alert) in enumerate(items):
+    for index, (_, _, probability, is_alert, _tx) in enumerate(items):
+        probability = shown_probability(probability)
         height = max(minimum, probability * plot)
         x = width - (len(items) - index) * pitch + (pitch - bar_width) / 2
         bar = {"x": _number(x), "y": _number(base - height), "width": _number(bar_width), "height": _number(height),
@@ -177,15 +235,19 @@ def _build_overview(db_path, version):
     view["shown_alerts"] = sum(1 for item in shown if item[3])
     view["first_step"] = min((item[1] for item in shown), default=None)
     view["last_step"] = max((item[1] for item in shown), default=None)
-    view["share"] = f"{found['alerts'] / found['scored'] * 100:.1f}%" if found["scored"] else "n/a"
-    view["table"] = [{"position": len(shown) - index, "step": step, "percent": f"{p * 100:.1f}%", "alert": is_alert}
-                     for index, (_, step, p, is_alert) in enumerate(reversed(shown))]
+    view["export_note"] = EXPORT_NOTE
+    view["export_command"] = EXPORT_COMMAND.format(version=version)      # the version matched VERSION_PATTERN
+    view["share"] = one_decimal(found["alerts"] / found["scored"] * 100) + "%" if found["scored"] else "n/a"
+    view["table"] = [{"position": len(shown) - index, "step": step,
+                      "percent": one_decimal(shown_probability(p) * 100) + "%", "alert": is_alert}
+                     for index, (_, step, p, is_alert, _tx) in enumerate(reversed(shown))]
     return view
 
 
 def overview_view(db_path, version):
     """Everything the Overview page shows for one version (cached for CACHE_SECONDS)."""
-    return _cache.get((str(db_path), "overview", version), lambda: _build_overview(db_path, version))
+    return _cache.get((str(db_path), "overview", version), lambda: _build_overview(db_path, version),
+                      keep=lambda value: value["scored"] > 0 or bool(value["items"]))
 
 
 def _build_spark(db_path, version):
@@ -206,7 +268,8 @@ def sparkline(db_path, version=None):
         version = version or queries.newest_version(db_path)
         if not version:
             return None
-        return _cache.get((str(db_path), "spark", version), lambda: _build_spark(db_path, version))
+        return _cache.get((str(db_path), "spark", version), lambda: _build_spark(db_path, version),
+                          keep=lambda value: value is not None)
     except (sqlite3.Error, OSError, ValueError):
         return None
 
