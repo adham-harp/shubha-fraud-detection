@@ -14,7 +14,7 @@ Rules for this video (same rules as everywhere else in the project):
 
 ## Check before recording
 
-The analyst console on the final branch (11 Dec 2026) has the login page, the Overview (pulse strip and counts), the alert queue (nav label "Alerts": one card per alert with an "Open case file" link) with the decision buttons, the case file of one alert, live updates while rows are scored, the threshold page, the dashboard, "Try the AI", the statistics page and the about page (requirements FR6 to FR12 in `docs/requirements.md`). If the branch is not merged into `main` yet, record from the branch that holds them. Tick each line only after you have opened the page in the exact version you will record.
+The analyst console on the final branch (12 Dec 2026) has the login page, the Overview (pulse strip and counts), the alert queue (nav label "Alerts": one card per alert with an "Open case file" link) with the decision buttons, the case file of one alert, live updates while rows are scored, the threshold page, the dashboard, "Try the AI", the statistics page and the about page (requirements FR6 to FR12 in `docs/requirements.md`). If the branch is not merged into `main` yet, record from the branch that holds them. Tick each line only after you have opened the page in the exact version you will record.
 
 | Page or item | Requirement | Tick when it exists and works in the recorded version |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ Total: 4:45 (285 seconds). At a calm speaking pace, 20 seconds is about 40 words
 | 11 | 4:20 to 4:35 (15 s) | About page, or the "Limits" part of `README.md` if the about page is missing | "Limits. PaySim is synthetic, and its fraud almost always empties the sender's account. On this data the final model makes no false alarms, but that is a property of the simulator, not a promise for a real company. Probabilities are inflated because training used about 6 percent fraud." | About page (FR12). Source of the statements: `docs/feature_search.md`, "What this means (limits, honestly)", and `docs/experiments.md`, section 3. |
 | 12 | 4:35 to 4:45 (10 s) | Title card with team names and the repository name | "Shubha: every alert explained, every decision kept. Thank you." | Title card. |
 
-Note on shots 6 and 7: `docs/data_split.md` says that decisions made after an analyst has looked at the threshold page are not independent of the labels, because that page shows label counts. The order above (decide first, then open the threshold page) keeps the recorded decisions clean. Do not reverse it.
+Note on shots 6 and 7: `docs/data_split.md` says that decisions made after an analyst has looked at the threshold page are not independent of the labels, because that page shows label counts. The order above (decide first, then open the threshold page) keeps the recorded decisions clean. Do not reverse it. The Performance page (shot 8) shows label counts too (the fraud rate by transaction type), so it also comes after the decisions.
 
 ## Before you press record
 

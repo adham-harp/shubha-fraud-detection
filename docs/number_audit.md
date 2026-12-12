@@ -10,7 +10,7 @@ Where a table cell is formatted differently from its source (for example `442,29
 
 | What | Command | Result |
 | --- | --- | --- |
-| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `6540 passed, 1 skipped, 4 xfailed in 297.27s (0:04:57)` (run on 2026-12-12) |
+| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `6546 passed, 1 skipped, 4 xfailed in 280.83s (0:04:40)` (run on 2026-12-12) |
 | Test files | `ls tests/test_*.py \| wc -l` | 79 |
 | Requirement counts | `grep -c '^\| FR' docs/requirements.md` and the same for `NFR` and `UC` | 13, 8, 9 |
 | Scoring time, nb-v3 | `python -m shubha.web.benchmark --model models/nb_v3.json --n 2000 --runs <scratch file>` (Linux sandbox, in-process; the repository's `runs.jsonl` was not touched) | n 2000, mean 0.0016917 s (1.69 ms), median 0.0015883 s, p95 0.002268 s (2.27 ms), max 0.0073955 s (7.40 ms), meets NFR4: True |
@@ -18,7 +18,7 @@ Where a table cell is formatted differently from its source (for example `442,29
 | Commits at the base of this branch (`e4ccb33`) | `git log e4ccb33 --oneline \| wc -l`, same with `--no-merges` | 122 and 79 |
 | Merged pull requests | `git log db14e3e --grep='Merge pull request' --oneline \| wc -l` | 40 |
 | Abstract length | script: words of the text between the headings "2 Abstract" and "3 Introduction" (`len(text.split())`, also enforced by `tests/test_final_docs.py`) | 150 |
-| Report pages | `pdfinfo build/final_report.pdf` and `pdftotext` per page to find the page that starts with "12 Appendices" | 20 pages in all; the main text (sections 1 to 11) is pages 1 to 16 = 16 pages; the appendices are pages 17 to 20 = 4 pages |
+| Report pages | `pdfinfo build/final_report.pdf` and `pdftotext` per page to find the page that starts with "12 Appendices" | 22 pages in all; the main text (sections 1 to 11) is pages 1 to 18 = 18 pages; the appendices are pages 19 to 22 = 4 pages (built on 2026-12-12 with the commands of the README) |
 | Data files in git | `git ls-files \| grep -E '\.(csv\|db)$' \| wc -l` | 0 |
 | Never-fraud accuracy | `python3 -c "print(round(100*(1-8213/6362620),2))"` | 99.87 |
 | Figure sizes | `ls -l docs/figures` | each below 600 KB (checked by `tests/test_final_docs.py`) |

@@ -263,10 +263,10 @@ A test checks that the console package does not import the model packages. The l
 
 ### 8.1 The pages
 
-The console has eight pages and the case file of one alert. Every page needs the login. The sidebar groups them as Work (Overview, Alerts), Analysis (Performance, What-if, Evidence) and Learn (Try it, How it works); the page titles below are the headings on the pages.
+The console has seven pages in the menu, the login page and the case file of one alert. Every page except the login page needs the login. The sidebar groups them as Work (Overview, Alerts), Analysis (Performance, What-if, Evidence) and Learn (Try it, How it works); the page titles below are the headings on the pages.
 
 | Page | Requirement | What it does |
-| --- | --- | --- |
+| ------------ | ---- | ------------------------------------------------------------ |
 | Overview `/overview` | FR8 (home page) | The pulse strip (one bar per scored transaction of the newest model version, the newest on the right, alerts tall with a cap), four counts read from `predictions_log` and `transactions` for steps 1 to 250 only (scored, alerts raised, alerts decided, and the share that needed a person with its formula), the Score / Triage / Learn sequence, and the decisions collected (with the command of the offline `export_decisions` tool that writes them to a CSV for the next model). It never reads the labels. While rows are being scored it updates every 4 seconds |
 | Alert queue `/queue` (menu: Alerts) | FR8, FR9 | Open FRAUD alerts of one model version as cards, highest probability first or newest first (`?sort=new`; first 50 and the total). Each card has the probability with a thin bar, the sender and receiver balances before and after, the reasons (`Rule:` and `Model:` in separate lists) and an "Open case file" link. "Confirm fraud" and "Mark legitimate" save a decision through the API. While rows are being scored a "N new alerts" link appears |
 | Case file `/alerts/<id>` (from a card; menu: Alerts) | FR8, FR9 | One open alert in full: the reasons, the balances before and after, the history of the receiver and of the sender, each account in both roles (as receiver and as sender: count, total, first and last step, the 10 latest transactions with their own verdict), steps 1 to 250 only, and the same decision form. In PaySim most sending accounts appear once while receiving accounts repeat much more often (measured, see `number_audit.md`). The sentence "This account has no other transactions in the data." appears only when an account has none in either role; otherwise the page names the empty role |
@@ -277,15 +277,17 @@ The console has eight pages and the case file of one alert. Every page needs the
 | About `/about` (menu: How it works) | FR12 | Fixed text: how the model works, the limits, the data is synthetic; a pipeline diagram (inline SVG with a text alternative) from the raw file to the next model version |
 | Login `/login` | | Shared password |
 
-![Overview. Made with the demo data set (invented, synthetic, NOT PaySim): the strip and the counts are those of the invented rows and the three decisions were made by hand for the screenshot.](figures/console_overview.png){width=12cm}
+::: pair
+![Overview. Made with the demo data set (invented, synthetic, NOT PaySim): the strip and the counts are those of the invented rows and the three decisions were made by hand for the screenshot.](figures/console_overview.png){width=100%}
+
+![Case file of one alert, opened from a card. Same demo data set (invented, synthetic, NOT PaySim): the receiver history and every number on it are not results of this project.](figures/console_casefile.png){width=100%}
+:::
 
 ::: pair
 ![Alert queue (cards with the probability bar, the Rule and Model reasons and the case file link). Made with the demo data set (invented, synthetic, NOT PaySim): the numbers on it are not results of this project.](figures/console_queue.png){width=100%}
 
 ![Performance page (top): the finding sentence, the workload funnel and the model against the rules. Same demo data set (invented, synthetic, NOT PaySim): the funnel counts and the decisions in it are those of the invented rows; the precision and recall come from the logged final test run.](figures/console_dashboard.png){width=100%}
 :::
-
-![Case file of one alert, opened from a card. Same demo data set (invented, synthetic, NOT PaySim): the receiver history and every number on it are not results of this project.](figures/console_casefile.png){width=12cm}
 
 ::: pair
 ![Try the AI, after the example "a transfer that empties the account". Same demo data set (invented, synthetic, NOT PaySim). The probability of 100.0% is the inflated model probability.](figures/console_try.png){width=100%}
@@ -301,7 +303,7 @@ The console has eight pages and the case file of one alert. Every page needs the
 
 ### 8.3 Testing: three levels
 
-1. **Automated tests (pytest).** 79 test files. A full run on 2026-12-12 (Python 3.12, Linux) gave **6,540 passed, 1 skipped, 4 xfailed** in 297 seconds (the one skipped test checks file permissions and cannot run as the root user that ran the suite). They cover cleaning, sampling, the loader and schema, the model, features, rules and explanations, training and evaluation, the statistics functions (against `scipy` and `statsmodels`, hand values and seeded simulations), the API (key, validation, decisions, concurrent decisions, fuzzed bodies), every console page (login, CSRF, hostile inputs, the security headers), the Docker files, and repository hygiene (no data files, no secrets, `nb_v3.json` unchanged). Four tests are strict `xfail` and document known limits of the console; a strict `xfail` fails as soon as its bug is fixed.
+1. **Automated tests (pytest).** 79 test files. A full run on 2026-12-12 (Python 3.12, Linux) gave **6,546 passed, 1 skipped, 4 xfailed** in 281 seconds (the one skipped test checks file permissions and cannot run as the root user that ran the suite; the number of skipped tests depends on the machine, because tests that need node, docker compose, git or a pip that can build wheels are skipped where those tools are missing). They cover cleaning, sampling, the loader and schema, the model, features, rules and explanations, training and evaluation, the statistics functions (against `scipy` and `statsmodels`, hand values and seeded simulations), the API (key, validation, decisions, concurrent decisions, fuzzed bodies), every console page (login, CSRF, hostile inputs, the security headers), the Docker files, and repository hygiene (no data files, no secrets, `nb_v3.json` unchanged). Four tests are strict `xfail` and document known limits of the console; a strict `xfail` fails as soon as its bug is fixed.
 2. **Smoke test of a running API** (`python -m shubha.web.smoke`): the scenarios listed in `docs/testing.md` (wrong key, bad body, second decision and others), played over HTTP, such as a wrong key (401), an invalid body (400), a second decision on the same prediction (409).
 3. **By hand:** `curl` against the API and clicking through every page.
 
@@ -327,7 +329,7 @@ Scoring one transaction through `POST /score` took a mean of 1.69 ms (95th perce
 
 ## 10 Conclusion and future work
 
-Shubha meets its objectives on PaySim: it ranks and explains alerts, stores analyst decisions with the model version, keeps the model, API and console as separate layers, answers the two statistical questions with intervals and tests, and beats both baselines on F1 on the held-out range (98.54% against 25.09% for the rules and 0.00% for "never fraud"). It scores one transaction in a few milliseconds and has 3,926 passing automated tests. The honest reading is narrower than the numbers: the data is synthetic, the best feature copies the way PaySim makes fraud, and the held-out range was scored three times, so nb-v3 is not fully independently tested.
+Shubha meets its objectives on PaySim: it ranks and explains alerts, stores analyst decisions with the model version, keeps the model, API and console as separate layers, answers the two statistical questions with intervals and tests, and beats both baselines on F1 on the held-out range (98.54% against 25.09% for the rules and 0.00% for "never fraud"). It scores one transaction in a few milliseconds and has 6,546 passing automated tests. The honest reading is narrower than the numbers: the data is synthetic, the best feature copies the way PaySim makes fraud, and the held-out range was scored three times, so nb-v3 is not fully independently tested.
 
 **Future work** (`ROADMAP.md`): retrain from the analysts' saved decisions (the feedback loop); stronger models behind the same interface; per-client and cost-based thresholds in the console; Arabic alert reasons; storing the name of each fired rule with the alert; per-analyst accounts; and an evaluation on real, consented data with a fresh test set.
 
