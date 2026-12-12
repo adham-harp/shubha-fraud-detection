@@ -8,6 +8,7 @@ Every message shown to the analyst is a fixed sentence: nothing from the API, th
 is ever put into a page.
 """
 import hmac
+import mimetypes
 import secrets
 import sqlite3
 import time
@@ -30,6 +31,10 @@ from shubha.console import (
     try_ai,
 )
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, make_opener, request_json
+
+# Python reads the type table of the operating system (the registry on Windows, which has no .woff2 entry), so the
+# font type is registered here: the static route then sends font/woff2 on every system.
+mimetypes.add_type("font/woff2", ".woff2")
 
 MAX_BODY_BYTES = 8 * 1024
 MAX_ID = 2**63 - 1

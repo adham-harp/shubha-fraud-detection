@@ -10,7 +10,7 @@ Where a table cell is formatted differently from its source (for example `442,29
 
 | What | Command | Result |
 | --- | --- | --- |
-| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `6546 passed, 1 skipped, 4 xfailed in 280.83s (0:04:40)` (run on 2026-12-12) |
+| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `6547 passed, 1 skipped, 4 xfailed in 232.24s (0:03:52)` (run on 2026-12-12) |
 | Test files | `ls tests/test_*.py \| wc -l` | 79 |
 | Requirement counts | `grep -c '^\| FR' docs/requirements.md` and the same for `NFR` and `UC` | 13, 8, 9 |
 | Scoring time, nb-v3 | `python -m shubha.web.benchmark --model models/nb_v3.json --n 2000 --runs <scratch file>` (Linux sandbox, in-process; the repository's `runs.jsonl` was not touched) | n 2000, mean 0.0016917 s (1.69 ms), median 0.0015883 s, p95 0.002268 s (2.27 ms), max 0.0073955 s (7.40 ms), meets NFR4: True |

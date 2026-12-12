@@ -1,7 +1,6 @@
 """shubha.export_decisions: the decisions of one model version as a CSV; offline, read-only, never overwriting."""
 import ast
 import csv
-import os
 import re
 import sqlite3
 from contextlib import closing
@@ -12,6 +11,7 @@ import pytest
 from shubha import export_decisions
 from shubha.console import overview
 from shubha.export_decisions import UsageError, check_version, main, read_decisions, write_csv
+from tests.symlinks import make_symlink
 from tests.test_console import build_db, login, make_console
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,11 +117,11 @@ def test_an_existing_link_as_out_is_refused_too(db, tmp_path, capsys):
     target = tmp_path / "target.csv"
     target.write_text("keep\n")
     link = tmp_path / "link.csv"
-    os.symlink(target, link)
+    make_symlink(link, target)
     assert run(capsys, "--db", str(db), "--model-version", "nb-t1", "--out", str(link))[0] == 2
     assert target.read_text() == "keep\n"
     dangling = tmp_path / "dangling.csv"
-    os.symlink(tmp_path / "nowhere.csv", dangling)
+    make_symlink(dangling, tmp_path / "nowhere.csv")
     assert run(capsys, "--db", str(db), "--model-version", "nb-t1", "--out", str(dangling))[0] == 2
     assert not (tmp_path / "nowhere.csv").exists()
 
