@@ -69,3 +69,20 @@ def test_a_built_wheel_contains_the_fonts_and_their_licences(tmp_path):
     for name in (*WOFF2, *LICENCES):
         assert f"shubha/console/static/fonts/{name}" in names, name
     assert "shubha/console/templates/_icons.html" in names and "shubha/console/templates/overview.html" in names
+
+
+def test_the_font_type_is_registered_even_when_the_system_table_has_no_woff2_entry():
+    """Windows reads its registry, which has no .woff2 entry: the app module must add the type itself."""
+    import subprocess
+    import sys
+    script = (
+        "import mimetypes\n"
+        "mimetypes.init()\n"
+        "mimetypes.types_map.pop('.woff2', None)           # what a system table without the entry looks like\n"
+        "assert mimetypes.guess_type('a.woff2')[0] != 'font/woff2'\n"
+        "import shubha.console.app\n"
+        "print(mimetypes.guess_type('a.woff2')[0])\n")
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60,
+                          env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")})
+    assert done.returncode == 0, done.stderr[-300:]
+    assert done.stdout.strip() == "font/woff2"
