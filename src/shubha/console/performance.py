@@ -9,7 +9,7 @@ their digits.
 """
 from contextlib import closing
 
-from shubha.console import metrics, overview, queries
+from shubha.console import metrics, overview, queries, results
 from shubha.console.charts import count_text, nice_count_max, num, percent, unit
 
 STEP_SQL = (
@@ -29,21 +29,26 @@ FUNNEL = (
     ("decided", "Decided", "Alerts decided by an analyst", "alerts", "human"),
     ("fraud", "Confirmed fraud", "Decisions that confirmed fraud", "decided", "alerty"),
 )
-PREVIOUS_WORD = {"scored": "scored", "alerts": "alerts", "decided": "decided"}
 
 # alerts over time: two aligned panels that share the step axis
 TL_VIEW_W, TL_LEFT, TL_PLOT, TL_MAX_PITCH, TL_PANEL_H = 640, 56, 560, 28.0, 80
 TL_PANELS = (("scored", "Scored transactions per step", "neutral", 30), ("alerts", "Alerts per step", "alerty", 164))
 TL_TICKS = 5
+TL_NOTE_MIN_X = TL_LEFT + 460      # a panel's right-aligned note never starts under its title, however few steps
 
 
-def step_counts(db_path, version):
+def step_counts(db_path, version, conn=None):
     """[(step, scored, alerts)] of one version in console-range steps, oldest step first.
 
-    One prediction per transaction (its latest), like the counts of the Overview."""
+    One prediction per transaction (its latest), like the counts of the Overview. Pass conn to read inside the
+    caller's snapshot. A version without any prediction gives [] after a cheap check, without the join."""
+    if conn is None:
+        with closing(queries.connect(db_path)) as own:
+            return step_counts(db_path, version, own)
     first, last = metrics.CONSOLE_STEPS
-    with closing(queries.connect(db_path)) as conn:
-        found = conn.execute(STEP_SQL, (first, last, version, version, MAX_STEP_ROWS + 1)).fetchall()
+    if not queries.version_known(conn, version):
+        return []
+    found = conn.execute(STEP_SQL, (first, last, version, version, MAX_STEP_ROWS + 1)).fetchall()
     rows = {}
     for step, scored, alerts in found:
         try:
@@ -58,7 +63,9 @@ def step_counts(db_path, version):
 def performance_view(db_path, version):
     """{"totals": overview.totals(), "steps": step_counts()} for one version, cached for a few seconds."""
     def build():
-        return {"totals": overview.totals(db_path, version), "steps": step_counts(db_path, version)}
+        with closing(queries.connect(db_path)) as conn:
+            conn.execute("BEGIN")                      # one snapshot: the funnel and the per-step table always agree
+            return {"totals": overview.totals(db_path, version, conn), "steps": step_counts(db_path, version, conn)}
     return overview.cached((str(db_path), "performance", version), build, keep=lambda v: v["totals"]["scored"] > 0)
 
 
@@ -83,9 +90,9 @@ def funnel_chart(totals):
         if previous is None:
             ratio = "the whole slice"
         elif of_previous is None:
-            ratio = f"n/a (no {PREVIOUS_WORD[previous]})"
+            ratio = f"n/a (no {previous})"
         else:
-            ratio = f"{percent(of_previous, 1)} of {PREVIOUS_WORD[previous]}"
+            ratio = f"{percent(of_previous, 1)} of {previous}"
         rows.append({
             "key": key, "label": label, "long": long_label, "cls": cls, "count": count, "count_text": count_text(count),
             "of_previous": percent(of_previous, 1) if previous else "n/a", "of_scored": percent(of_scored, 1),
@@ -158,7 +165,8 @@ def timeline_chart(rows):
     alert_steps = sum(1 for r in rows if r[2] > 0)
     return {
         "empty": False, "panels": panels, "width": TL_VIEW_W, "height": height, "left": TL_LEFT,
-        "right": num(plot_right), "note_x": num(plot_right), "ticks": _x_ticks(first, last, pitch, count),
+        "right": num(plot_right), "note_x": num(max(plot_right, TL_NOTE_MIN_X)),
+        "ticks": _x_ticks(first, last, pitch, count),
         "tick_y": num(TL_PANELS[-1][3] + TL_PANEL_H + 18), "title_y": num(TL_PANELS[-1][3] + TL_PANEL_H + 40),
         "label_x": TL_LEFT - 6,
         "table": [{"step": s, "scored": n, "alerts": a} for s, n, a in rows],
@@ -180,8 +188,11 @@ def timeline_finding(chart):
             f"{count_text(chart['alerts'])} alerts.")
 
 
-def lead_sentence(version, totals, final):
-    """The finding that opens the page, from the counts of one version and the logged final results (or None)."""
+def lead_sentence(version, totals, final, demo=False):
+    """The finding that opens the page, from the counts of one version and the logged final results (or None).
+
+    The held-out result is added only for the version it belongs to (results.FINAL_VERSION) and never in demo mode,
+    where the counts are invented and the logged numbers come from the real data."""
     if not version:
         return "Nothing has been scored yet, so there is nothing to analyse."
     if not totals or totals["scored"] == 0:
@@ -196,8 +207,8 @@ def lead_sentence(version, totals, final):
                      f"{count_text(totals['fraud'])} of them as fraud.")
     else:
         parts.append("No analyst has decided an alert yet.")
-    if final:
+    if final and version == results.FINAL_VERSION and not demo:
         nb = final["systems"][2]
-        parts.append(f"On the held-out test range the model reached {percent(nb['precision'], 1)} precision and "
-                     f"{percent(nb['recall'], 1)} recall, on synthetic data.")
+        parts.append(f"On the held-out test range {results.MODEL_LABEL} reached {percent(nb['precision'], 1)} "
+                     f"precision and {percent(nb['recall'], 1)} recall, on synthetic data.")
     return " ".join(parts)

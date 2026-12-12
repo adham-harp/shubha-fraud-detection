@@ -7,10 +7,12 @@ put into an attribute is finite.
 """
 import math
 
-from shubha.console.charts import num
+from shubha.console.charts import num, short
 from shubha.stats_schema import format_count, format_number, format_percent, format_ratio, is_finite_number
 
 NOT_AVAILABLE = "n/a"
+RATIO_MIN, RATIO_MAX = 1e-12, 1e12           # an odds ratio outside this range is shown as n/a and gets no mark
+BIG_NUMBER = 1e6                              # from here on a figure is written with three significant digits
 FOREST_VIEW_W, FOREST_LABEL_X, FOREST_LEFT, FOREST_WIDTH = 640, 190, 200, 240
 FOREST_ROW, FOREST_TOP = 44, 34
 FOREST_VALUE_X = 452
@@ -24,8 +26,22 @@ LINE_UNKNOWN = "The linearity check could not be run on these rows."
 
 
 def positive(value):
-    """True for a finite number above zero (the only values a log axis can show)."""
-    return is_finite_number(value) and value > 0
+    """True for a finite number from RATIO_MIN to RATIO_MAX (the values a log axis can show without overflow)."""
+    return is_finite_number(value) and RATIO_MIN <= value <= RATIO_MAX
+
+
+def fmt(value, digits):
+    """format_number, but a figure of a million or more is written as three significant digits (never 300 digits)."""
+    if is_finite_number(value) and abs(value) >= BIG_NUMBER:
+        return f"{value:.3g}"
+    return format_number(value, digits)
+
+
+def fmt_count(value):
+    """format_count, but a count of a million million or more is written as three significant digits."""
+    if is_finite_number(value) and abs(value) >= 1e15:
+        return f"{value:.3g}"
+    return format_count(value)
 
 
 def usable_ratio(ratio, low, high):
@@ -64,8 +80,9 @@ def forest_rows(view):
                 continue
             ratio, low, high = term["odds_ratio"], term["or_lower"], term["or_upper"]
             drawn = usable_ratio(ratio, low, high)
+            label = SHORT_TERM.get(term["name"], term["name"] if isinstance(term["name"], str) else NOT_AVAILABLE)
             rows.append({
-                "label": SHORT_TERM.get(term["name"], term["name"] if isinstance(term["name"], str) else NOT_AVAILABLE),
+                "label": label, "label_short": short(label),
                 "fit": fit_name, "drawn": drawn, "ratio": ratio, "low": low, "high": high,
                 "ratio_text": format_ratio(ratio), "low_text": format_ratio(low), "high_text": format_ratio(high),
                 "crosses_one": bool(drawn and low <= 1 <= high)})
@@ -80,9 +97,12 @@ def forest_chart(view):
     low_exp, high_exp = log_axis(rows)
     span = high_exp - low_exp
 
-    def x(value):
-        position = (math.log10(value) - low_exp) / span
+    def at_exponent(exponent):
+        position = (exponent - low_exp) / span
         return FOREST_LEFT + min(1.0, max(0.0, position)) * FOREST_WIDTH
+
+    def x(value):
+        return at_exponent(math.log10(value))
 
     for index, row in enumerate(rows):
         top = FOREST_TOP + index * FOREST_ROW
@@ -96,7 +116,7 @@ def forest_chart(view):
             row.update({"value": NOT_AVAILABLE})
     step = max(1, math.ceil(span / MAX_TICKS))
     axis_y = FOREST_TOP + len(rows) * FOREST_ROW
-    ticks = [{"x": num(x(10.0 ** k)), "text": tick_text(k)} for k in range(low_exp, high_exp + 1, step)]
+    ticks = [{"x": num(at_exponent(k)), "text": tick_text(k)} for k in range(low_exp, high_exp + 1, step)]
     one = num(x(1.0))
     return {"empty": False, "rows": rows, "ticks": ticks, "axis_y": num(axis_y), "tick_y": num(axis_y + 18),
             "dir_y": num(axis_y + 40), "one_x": one, "one_label_y": num(FOREST_TOP - 14),
@@ -104,7 +124,7 @@ def forest_chart(view):
             "height": num(axis_y + 50), "width": FOREST_VIEW_W, "left": FOREST_LEFT,
             "right": num(FOREST_LEFT + FOREST_WIDTH), "label_x": FOREST_LABEL_X, "value_x": FOREST_VALUE_X,
             "drawn": sum(1 for r in rows if r["drawn"]),
-            "summary": "; ".join(f"{r['label']} ({r['fit']}) {r['value']}" for r in rows)}
+            "summary": "; ".join(f"{r['label_short']} ({r['fit']}) {r['value']}" for r in rows)}
 
 
 def _fit_for_emptied(view):
@@ -135,10 +155,10 @@ def findings(view, derived, fit_status_text):
     else:
         cards.append({
             "key": "amount", "title": f"Fraud amounts are {derived['larger'] or 'different'}",
-            "figure": f"{format_number(welch['ratio'], 1)} times",
-            "text": (f"A typical fraud amount is about {format_number(welch['ratio'], 1)} times a typical legitimate "
-                     f"one ({conf} interval {format_number(welch['ratio_lower'], 2)} to "
-                     f"{format_number(welch['ratio_upper'], 2)}). Cohen's d is {format_number(eff['cohens_d'], 2)}, "
+            "figure": f"{fmt(welch['ratio'], 1)} times",
+            "text": (f"A typical fraud amount is about {fmt(welch['ratio'], 1)} times a typical legitimate "
+                     f"one ({conf} interval {fmt(welch['ratio_lower'], 2)} to "
+                     f"{fmt(welch['ratio_upper'], 2)}). Cohen's d is {fmt(eff['cohens_d'], 2)}, "
                      f"a {derived['d_label']} effect."),
             "caveat": None})
     # 2. the emptied account
@@ -151,12 +171,12 @@ def findings(view, derived, fit_status_text):
     else:
         cards.append({
             "key": "emptied", "title": f"An emptied sender account goes with {_direction(term['odds_ratio'])} odds",
-            "figure": f"{format_number(term['odds_ratio'], 1)} times the odds",
-            "text": (f"Among transfers and cash-outs, fraud has about {format_number(term['odds_ratio'], 1)} times the "
+            "figure": f"{fmt(term['odds_ratio'], 1)} times the odds",
+            "text": (f"Among transfers and cash-outs, fraud has about {fmt(term['odds_ratio'], 1)} times the "
                      f"odds when the sender's account is emptied ({conf} interval "
-                     f"{format_number(term['or_lower'], 1)} to {format_number(term['or_upper'], 1)}, {fit_name} fit), "
-                     f"with the amount held fixed. Of the {format_count(pop['fraud'])} fraud rows used, "
-                     f"{format_count(table['emptied_fraud'])} emptied the account."),
+                     f"{fmt(term['or_lower'], 1)} to {fmt(term['or_upper'], 1)}, {fit_name} fit), "
+                     f"with the amount held fixed. Of the {fmt_count(pop['fraud'])} fraud rows used, "
+                     f"{fmt_count(table['emptied_fraud'])} emptied the account."),
             "caveat": "PaySim fraud almost always empties the sender's account: this describes the simulator's "
                       "rules, not real wallets."})
     # 3. the size of the correlation
@@ -167,9 +187,9 @@ def findings(view, derived, fit_status_text):
     else:
         cards.append({
             "key": "correlation", "title": f"The straight correlation with the amount is {derived['r_label']}",
-            "figure": f"r = {format_number(point['r'], 3)}",
-            "text": (f"The point-biserial correlation is {format_number(point['r'], 4)} ({conf} interval "
-                     f"{format_number(point['lower'], 4)} to {format_number(point['upper'], 4)}); the amount explains "
+            "figure": f"r = {fmt(point['r'], 3)}",
+            "text": (f"The point-biserial correlation is {fmt(point['r'], 4)} ({conf} interval "
+                     f"{fmt(point['lower'], 4)} to {fmt(point['upper'], 4)}); the amount explains "
                      f"about {format_percent(derived['r_squared'], 2)} of the variation of the fraud flag."),
             "caveat": "A rare yes-or-no flag limits how large any correlation can be, so a small value does not mean "
                       "the amount is unimportant: compare it with the first card."})
@@ -180,10 +200,10 @@ def findings(view, derived, fit_status_text):
     else:
         title = ("The straight-line assumption holds" if derived["straight"]
                  else "The straight-line assumption looks doubtful")
-        figure = f"R-squared {format_number(line['r_squared'], 2)}"
-        words = LINE_HOLDS.format(cut=format_number(derived["straight_cut"], 2)) if derived["straight"] else LINE_FAILS
+        figure = f"R-squared {fmt(line['r_squared'], 2)}"
+        words = LINE_HOLDS.format(cut=fmt(derived["straight_cut"], 2)) if derived["straight"] else LINE_FAILS
         text = (f"The log-odds of fraud against the logarithm of the amount, in {len(line['bins'] or [])} groups: "
-                f"the largest gap between a group and the straight line is {format_number(line['max_abs_gap'], 2)} "
+                f"the largest gap between a group and the straight line is {fmt(line['max_abs_gap'], 2)} "
                 f"log-odds units ({words}). {fit_status_text(view['regression']['ml']['status'])}")
     cards.append({"key": "line", "title": title, "figure": figure, "text": text, "caveat": None})
     return cards

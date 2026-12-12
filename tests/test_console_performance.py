@@ -464,10 +464,11 @@ def test_the_lead_sentence_states_the_finding_from_the_counts():
     text = performance.lead_sentence("nb-v3", totals, final)
     assert text == ("Model version nb-v3 scored 4,000 transactions in steps 1 to 250 and raised 155 alerts (3.9% of "
                     "them) for a person to read. Analysts have decided 93 alerts and confirmed 65 of them as fraud. "
-                    "On the held-out test range the model reached 100.0% precision and 97.1% recall, on synthetic "
-                    "data.")
+                    "On the held-out test range Naive Bayes nb-v3 reached 100.0% precision and 97.1% recall, on "
+                    "synthetic data.")
     assert "No analyst has decided an alert yet" in performance.lead_sentence("v", {**totals, "decided": 0}, None)
     assert "held-out" not in performance.lead_sentence("v", totals, None)
+    assert "held-out" not in performance.lead_sentence("nb-v3", totals, None)          # nothing logged: nothing said
     assert performance.lead_sentence(None, None, None).startswith("Nothing has been scored yet")
     assert "no scored transactions" in performance.lead_sentence("v", {"scored": 0}, None)
 
@@ -742,3 +743,364 @@ def test_the_page_needs_login_and_keeps_the_demo_banner(tmp_path, runs):
     page = client.get("/dashboard").get_data(as_text=True)
     assert page.count("DEMO DATA - not PaySim") == 1
     assert metrics.CONSOLE_STEPS == (1, 250)
+
+
+# ---------- review fixes: the lead sentence names its model and is honest about demo data ----------
+
+FINAL = {"systems": [{}, {}, {"precision": 0.9, "recall": 0.8}]}
+COUNTS = {"scored": 100, "alerts": 10, "decided": 0, "fraud": 0}
+
+
+@pytest.mark.parametrize("version", ["nb-v1", "nb-v2", "nb-t1", "nb-v30", "NB-V3", "nb-v3-b", "x"])
+def test_the_held_out_result_is_only_said_for_the_version_it_belongs_to(version):
+    assert "held-out" not in performance.lead_sentence(version, COUNTS, FINAL)
+
+
+def test_the_held_out_result_is_said_for_nb_v3_and_names_the_model():
+    from shubha.console import results
+    text = performance.lead_sentence("nb-v3", COUNTS, FINAL)
+    assert f"On the held-out test range {results.MODEL_LABEL} reached 90.0% precision and 80.0% recall" in text
+    assert results.FINAL_VERSION == "nb-v3"
+
+
+def test_the_held_out_result_is_not_mixed_with_invented_demo_counts():
+    assert "held-out" not in performance.lead_sentence("nb-v3", COUNTS, FINAL, demo=True)
+    assert performance.lead_sentence("nb-v3", COUNTS, FINAL, demo=False) != \
+        performance.lead_sentence("nb-v3", COUNTS, FINAL, demo=True)
+
+
+def nbv3_page(tmp_path, runs, demo):
+    (tmp_path / "p.db").unlink(missing_ok=True)
+    build_db(tmp_path / "p.db", [{"step": 1, "version": "nb-v3"}, {"step": 2, "version": "nb-v3", "p": 0.1,
+                                                                   "verdict": "NOT_FRAUD"}])
+    client = make_console(tmp_path / "p.db", runs_log=runs, demo=demo)
+    login(client)
+    overview.clear_cache()
+    return text_of(client.get("/dashboard?version=nb-v3").get_data(as_text=True))
+
+
+def test_the_page_says_the_held_out_result_for_nb_v3_but_not_in_demo_mode(tmp_path, runs):
+    real, demo = nbv3_page(tmp_path, runs, False), nbv3_page(tmp_path, runs, True)
+    lead = "On the held-out test range Naive Bayes nb-v3 reached"
+    assert lead in real and lead not in demo
+    assert "Model version nb-v3 scored 2 transactions" in demo           # the invented counts are still said
+
+
+def test_the_page_for_another_version_does_not_say_the_held_out_result(tmp_path, runs):
+    page = text_of(page_of(tmp_path, random_specs(3), runs))
+    assert "On the held-out test range Naive Bayes" not in page
+
+
+# ---------- review fixes: the alerts note never sits under the panel title ----------
+
+@pytest.mark.parametrize("rows", [
+    [(1, 5, 1), (2, 5, 1), (3, 5, 1)], [(7, 3, 0)], [(1, 1000000, 999999)], [(1, 2, 2), (250, 2, 1)],
+    [(s, 40, s % 5) for s in range(1, 251)]])
+def test_the_panel_note_and_title_do_not_overlap_whatever_the_number_of_steps(rows):
+    chart = performance.timeline_chart(rows)
+    for panel in chart["panels"]:
+        title_end = chart["left"] + len(panel["title"]) * 8.0            # bold 12px text: a generous 8 px a letter
+        note_start = float(chart["note_x"]) - len(panel["note"]) * 7.5
+        assert note_start > title_end + 8, (panel["title"], panel["note"])
+        assert float(chart["note_x"]) <= chart["width"]
+
+
+def test_with_many_steps_the_note_still_ends_at_the_right_edge_of_the_plot():
+    chart = performance.timeline_chart([(s, 5, 1) for s in range(1, 251)])
+    assert float(chart["note_x"]) == float(chart["right"]) == performance.TL_LEFT + performance.TL_PLOT
+
+
+def test_three_steps_on_the_page_anchor_the_note_at_the_minimum_x(tmp_path, runs):
+    page = page_of(tmp_path, [{"step": 1}, {"step": 2}, {"step": 3}], runs)
+    anchors = re.findall(r'<text class="tick" x="([\d.]+)" y="[\d.]+" text-anchor="end">(most: [^<]*)</text>', page)
+    assert len(anchors) == 2 and all(float(x) == performance.TL_NOTE_MIN_X for x, _ in anchors)
+
+
+# ---------- review fixes: the tab strip keeps its focus ring; the swipe hint; the decorative contrast ----------
+
+CSS_TEXT = (CONSOLE / "static" / "console.css").read_text(encoding="utf-8")
+
+
+def css_rule(selector):
+    found = re.search(r"(?m)^" + re.escape(selector) + r" \{([^}]*)\}", CSS_TEXT)
+    assert found, selector
+    return found.group(1)
+
+
+def test_the_tab_strip_does_not_clip_the_focus_ring():
+    assert "overflow" not in css_rule(".tabs")                         # overflow: hidden cut the outline off
+    for end in (".tabs .tab:first-child", ".tabs .tab:last-child"):
+        assert "border-radius" in css_rule(end)
+    assert "outline-offset: 2px" in css_rule(":focus-visible")          # the ring sits outside the tab, not clipped
+    for selector in (".tabs", ".tabs .tab", ".tabs .tab.on"):
+        assert not re.search(r"overflow\s*:\s*(hidden|clip)", css_rule(selector))
+
+
+def test_the_swipe_hint_also_shows_beside_the_sidebar_while_the_charts_still_scroll():
+    found = re.search(r"@media ([^{]+)\{ \.swipe \{ display: block; \} \}", CSS_TEXT)
+    assert found, "the swipe hint media rule is missing"
+    query = found.group(1)
+    assert "(max-width: 42rem)" in query and "(min-width: 56.01rem) and (max-width: 60rem)" in query
+    # the chart needs 40rem; the sidebar takes 15rem, the page padding 4vw on each side: it scrolls below ~957 px
+    assert "--side-width: 15rem" in CSS_TEXT and "min-width: 40rem" in CSS_TEXT
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_human_node_outline_is_a_meaningful_graphic_with_enough_contrast(theme):
+    from tests.test_console_contrast import ratio, themes
+    assert "stroke: var(--watch-text)" in css_rule("svg.chart .node.human")
+    colors = themes()[theme]
+    assert ratio(colors["watch-text"], colors["watch-wash"]) >= 3.0
+    assert ratio(colors["watch-text"], colors["surface"]) >= 3.0
+
+
+# ---------- review fixes: an unknown version costs one cheap query, not a scan ----------
+
+HEAVY = ("JOIN", "GROUP BY", "MAX(prediction_id)")
+
+
+@pytest.fixture
+def traced(monkeypatch):
+    """Every SQL statement the console runs through its two connection helpers."""
+    from shubha.console import metrics as metrics_module
+    statements = []
+
+    def wrap(real):
+        def connect(path):
+            conn = real(path)
+            conn.set_trace_callback(statements.append)
+            return conn
+        return connect
+    monkeypatch.setattr(queries, "connect", wrap(queries.connect))
+    monkeypatch.setattr(metrics_module, "_connect", wrap(metrics_module._connect))
+    return statements
+
+
+def heavy(statements):
+    return [sql for sql in statements if any(word in sql for word in HEAVY)]
+
+
+def client_for(tmp_path, runs, specs):
+    (tmp_path / "u.db").unlink(missing_ok=True)
+    build_db(tmp_path / "u.db", specs)
+    client = make_console(tmp_path / "u.db", runs_log=runs)
+    login(client)
+    overview.clear_cache()
+    return client
+
+
+@pytest.mark.parametrize("path", ["/dashboard?version=nb-nope", "/overview?version=nb-nope",
+                                  "/live.json?version=nb-nope"])
+def test_an_unknown_version_runs_no_heavy_query(tmp_path, runs, traced, path):
+    client = client_for(tmp_path, runs, random_specs(2, 120))
+    del traced[:]
+    response = client.get(path)
+    assert response.status_code == 200
+    assert heavy(traced) == [], heavy(traced)
+    assert any("EXISTS" in sql and "model_version" in sql for sql in traced)
+
+
+def test_a_known_version_does_run_the_heavy_queries_so_the_check_above_is_not_vacuous(tmp_path, runs, traced):
+    client = client_for(tmp_path, runs, random_specs(2, 120))
+    del traced[:]
+    assert client.get(f"/dashboard?version={VERSION}").status_code == 200
+    assert len(heavy(traced)) >= 3
+
+
+def test_an_unknown_version_shows_the_same_fixed_text_as_before(tmp_path, runs):
+    client = client_for(tmp_path, runs, random_specs(2, 120))
+    page = text_of(client.get("/dashboard?version=nb-nope").get_data(as_text=True))
+    assert ("Model version nb-nope has no scored transactions in the console range yet, "
+            "so there is nothing to analyse.") in page
+    assert "No scored transactions" in page or "no scored transactions" in page
+    assert "Traceback" not in page
+    overview_page = text_of(client.get("/overview?version=nb-nope").get_data(as_text=True))
+    assert "nb-nope" in overview_page and "Traceback" not in overview_page
+
+
+def test_the_version_check_uses_a_placeholder_and_no_text_of_the_version(traced, tmp_path, runs):
+    client = client_for(tmp_path, runs, [{"step": 1}])
+    del traced[:]
+    client.get("/dashboard?version=nb-nope")
+    assert "?" in queries.VERSION_EXISTS_SQL and "nb-nope" not in queries.VERSION_EXISTS_SQL
+    assert queries.VERSION_EXISTS_SQL.count("?") == 1
+
+
+def test_version_known_is_true_only_for_a_version_with_a_prediction(tmp_path):
+    build_db(tmp_path / "k.db", [{"step": 1, "version": "nb-a"}, {"transaction_id": None, "version": "nb-typed"}])
+    with closing(queries.connect(tmp_path / "k.db")) as conn:
+        assert queries.version_known(conn, "nb-a") and queries.version_known(conn, "nb-typed")
+        assert not queries.version_known(conn, "nb-b") and not queries.version_known(conn, "")
+
+
+# ---------- review fixes: the funnel and the step table come from one snapshot ----------
+
+def test_performance_view_reads_everything_on_one_connection(tmp_path, monkeypatch):
+    build_db(tmp_path / "s.db", random_specs(4, 80))
+    opened = []
+    real = queries.connect
+
+    def counting(path):
+        conn = real(path)
+        opened.append(conn)
+        return conn
+    monkeypatch.setattr(queries, "connect", counting)
+    view = performance.performance_view(tmp_path / "s.db", VERSION)
+    assert len(opened) == 1
+    assert view["totals"]["scored"] == sum(n for _, n, _ in view["steps"])
+    assert view["totals"]["alerts"] == sum(a for _, _, a in view["steps"])
+
+
+def test_a_snapshot_keeps_the_funnel_and_the_steps_equal_even_if_a_writer_adds_a_row_between(tmp_path, monkeypatch):
+    """A row saved by the API between the two reads must not show in one and not the other."""
+    path = tmp_path / "w.db"
+    build_db(path, [{"step": 1, "verdict": "NOT_FRAUD"}, {"step": 2, "verdict": "NOT_FRAUD"}])
+    writer = sqlite3.connect(path, timeout=0.05)
+    real_steps = performance.step_counts
+    outcome = {}
+
+    def steps_after_a_write(db, version, conn=None):
+        try:
+            writer.execute("INSERT INTO predictions_log (transaction_id, model_name, model_version, "
+                           "fraud_probability, verdict, reasons) VALUES (1, 'fake', ?, 0.9, 'FRAUD', '[]')",
+                           (version,))
+            writer.commit()
+            outcome["wrote"] = True
+        except sqlite3.OperationalError:
+            outcome["wrote"] = False                              # the lock held by the snapshot kept it out
+        return real_steps(db, version, conn)
+    monkeypatch.setattr(performance, "step_counts", steps_after_a_write)
+    view = performance.performance_view(path, VERSION)
+    assert view["totals"]["scored"] == sum(n for _, n, _ in view["steps"]) == 2
+    assert view["totals"]["alerts"] == sum(a for _, _, a in view["steps"]) == 0      # the new alert shows in neither
+    writer.close()
+
+
+# ---------- review fixes: exact positions, so a wrong scale factor cannot pass ----------
+
+def view_of_systems(values):
+    names = (("never", "Never fraud"), ("rules", "Rules only"), ("nb", "Naive Bayes nb-v3"))
+    systems = [{"key": key, "name": name, "precision": p, "recall": r, "f1": f}
+               for (key, name), (p, r, f) in zip(names, values)]
+    return {"systems": systems, "range": "steps 251 to 743", "positives": 40}
+
+
+def test_the_systems_bars_are_as_wide_as_the_value_times_the_plot_width():
+    from shubha.console import dashboard
+    chart = dashboard.systems_chart(view_of_systems([(0.0, 0.0, 0.0), (0.25, 1.0, 0.4), (0.5, 0.75, 0.6)]))
+    left, plot = 150, 380                                    # the plot starts at x=150 and is 380 units wide
+    assert (dashboard.SYS_LEFT, dashboard.SYS_WIDTH) == (left, plot)
+    by_metric = {group["label"]: group["bars"] for group in chart["groups"]}
+    expected = {"Precision": (0.0, 0.25, 0.5), "Recall": (0.0, 1.0, 0.75), "F1": (0.0, 0.4, 0.6)}
+    for label, values in expected.items():
+        for bar, value in zip(by_metric[label], values):
+            assert float(bar["width"]) == pytest.approx(value * plot, abs=0.06), (label, value)
+            assert float(bar["text_x"]) == pytest.approx(left + value * plot + 6, abs=0.06)
+            assert bar["draw"] is (value > 0)
+    assert [float(t["x"]) for t in chart["ticks"]] == [left, left + 95, left + 190, left + 285, left + 380]
+    assert float(chart["plot_right"]) == left + plot
+
+
+@pytest.mark.parametrize("rows, fraud", [(1000, 50), (200, 4), (5000, 10), (40, 40)])
+def test_a_dot_sits_at_the_rate_not_at_an_end_of_the_interval(rows, fraud):
+    from shubha.console import dashboard
+    chart = dashboard.rate_chart({"types": [{"type": "TRANSFER", "rows": rows, "fraud": fraud}], "more": False})
+    bar = chart["bars"][0]
+    low, high = dashboard.wilson_interval(fraud, rows)
+    axis_max = next(v for v in (0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0) if v >= high)
+    left, width = 140, 320
+    scale = lambda value: left + value / axis_max * width                       # noqa: E731
+    assert float(bar["cx"]) == pytest.approx(scale(fraud / rows), abs=0.06)
+    assert float(bar["lo"]) == pytest.approx(scale(low), abs=0.06)
+    assert float(bar["hi"]) == pytest.approx(scale(high), abs=0.06)
+    assert float(bar["lo"]) <= float(bar["cx"]) <= float(bar["hi"])
+    if 0 < fraud < rows:
+        assert float(bar["lo"]) < float(bar["cx"]) < float(bar["hi"])
+
+
+def test_timeline_bars_are_scaled_to_the_axis_maximum_not_to_the_peak():
+    rows = [(1, 30, 3), (2, 12, 1), (3, 7, 0)]
+    chart = performance.timeline_chart(rows)
+    scored, alerts = chart["panels"][0], chart["panels"][1]
+    assert (scored["axis_max"], alerts["axis_max"]) == (50, 5)         # 30 -> 50 and 3 -> 5
+    panel_h = performance.TL_PANEL_H
+    heights = [float(b["height"]) for b in scored["bars"]]
+    assert heights == pytest.approx([30 / 50 * panel_h, 12 / 50 * panel_h, 7 / 50 * panel_h], abs=0.06)
+    heights = [float(b["height"]) for b in alerts["bars"]]
+    assert heights == pytest.approx([3 / 5 * panel_h, 1 / 5 * panel_h], abs=0.06)
+    for panel in chart["panels"]:
+        for bar in panel["bars"]:
+            assert float(bar["y"]) + float(bar["height"]) == pytest.approx(float(panel["bottom"]), abs=0.06)
+    # the bars of step 1 and step 3 are two pitches apart
+    xs = [float(b["x"]) for b in scored["bars"]]
+    pitch = performance.TL_PLOT / 3
+    pitch = min(pitch, performance.TL_MAX_PITCH)
+    assert xs[2] - xs[0] == pytest.approx(2 * pitch, abs=0.06)
+
+
+def test_a_peak_on_a_nice_number_fills_the_panel():
+    chart = performance.timeline_chart([(1, 50, 5), (2, 10, 1)])
+    assert float(chart["panels"][0]["bars"][0]["height"]) == performance.TL_PANEL_H
+    assert float(chart["panels"][1]["bars"][0]["height"]) == performance.TL_PANEL_H
+
+
+# ---------- review fixes: the histogram figures are checked against exact counts ----------
+
+def hist_counts(low=0, mid=0, top=0):
+    counts = [0] * 20
+    counts[0], counts[5], counts[19] = low, 0, top
+    counts[10] = mid
+    return counts
+
+
+def test_the_ends_are_the_six_lowest_bins_and_the_last_one():
+    from shubha.console import dashboard
+    counts = [1, 2, 3, 4, 5, 6, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 7]
+    chart = dashboard.histogram_chart(counts)
+    assert chart["ends"] == 1 + 2 + 3 + 4 + 5 + 6 + 7 == 28            # bins 0 to 5 (below 0.30) and bin 19 (0.95 up)
+    assert chart["total"] == sum(counts) and chart["between"] == sum(counts) - 28
+    assert chart["ends_share"] == f"{28 / sum(counts) * 100:.1f}%"
+    assert dashboard.OUTER_LOW_BINS == 6
+
+
+def test_the_bin_just_inside_each_end_is_between():
+    from shubha.console import dashboard
+    counts = [0] * 20
+    counts[6], counts[18] = 3, 4                                      # 0.30 to 0.35 and 0.90 to 0.95
+    chart = dashboard.histogram_chart(counts)
+    assert chart["ends"] == 0 and chart["between"] == 7
+    counts = [0] * 20
+    counts[5], counts[19] = 3, 4
+    assert dashboard.histogram_chart(counts)["ends"] == 7
+
+
+def test_the_page_figures_match_exact_counts(tmp_path, runs):
+    ps = [0.0, 0.1, 0.29, 0.30, 0.94, 0.95, 1.0]                      # bins 0, 2, 5, 6, 18, 19, 19
+    text = text_of(page_of(tmp_path, [{"p": p} for p in ps], runs))
+    assert "5 of 7 scored transactions (71.4%) got a probability below 0.30 or at least 0.95; only 2 (28.6%)" in text
+    table = table_named(page_of(tmp_path, [{"p": p} for p in ps], runs), "Logged fraud probabilities")
+    counts = [int(row[-1]) for row in table[1:]]                    # the first row holds the column names
+    expected = [0] * 20
+    for bin_number, number in {0: 1, 2: 1, 5: 1, 6: 1, 18: 1, 19: 2}.items():
+        expected[bin_number] = number
+    assert counts == expected
+
+
+@pytest.mark.parametrize("mid, ends, binary", [(1, 9, True), (0, 10, True), (2, 8, False), (1, 8, False),
+                                               (5, 5, False), (2, 10, False), (2, 17, False), (2, 18, True),
+                                               (1, 10, True)])
+def test_the_almost_binary_boundary_is_ten_percent_in_between(mid, ends, binary):
+    from shubha.console import dashboard
+    chart = dashboard.histogram_chart(hist_counts(low=ends, mid=mid))
+    assert chart["binary"] is binary
+
+
+def test_an_empty_histogram_is_not_called_binary():
+    from shubha.console import dashboard
+    assert dashboard.histogram_chart([0] * 20)["binary"] is False
+
+
+def test_the_page_says_binary_exactly_at_ten_percent(tmp_path, runs):
+    exactly = text_of(page_of(tmp_path, [{"p": 0.01}] * 9 + [{"p": 0.5}], runs))      # 1 of 10 in between
+    over = text_of(page_of(tmp_path, [{"p": 0.01}] * 8 + [{"p": 0.5}] * 2, runs))     # 2 of 10
+    assert "the model is almost binary" in exactly and "almost binary" not in over

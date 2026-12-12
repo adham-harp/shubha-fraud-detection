@@ -65,6 +65,17 @@ def _deny_label_reads(action, arg1, arg2, db_name, source):
     return sqlite3.SQLITE_OK
 
 
+VERSION_EXISTS_SQL = "SELECT EXISTS(SELECT 1 FROM predictions_log WHERE model_version = ? LIMIT 1)"
+
+
+def version_known(conn, version):
+    """True when at least one prediction of this model version exists (a cheap check before the heavy queries).
+
+    A made-up ?version= then never costs a join over every prediction; the pages show the same fixed
+    'no scored transactions' text for it as before."""
+    return bool(conn.execute(VERSION_EXISTS_SQL, (version,)).fetchone()[0])
+
+
 def connect(db_path):
     """A read-only connection with a short wait for locks and no access to the fraud labels."""
     uri = Path(db_path).resolve().as_uri() + "?mode=ro"

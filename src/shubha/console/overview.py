@@ -131,6 +131,8 @@ def recent(db_path, version, limit):
     """
     first, last = metrics.CONSOLE_STEPS
     with closing(queries.connect(db_path)) as conn:
+        if not queries.version_known(conn, version):
+            return []
         found = conn.execute(RECENT_SQL, (version, first, last, FETCH_ROWS)).fetchall()
     seen, items = set(), []
     for prediction_id, transaction_id, step, probability, verdict in found:      # newest first
@@ -145,11 +147,22 @@ def recent(db_path, version, limit):
     return items
 
 
-def totals(db_path, version):
-    """Counts of the slice of one version in console-range steps: scored, alerts, decided, fraud, legitimate."""
+def totals(db_path, version, conn=None):
+    """Counts of the slice of one version in console-range steps: scored, alerts, decided, fraud, legitimate.
+
+    Pass conn (a queries.connect connection) to read inside the caller's snapshot; otherwise one is opened.
+    A version without any prediction is answered with zeros after a cheap check, without the join."""
+    if conn is None:
+        with closing(queries.connect(db_path)) as own:
+            return _totals_on(own, version)
+    return _totals_on(conn, version)
+
+
+def _totals_on(conn, version):
     first, last = metrics.CONSOLE_STEPS
-    with closing(queries.connect(db_path)) as conn:
-        row = conn.execute(TOTALS_SQL, (first, last, version, version)).fetchone()
+    if not queries.version_known(conn, version):
+        return {"scored": 0, "alerts": 0, "decided": 0, "fraud": 0, "legitimate": 0}
+    row = conn.execute(TOTALS_SQL, (first, last, version, version)).fetchone()
     scored, alerts, decided, fraud, legitimate = (int(v) for v in row)
     return {"scored": scored, "alerts": alerts, "decided": decided, "fraud": fraud, "legitimate": legitimate}
 

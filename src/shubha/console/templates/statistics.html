@@ -62,7 +62,7 @@
     <line class="refline" x1="{{ forest.one_x }}" x2="{{ forest.one_x }}" y1="{{ forest.ref_top }}" y2="{{ forest.axis_y }}"/>
     <text class="tick" x="{{ forest.one_x }}" y="{{ forest.one_label_y }}" text-anchor="middle">One means no effect</text>
     {% for r in forest.rows %}
-    <text class="label" x="{{ forest.label_x }}" y="{{ r.label_y }}" text-anchor="end">{{ r.label }}</text>
+    <text class="label" x="{{ forest.label_x }}" y="{{ r.label_y }}" text-anchor="end">{{ r.label_short }}</text>
     <text class="tick" x="{{ forest.label_x }}" y="{{ r.fit_y }}" text-anchor="end">{{ r.fit }}</text>
     {% if r.drawn %}<line class="whisker" x1="{{ r.lo }}" x2="{{ r.hi }}" y1="{{ r.mid }}" y2="{{ r.mid }}"/>
     <line class="whisker" x1="{{ r.lo }}" x2="{{ r.lo }}" y1="{{ r.cap_top }}" y2="{{ r.cap_bottom }}"/>

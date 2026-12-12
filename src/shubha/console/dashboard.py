@@ -14,8 +14,9 @@ The database charts count only the console range (steps 1 to 250). There is no s
 attribute: the shapes are plain SVG elements whose numbers are worked out here and are always finite.
 """
 import math
+from contextlib import closing
 
-from flask import abort, render_template, request
+from flask import abort, current_app, render_template, request
 
 from shubha.console import metrics, performance, queries, results
 from shubha.console.charts import nice_count_max, nice_rate_max, num, percent, short, unit
@@ -164,6 +165,12 @@ def systems_finding(chart):
             f"recall {nb[1]}. A system that never raises an alert finds none of the {chart['positives']} fraud cases.")
 
 
+def _version_is_known(db_path, version):
+    """True when the model version has at least one prediction (one cheap query, no join)."""
+    with closing(queries.connect(db_path)) as conn:
+        return queries.version_known(conn, version)
+
+
 def register(app, db_path, needs_login, read_version, runs_log):
     """Add GET /dashboard. runs_log is the experiment log file (it may be missing)."""
     @app.route("/dashboard")
@@ -174,8 +181,12 @@ def register(app, db_path, needs_login, read_version, runs_log):
         version = read_version()
         rates = hist = funnel = timeline = totals = None
         if version:
-            rates = rate_chart(metrics.type_counts(db_path, version))
-            hist = histogram_chart(queries.probability_histogram(db_path, version, *metrics.CONSOLE_STEPS))
+            if _version_is_known(db_path, version):
+                rates = rate_chart(metrics.type_counts(db_path, version))
+                hist = histogram_chart(queries.probability_histogram(db_path, version, *metrics.CONSOLE_STEPS))
+            else:                      # a made-up ?version=: the same empty answers, without the heavy queries
+                rates = rate_chart({"types": [], "more": False})
+                hist = histogram_chart([0] * queries.HISTOGRAM_BINS)
             view = performance.performance_view(db_path, version)
             totals = view["totals"]
             funnel = performance.funnel_chart(totals) if totals["scored"] else None
@@ -185,7 +196,8 @@ def register(app, db_path, needs_login, read_version, runs_log):
         other = systems_chart(found["all"]) if found and found["all"] else None
         return render_template(
             "dashboard.html", version=version, rates=rates, hist=hist, final=final, other=other, funnel=funnel,
-            timeline=timeline, lead=performance.lead_sentence(version, totals, found["main"] if found else None),
+            timeline=timeline, lead=performance.lead_sentence(version, totals, found["main"] if found else None,
+                                           demo=bool(current_app.jinja_env.globals.get("demo_mode"))),
             time_finding=performance.timeline_finding(timeline) if timeline else None,
             rate_finding=rate_finding(rates), final_finding=systems_finding(final),
             date=found["date"] if found else None, model_label=results.MODEL_LABEL,

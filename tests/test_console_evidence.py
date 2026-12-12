@@ -65,8 +65,11 @@ def text_of(page):
 # ---------- the building blocks ----------
 
 @pytest.mark.parametrize("ratio, low, high, ok", [
-    (2.0, 1.5, 3.0, True), (1.0, 0.9, 1.1, True), (1.0, 1.0, 1.0, True), (1e30, 1e29, 1e31, True),
-    (1e-30, 1e-31, 1e-29, True), (5e-324, 5e-324, 5e-324, True),
+    (2.0, 1.5, 3.0, True), (1.0, 0.9, 1.1, True), (1.0, 1.0, 1.0, True), (1e11, 1e10, 1e12, True),
+    (1e-11, 1e-12, 1e-10, True), (1e-12, 1e-12, 1e-12, True), (1e12, 1e12, 1e12, True),
+    (1e30, 1e29, 1e31, False), (1e-30, 1e-31, 1e-29, False), (5e-324, 5e-324, 5e-324, False),
+    (1e13, 1e12, 1e13, False), (1e-13, 1e-13, 1e-12, False), (2.0, 1.5, 1e13, False), (2.0, 1e-13, 3.0, False),
+    (1.7e308, 1.0, 1.7e308, False), (2.0, 1.5, 1.7e308, False), (2.0, 5e-324, 3.0, False),
     (0.0, 0.0, 1.0, False), (-1.0, -2.0, -0.5, False), (2.0, -1.0, 3.0, False), (2.0, 1.5, 0.0, False),
     (None, 1.0, 2.0, False), (2.0, None, 3.0, False), (2.0, 1.0, None, False), (float("nan"), 1.0, 2.0, False),
     (2.0, float("inf"), 3.0, False), (2.0, 1.0, float("inf"), False), (True, 0.5, 2.0, False),
@@ -76,7 +79,9 @@ def test_usable_ratio_matrix(ratio, low, high, ok):
     assert evidence.usable_ratio(ratio, low, high) is ok
 
 
-@pytest.mark.parametrize("value, ok", [(1, True), (0.5, True), (0, False), (-1, False), (None, False),
+@pytest.mark.parametrize("value, ok", [(1, True), (0.5, True), (1e12, True), (1e-12, True),
+                                       (1e13, False), (1e-13, False),
+                                       (1.7e308, False), (5e-324, False), (0, False), (-1, False), (None, False),
                                        (float("nan"), False), (float("inf"), False), (True, False), ("1", False)])
 def test_positive(value, ok):
     assert evidence.positive(value) is ok
@@ -93,8 +98,9 @@ def row(ratio, low, high):
     ([row(1.0, 1.0, 1.0)], (-1, 1)),                          # exactly one, no width
     ([row(48.0, 42.0, 56.0)], (-1, 2)),
     ([row(0.5, 0.05, 2.0)], (-2, 1)),                         # an interval that crosses one
-    ([row(1e30, 1e29, 1e31)], (-1, 31)),                      # a huge odds ratio
-    ([row(1e-12, 1e-13, 1e-11)], (-13, 1)),
+    ([row(1e10, 1e9, 1e11)], (-1, 11)),                       # a huge odds ratio
+    ([row(1e-11, 1e-12, 1e-10)], (-12, 1)),
+    ([row(1e30, 1e29, 1e31)], (-1, 1)),                       # out of range: not drawn, does not stretch the axis
     ([row(0.0, 0.0, 5.0), row(-1.0, -2.0, -0.5)], (-1, 1)),   # nothing drawable: only the value one
     ([], (-1, 1)),
 ])
@@ -182,12 +188,12 @@ def test_a_ratio_below_one_is_drawn_left_of_the_line(shipped):
 
 def test_a_huge_odds_ratio_stays_finite_and_inside_the_plot(shipped):
     doc = copy.deepcopy(shipped)
-    doc["regression"]["ml"]["terms"][2].update(odds_ratio=1e250, or_lower=1e249, or_upper=1e251)
+    doc["regression"]["ml"]["terms"][2].update(odds_ratio=1e11, or_lower=1e10, or_upper=1e12)
     chart = forest_for(doc)
     big = chart["rows"][1]
     assert big["drawn"] and float(big["hi"]) <= float(chart["right"])
     assert len(chart["ticks"]) <= evidence.MAX_TICKS + 1 and all(math.isfinite(float(t["x"])) for t in chart["ticks"])
-    assert big["value"].startswith("1e+250")
+    assert big["value"].startswith("1e+11")
 
 
 @pytest.mark.parametrize("bad", [None, 0.0, -2.0])
@@ -430,3 +436,102 @@ def test_the_page_does_not_read_a_database_or_compute_a_statistic():
     text = (CONSOLE / "evidence.py").read_text(encoding="utf-8")
     assert not re.search(r"sqlite3|import (numpy|scipy|pandas|statsmodels)|fraud_labels|shubha\.stats\b", text)
     assert "log10" in text and "math" in text                # only the axis arithmetic of the drawing
+
+
+# ---------- hostile but schema-valid numbers (the page must stay up and say n/a) ----------
+
+HOSTILE = [("1.7e308", 1.7e308), ("5e-324", 5e-324), ("1e-13", 1e-13), ("1e13", 1e13)]
+
+
+@pytest.mark.parametrize("field", ["odds_ratio", "or_lower", "or_upper"])
+@pytest.mark.parametrize("label, value", HOSTILE)
+def test_an_extreme_odds_ratio_keeps_the_page_up_and_shows_na(tmp_path, shipped, field, label, value):
+    doc = copy.deepcopy(shipped)
+    term = doc["regression"]["ml"]["terms"][2]
+    term.update(odds_ratio=4.0, or_lower=2.0, or_upper=8.0)
+    term[field] = value
+    page = open_page(tmp_path, doc)                                   # open_page asserts status 200
+    assert "Traceback" not in page and "OverflowError" not in page and "math domain" not in page
+    forest = re.search(r'aria-labelledby="f-title f-desc">.*?</svg>', page, re.S).group(0)
+    assert forest.count("<circle") == 2 and ">n/a</text>" in forest
+    assert not re.search(r"\b(nan|NaN|inf|Infinity|None)\b", forest)
+    for name, number in re.findall(r'\s(x|y|x1|x2|y1|y2|cx|cy|r|width|height)="([^"]*)"', forest):
+        assert math.isfinite(float(number)) and 0 <= float(number) <= 640, (name, number)
+
+
+@pytest.mark.parametrize("label, value", HOSTILE)
+def test_an_extreme_odds_ratio_is_not_drawn_and_has_no_mark(shipped, label, value):
+    doc = copy.deepcopy(shipped)
+    doc["regression"]["ml"]["terms"][2].update(odds_ratio=value, or_lower=value, or_upper=value)
+    chart = forest_for(doc)
+    row = chart["rows"][1]
+    assert not row["drawn"] and row["value"] == "n/a" and "cx" not in row
+    assert chart["drawn"] == 2
+
+
+@pytest.mark.parametrize("label, value", HOSTILE)
+def test_the_ticks_never_overflow_whatever_the_interval(shipped, label, value):
+    doc = copy.deepcopy(shipped)
+    doc["regression"]["ml"]["terms"][2].update(or_upper=value)
+    chart = forest_for(doc)
+    assert all(math.isfinite(float(t["x"])) and chart["left"] <= float(t["x"]) <= float(chart["right"])
+               for t in chart["ticks"])
+
+
+def test_the_ticks_sit_exactly_at_their_exponent_on_the_axis(shipped):
+    doc = copy.deepcopy(shipped)
+    doc["regression"]["ml"]["terms"][2].update(odds_ratio=1e11, or_lower=1e10, or_upper=1e12)
+    chart = forest_for(doc)
+    low_exp, high_exp = evidence.log_axis(chart["rows"])
+    assert (low_exp, high_exp) == (-1, 12)
+    span = high_exp - low_exp
+    step = max(1, math.ceil(span / evidence.MAX_TICKS))
+    for tick, k in zip(chart["ticks"], range(low_exp, high_exp + 1, step)):
+        expected = evidence.FOREST_LEFT + (k - low_exp) / span * evidence.FOREST_WIDTH
+        assert float(tick["x"]) == pytest.approx(expected, abs=0.06)
+
+
+def test_a_dot_sits_at_the_log_position_of_its_ratio(shipped):
+    """cx = FOREST_LEFT + (log10(ratio) - low_exp) / span * FOREST_WIDTH, and the interval ends the same way."""
+    doc = copy.deepcopy(shipped)
+    doc["regression"]["ml"]["terms"][2].update(odds_ratio=30.0, or_lower=12.0, or_upper=75.0)
+    chart = forest_for(doc)
+    low_exp, high_exp = evidence.log_axis(chart["rows"])
+    span = high_exp - low_exp
+    row = chart["rows"][1]
+    for key, value in (("cx", 30.0), ("lo", 12.0), ("hi", 75.0)):
+        expected = evidence.FOREST_LEFT + (math.log10(value) - low_exp) / span * evidence.FOREST_WIDTH
+        assert float(row[key]) == pytest.approx(expected, abs=0.06), key
+    expected_one = evidence.FOREST_LEFT + (0 - low_exp) / span * evidence.FOREST_WIDTH
+    assert float(chart["one_x"]) == pytest.approx(expected_one, abs=0.06)
+
+
+def test_a_figure_of_a_million_or_more_is_written_with_three_digits(shipped):
+    doc = copy.deepcopy(shipped)
+    doc["difference"]["welch"].update(ratio=1.7e308, ratio_lower=1.5e308, ratio_upper=1.7e308)
+    doc["regression"]["ml"]["terms"][2].update(odds_ratio=4e11, or_lower=2e11, or_upper=8e11)
+    cards = cards_of(doc)
+    assert cards["amount"]["figure"] == "1.7e+308 times"
+    assert cards["emptied"]["figure"] == "4e+11 times the odds"
+    for card in cards.values():
+        assert all(len(token) < 40 for token in card["text"].split()) and len(card["figure"]) < 40
+
+
+def test_a_huge_count_is_not_written_with_hundreds_of_digits(shipped):
+    doc = copy.deepcopy(shipped)
+    doc["regression"]["population"]["fraud"] = 1e300
+    text = cards_of(doc)["emptied"]["text"]
+    assert "1e+300" in text and not re.search(r"\d{20}", text)
+
+
+def test_a_300_character_term_name_is_cut_in_the_chart_but_kept_in_the_table(tmp_path, shipped):
+    doc = copy.deepcopy(shipped)
+    name = "x" * 300
+    doc["regression"]["ml"]["terms"][1]["name"] = name
+    page = open_page(tmp_path, doc)
+    forest = re.search(r'aria-labelledby="f-title f-desc">.*?</svg>', page, re.S).group(0)
+    assert name not in forest and "x" * 21 + "..." in forest and "x" * 22 not in forest
+    assert f"<td>{name}</td>" in page
+    chart = forest_for(doc)
+    assert chart["rows"][0]["label_short"].endswith("...") and len(chart["rows"][0]["label_short"]) == 24
+    assert "x" * 25 not in chart["summary"]

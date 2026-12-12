@@ -55,7 +55,7 @@ Every chart has a table with the same numbers.</p>
   (experiments/runs.jsonl, or the file set in SHUBHA_RUNS_LOG); that file is missing, empty or has no valid run of that name and range.
   The page never recomputes it.</p>
   {% else %}
-  {% if demo_mode %}<p class="note">Demo mode: chart 3 shows the logged results of the real PaySim evaluation, not results on the invented demo data (chart 3 is the model and rules comparison below).</p>{% endif %}
+  {% if demo_mode %}<p class="note">Demo mode: the panel "How does the model compare with the simple rules?" shows the logged results of the real PaySim evaluation, not results on the invented demo data.</p>{% endif %}
   <p class="finding">{{ final_finding }}</p>
   <p class="note">Held-out range (steps 251 to 743), {{ final.positives }} fraud cases. "Never fraud" is a baseline that raises no alert.
   It is derived from the logged fraud count (no alert: no true positive, no false alarm, recall 0, F1 0); its precision is undefined (n/a), not 0.</p>
