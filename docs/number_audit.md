@@ -23,7 +23,9 @@ Where a table cell is formatted differently from its source (for example `442,29
 | Never-fraud accuracy | `python3 -c "print(round(100*(1-8213/6362620),2))"` | 99.87 |
 | Figure sizes | `ls -l docs/figures` | each below 600 KB (checked by `tests/test_final_docs.py`) |
 
-Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, `console_dashboard.png`, `console_try.png`, `console_threshold.png`, `console_overview.png`, `console_casefile.png` come from the invented demo data set (5,000 rows, seed 7) and are **not** used in any text of the report. `console_statistics_2.png` shows the real-data aggregates of `src/shubha/console/data/statistics.json`.
+Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, `console_dashboard.png` (its funnel and chart counts, and the decisions in them, come from the invented rows; the logged precision and recall in it come from `experiments/runs.jsonl`), `console_try.png`, `console_threshold.png`, `console_overview.png`, `console_casefile.png` come from the invented demo data set (5,000 rows, seed 7) and are **not** used in any text of the report. `console_statistics_2.png` shows the real-data aggregates of `src/shubha/console/data/statistics.json`.
+
+Performance and Evidence pages (phase 3): every figure is produced by the page code at request time. The funnel, the per-step chart and the lead sentence count `predictions_log` rows joined to `transactions` (steps 1 to 250, one prediction per transaction; `performance.py`); the ratios are those counts divided and printed with one decimal. The model-against-rules bars and the lead sentence's precision and recall are the numbers of the `final-test-nb-v3` runs in `experiments/runs.jsonl` (`results.py`). The "What the data says" cards and the forest plot print values of `src/shubha/console/data/statistics.json` only (the same file as `docs/statistics_tables.md`), formatted with fixed digits by `evidence.py`; the page text itself contains no digit (a test checks it). The pipeline diagram on the About page has no number.
 
 ## Numbers of the report
 
