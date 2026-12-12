@@ -12,22 +12,23 @@
   </div>
 </figure>
 {% endmacro %}
-{% macro history_block(title, who, hist, other_label, empty_text) %}
-<section class="history" aria-labelledby="h-{{ who }}">
-  <h2 id="h-{{ who }}">{{ title }}</h2>
+{% macro role_block(entry, who, title) %}
+{% set hist = entry.hist %}
+<div class="role" id="role-{{ who }}-{{ entry.role }}">
+  <p class="role-title">As {{ entry.role }}</p>
   {% if hist.count == 0 %}
-  <p class="empty-line">{{ empty_text }}</p>
+  <p class="empty-line">{{ entry.empty_text }}</p>
   {% else %}
   <dl class="history-figures">
     <div><dt>Other transactions</dt><dd>{{ '{:,}'.format(hist.count) }}</dd></div>
-    <div><dt>{{ 'Total received' if who == 'receiver' else 'Total sent' }}</dt><dd>{{ '{:,.2f}'.format(hist.total) }}</dd></div>
+    <div><dt>{{ 'Total received' if entry.role == 'receiver' else 'Total sent' }}</dt><dd>{{ '{:,.2f}'.format(hist.total) }}</dd></div>
     <div><dt>First step</dt><dd>{{ hist.first_step }}</dd></div>
     <div><dt>Last step</dt><dd>{{ hist.last_step }}</dd></div>
   </dl>
-  <div class="scroll" tabindex="0" role="region" aria-label="{{ title }}: the latest transactions">
+  <div class="scroll" tabindex="0" role="region" aria-label="{{ title }}, as {{ entry.role }}: the latest transactions">
   <table>
-    <caption>The {{ hist.rows | length }} latest other transaction{{ '' if hist.rows | length == 1 else 's' }}, newest first</caption>
-    <thead><tr><th>Step</th><th>Type</th><th>Amount</th><th>{{ other_label }}</th><th>Its own verdict</th></tr></thead>
+    <caption>The {{ hist.rows | length }} latest other transaction{{ '' if hist.rows | length == 1 else 's' }} as {{ entry.role }}, newest first</caption>
+    <thead><tr><th>Step</th><th>Type</th><th>Amount</th><th>{{ 'Sender' if entry.role == 'receiver' else 'Receiver' }}</th><th>Its own verdict</th></tr></thead>
     <tbody>
     {% for r in hist.rows %}<tr><td>{{ r.step }}</td><td>{{ r.type }}</td><td>{{ '{:,.2f}'.format(r.amount) }}</td><td>{{ r.other }}</td><td><span class="verdict{% if r.alert %} hit{% endif %}">{{ r.verdict }}{% if r.percent %} ({{ r.percent }}){% endif %}</span></td></tr>
     {% endfor %}
@@ -35,13 +36,23 @@
   </table>
   </div>
   {% endif %}
+</div>
+{% endmacro %}
+{% macro history_block(title, who, account) %}
+<section class="history" aria-labelledby="h-{{ who }}">
+  <h2 id="h-{{ who }}">{{ title }}</h2>
+  {% if account.empty %}
+  <p class="empty-line">{{ empty_sentence }}</p>
+  {% else %}
+  {% for entry in account.roles %}{{ role_block(entry, who, title) }}{% endfor %}
+  {% endif %}
 </section>
 {% endmacro %}
 {% block body %}
 <p class="crumb"><a href="{{ url_for('queue', version=view.version) }}">Back to the alerts</a></p>
 <h1>Case file: alert #{{ view.prediction_id }}</h1>
 <p class="lead">{{ view.type }} of {{ '{:,.2f}'.format(view.amount) }} from {{ view.sender.name }} to {{ view.receiver.name }}, scored {{ view.percent }}% likely to be fraud by model version {{ view.version }}.</p>
-<p class="note">Only steps {{ first_step }} to {{ last_step }} of the database are counted below. PaySim is synthetic: receivers often repeat in it, senders almost never do. The probability is inflated because the model was trained on a sample with 6.2% fraud.</p>
+<p class="note">Only steps {{ first_step }} to {{ last_step }} of the database are counted below. PaySim is synthetic: in it most sending accounts appear once, while receiving accounts repeat much more often. The probability is inflated because the model was trained on a sample with 6.2% fraud.</p>
 
 <section class="case-summary" aria-labelledby="tx-title">
   <h2 id="tx-title">The transaction</h2>
@@ -70,8 +81,8 @@
   <p class="help">Each pair of bars is drawn to the larger of its two balances.</p>
 </section>
 
-{{ history_block('Receiver history', 'receiver', view.receiver_history, 'Sender', empty_sentence) }}
-{{ history_block('Sender history', 'sender', view.sender_history, 'Receiver', empty_sentence) }}
+{{ history_block('Receiver history', 'receiver', view.receiver_history) }}
+{{ history_block('Sender history', 'sender', view.sender_history) }}
 
 <section class="decide" aria-labelledby="dec-title">
   <h2 id="dec-title">Your decision</h2>

@@ -264,6 +264,8 @@ main > p.note { border-left: 3px solid var(--line); padding-left: .9rem; max-wid
 .balance-values dt { color: var(--muted); }
 .balance-values dd { margin: 0; font-weight: 600; text-align: right; }
 .history { margin-top: .5rem; }
+.history .role { margin: 0 0 1.25rem; }
+.history .role-title { margin: 1rem 0 .5rem; font-weight: 600; color: var(--muted); }
 .history-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 1rem 1.5rem; margin: 0 0 .25rem; }
 .history-figures > div { display: flex; flex-direction: column-reverse; min-width: 0; }
 .history-figures dt { color: var(--muted); font-size: .875rem; }

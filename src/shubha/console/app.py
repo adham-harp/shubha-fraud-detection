@@ -197,6 +197,8 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         category, text = MESSAGES.get(status, SAVE_FAILED)
         overview.clear_cache()                       # the counts on the Overview must show this decision at once
         flash(text, category)
+        if request.form.get("sort") == "new":        # keep the order the analyst was working in (only this one value)
+            return redirect(url_for("queue", version=version, sort="new"))
         return redirect(url_for("queue", version=version))
 
     return app

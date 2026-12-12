@@ -14,6 +14,11 @@ Safety
 - When a transaction was scored and decided more than once, the decision on its latest decided prediction is used,
   so every transaction appears once.
 
+Careful before training on the file
+- The decisions are made on rows of the test split (the console range, steps 1 to 250). If they are used for
+  training, those rows are no longer unseen: use a fresh split, or keep them out of any later final
+  evaluation.
+
 Usage (from the project root):
     python -m shubha.export_decisions --db data/console.db --model-version nb-v3 --out decisions-nb-v3.csv
 
@@ -35,6 +40,10 @@ VERSION_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,100}", re.ASCII)
 ALLOWED_TABLES = ("predictions_log", "transactions")
 HEADER = ("transaction_id", "decision")
 DECISIONS = ("fraud", "legitimate")
+TEST_SPLIT_NOTE = (
+    "These decisions are made on rows of the test split (the console range, steps 1 to 250). "
+    "If they are used for training, those rows are no longer unseen: use a fresh split, "
+    "or keep them out of any later final evaluation.")
 DECISIONS_SQL = (
     "SELECT p.transaction_id, p.analyst_decision FROM predictions_log p "
     "JOIN transactions t ON t.transaction_id = p.transaction_id "
@@ -90,7 +99,7 @@ def write_csv(out_path, rows):
             writer = csv.writer(handle, lineterminator="\n")
             writer.writerow(HEADER)
             writer.writerows(rows)
-    except Exception:
+    except BaseException:                       # also Ctrl-C: never leave a half-written file behind
         try:
             os.unlink(out_path)
         except OSError:
@@ -118,6 +127,7 @@ def main(argv=None):
     print(f"fraud: {fraud}")
     print(f"legitimate: {len(rows) - fraud}")
     print(f"file: {args.out}")
+    print(f"Note: {TEST_SPLIT_NOTE}")
     if not rows:
         print("Note: no analyst decision of this model version was found, so the file holds only the header.")
     return 0

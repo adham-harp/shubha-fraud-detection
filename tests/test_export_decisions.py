@@ -298,3 +298,47 @@ def test_a_hostile_version_in_the_address_never_reaches_the_command(tmp_path):
 def test_the_template_holds_no_literal_command_and_no_address():
     text = (ROOT / "src/shubha/console/templates/overview.html").read_text(encoding="utf-8")
     assert "export_decisions" not in text and "https://" not in text and "http://" not in text
+
+
+# ---------------------------------------------------------------- review follow-ups
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, SystemExit, MemoryError, RuntimeError])
+def test_any_interruption_while_writing_removes_the_file_and_is_raised_again(tmp_path, error):
+    out = tmp_path / "half.csv"
+
+    def rows():
+        yield (1, "fraud")
+        raise error()
+
+    with pytest.raises(error):
+        write_csv(out, rows())
+    assert not out.exists()
+
+
+SPLIT_WORDS = ("test split", "no longer unseen", "fresh split", "final evaluation")
+
+
+def test_the_tool_prints_the_test_split_warning_with_every_run(db, tmp_path, capsys):
+    assert main(["--db", str(db), "--model-version", "nb-t1", "--out", str(tmp_path / "o.csv")]) == 0
+    out = capsys.readouterr().out
+    assert export_decisions.TEST_SPLIT_NOTE in out
+    assert all(word in out for word in SPLIT_WORDS)
+
+
+def test_the_tool_text_and_the_overview_text_carry_the_same_warning(tmp_path):
+    for text in (export_decisions.__doc__, export_decisions.TEST_SPLIT_NOTE, overview.EXPORT_NOTE):
+        flat = " ".join(text.split())
+        assert all(word in flat for word in SPLIT_WORDS), flat[:80]
+    path = tmp_path / "o.db"
+    build_db(path, [{"p": 0.95, "version": "nb-v3"}])
+    client = make_console(path)
+    login(client)
+    html = client.get("/overview").get_data(as_text=True)
+    assert f'<p class="note">{overview.EXPORT_NOTE}</p>' in html
+    assert html.index(overview.EXPORT_NOTE) > html.index("export_decisions")        # next to the command
+
+
+def test_the_readme_and_the_split_document_carry_the_warning_too():
+    for name in ("README.md", "docs/data_split.md"):
+        text = " ".join((ROOT / name).read_text(encoding="utf-8").split())
+        assert "export_decisions" in text and "no longer unseen" in text and "final evaluation" in text, name

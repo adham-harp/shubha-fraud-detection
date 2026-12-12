@@ -139,14 +139,17 @@ def test_every_other_sort_value_gives_the_default_order_and_a_normal_page(tmp_pa
     assert "highest risk first" in html
 
 
-def test_sort_links_keep_the_version_and_mark_the_current_order_without_aria_current(tmp_path):
+def test_sort_links_keep_the_version_and_mark_the_current_order_with_aria_current_true(tmp_path):
     _, client = make(tmp_path, rows_of_five() + [{"p": 0.9, "version": "nb-old"}])
     html = page(client, "/queue?version=nb-old")
     assert '<a href="/queue?version=nb-old&amp;sort=new">Newest first</a>' in html
-    assert '<span class="on">Highest risk first</span>' in html
+    assert '<span class="on" aria-current="true">Highest risk first</span>' in html
     newest = page(client, "/queue?version=nb-old&sort=new")
-    assert '<a href="/queue?version=nb-old">Highest risk first</a><span class="on">Newest first</span>' in newest
-    assert newest.count('aria-current="page"') == 1                    # only the navigation has one
+    assert ('<a href="/queue?version=nb-old">Highest risk first</a>'
+            '<span class="on" aria-current="true">Newest first</span>') in newest
+    for text in (html, newest):
+        assert text.count('aria-current="page"') == 1                 # the navigation has the only "page" one
+        assert text.count('aria-current="true"') == 1                 # and the sort bar has exactly one current option
 
 
 def test_the_decision_form_of_a_sorted_page_keeps_the_version(tmp_path):
@@ -210,3 +213,42 @@ def test_the_decision_from_a_card_goes_back_to_the_queue_of_the_same_version(tmp
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT analyst_decision FROM predictions_log WHERE prediction_id = 2").fetchone() == (
             "fraud",)
+
+
+def test_the_sort_bar_is_a_group_with_a_name_and_the_link_is_not_current(tmp_path):
+    _, client = make(tmp_path, rows_of_five())
+    html = page(client, "/queue")
+    bar = re.search(r'<div class="sortbar"[^>]*>(.*?)</div>', html, re.S)
+    assert 'role="group"' in bar.group(0) and 'aria-label="Order of the alerts"' in bar.group(0)
+    assert "<a " in bar.group(1) and "aria-current" not in re.search(r"<a [^>]*>", bar.group(1)).group(0)
+
+
+def test_the_live_line_is_always_there_as_a_polite_status_region_with_the_pill_inside(tmp_path):
+    _, client = make(tmp_path, rows_of_five())
+    html = page(client, "/queue")
+    line = re.search(r'<p class="live-line" id="live-line"([^>]*)>(.*?)</p>', html, re.S)
+    assert 'role="status"' in line.group(1) and 'aria-live="polite"' in line.group(1)
+    assert 'id="live-pill"' in line.group(2) and 'id="live-note"' in line.group(2)
+    assert html.count('role="status"') == 1                     # one live region, not a nested pair
+    empty = tmp_path / "empty.db"
+    build_db(empty, [])
+    other = make_console(empty)
+    login(other)
+    assert 'id="live-line" role="status" aria-live="polite"' in page(other, "/queue")   # also with nothing scored
+
+
+def test_a_decision_on_the_newest_first_page_returns_to_the_newest_first_page(tmp_path):
+    path = tmp_path / "live.db"
+    build_db(path, rows_of_five())
+    with LiveApi(path) as api:
+        client = make_console(path, api.url)
+        login(client)
+        html = page(client, "/queue?sort=new")
+        assert 'name="sort" value="new"' in html and 'name="sort"' not in page(client, "/queue")
+        response = client.post("/queue/2/decision", data={"decision": "fraud", "version": "nb-t1", "sort": "new",
+                                                          "csrf_token": token(client)})
+        assert response.status_code == 302 and response.headers["Location"] == "/queue?version=nb-t1&sort=new"
+        for alert, bad in zip((1, 3, 4, 5), ("old", "NEW", "new&x=1", "../x")):         # each alert once
+            form = {"decision": "fraud", "version": "nb-t1", "sort": bad, "csrf_token": token(client)}
+            response = client.post(f"/queue/{alert}/decision", data=form)
+            assert response.status_code == 302 and response.headers["Location"] == "/queue?version=nb-t1", bad

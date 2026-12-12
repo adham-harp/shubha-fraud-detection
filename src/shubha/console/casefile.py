@@ -1,8 +1,12 @@
 """The case file of one alert (/alerts/<prediction_id>): the transaction in full and the history of its two accounts.
 
 An analyst opens it from a card in the queue to decide with more than one transaction in front of them. It leads
-with the receiver's history: in PaySim receivers repeat (99,624 receivers appear more than once in steps 1 to 250)
-while senders almost never do (96 of about 650,000), so the sender's history is usually empty and the page says so.
+with the receiver, because in PaySim most sending accounts appear once while receiving accounts repeat much more
+often (the measurements are in docs/number_audit.md).
+
+Each of the two accounts is shown in both of its roles: what it received elsewhere and what it sent elsewhere. The
+sentence "This account has no other transactions in the data." is printed only when BOTH roles are empty; when only
+one role is empty the page says which one ("No other transactions as sender.").
 
 Rules kept here:
 - Only an open alert of the model version in the address (default: the newest version) opens: a FRAUD verdict that
@@ -25,6 +29,7 @@ MAX_ID = 2**63 - 1
 HISTORY_ROWS = 10
 BAR_WIDTH = 100.0
 EMPTY_SENTENCE = "This account has no other transactions in the data."
+EMPTY_ROLE = "No other transactions as {role}."
 
 CASE_SQL = (
     "SELECT p.prediction_id, p.fraud_probability, p.reasons, t.transaction_id, t.step, tt.type_name, t.amount, "
@@ -116,6 +121,21 @@ def history(conn, version, direction, account_id, transaction_id):
             "rows": rows}
 
 
+def account_history(conn, version, account_id, transaction_id, main):
+    """Both roles of one account: {"roles": [{"role", "hist"}, ...] (the main role first), "empty": both are empty}.
+
+    main is "receiver" or "sender". The transaction being looked at is left out of both roles.
+    """
+    as_receiver = history(conn, version, RECEIVER, account_id, transaction_id)
+    as_sender = history(conn, version, SENDER, account_id, transaction_id)
+    roles = [{"role": "receiver", "hist": as_receiver}, {"role": "sender", "hist": as_sender}]
+    if main == "sender":
+        roles.reverse()
+    for entry in roles:
+        entry["empty_text"] = EMPTY_ROLE.format(role=entry["role"])
+    return {"roles": roles, "empty": as_receiver["count"] == 0 and as_sender["count"] == 0}
+
+
 def case(db_path, prediction_id, version):
     """Everything the case file shows for one open alert of this version, or None when it is not one."""
     first, last = metrics.CONSOLE_STEPS
@@ -130,8 +150,8 @@ def case(db_path, prediction_id, version):
             "amount": _money(amount), "probability": min(max(_money(probability), 0.0), 1.0),
             "reasons": queries.parse_reasons(reasons),
             "sender": _party(sender, old_s, new_s), "receiver": _party(receiver, old_r, new_r),
-            "receiver_history": history(conn, version, RECEIVER, receiver_id, tid),
-            "sender_history": history(conn, version, SENDER, sender_id, tid),
+            "receiver_history": account_history(conn, version, receiver_id, tid, "receiver"),
+            "sender_history": account_history(conn, version, sender_id, tid, "sender"),
         }
     view["reason_groups"] = queries.group_reasons(view["reasons"])
     view["percent"] = f"{view['probability'] * 100:.1f}"

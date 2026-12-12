@@ -4,14 +4,15 @@
 <h1>Alert queue</h1>
 {% for category, text in messages %}<p class="msg {{ category }}">{{ text }}</p>{% endfor %}
 {% if not version %}
-<p>No predictions have been logged yet. Score some transactions first (see the README, "Console data").</p>
+<p>No predictions have been logged yet. Score some transactions first (see the README, "Console data"). The page reloads itself when the first rows are scored.</p>
+<p class="live-line" id="live-line" role="status" aria-live="polite" data-live-mode="empty" data-live-version=""><span class="live-note" id="live-note" hidden></span></p>
 {% else %}
 <p class="note">Model version {{ version }}. {{ total }} open alert{{ '' if total == 1 else 's' }}, {{ 'newest first' if newest else 'highest risk first' }}{% if total > limit %} (showing the first {{ limit }}){% endif %}.
 The probability is inflated because the model was trained on a sample with 6.2% fraud, and PaySim is synthetic.</p>
-<p class="live-line" id="live-line" data-live-version="{{ version }}"><a class="pill" id="live-pill" href="{{ url_for('queue', version=version) }}" hidden></a><span class="live-note" id="live-note" role="status" hidden></span></p>
+<p class="live-line" id="live-line" role="status" aria-live="polite" data-live-version="{{ version }}"><a class="pill" id="live-pill" href="{{ url_for('queue', version=version) }}" hidden></a><span class="live-note" id="live-note" hidden></span></p>
 <div class="sortbar" role="group" aria-label="Order of the alerts">
-  {% if newest %}<a href="{{ url_for('queue', version=version) }}">Highest risk first</a><span class="on">Newest first</span>
-  {% else %}<span class="on">Highest risk first</span><a href="{{ url_for('queue', version=version, sort='new') }}">Newest first</a>{% endif %}
+  {% if newest %}<a href="{{ url_for('queue', version=version) }}">Highest risk first</a><span class="on" aria-current="true">Newest first</span>
+  {% else %}<span class="on" aria-current="true">Highest risk first</span><a href="{{ url_for('queue', version=version, sort='new') }}">Newest first</a>{% endif %}
 </div>
 {% for a in alerts %}
 {# "top" = probability of 99% or more; the probabilities are inflated by the 6.2% training prior, so this marks the model's most confident alerts, not a calibrated risk. #}
@@ -29,6 +30,7 @@ The probability is inflated because the model was trained on a sample with 6.2% 
     <form class="inline" method="post" action="{{ url_for('decide', prediction_id=a.prediction_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="version" value="{{ version }}">
+      {% if newest %}<input type="hidden" name="sort" value="new">{% endif %}
       <button class="fraud" type="submit" name="decision" value="fraud">Confirm fraud</button>
       <button class="legit" type="submit" name="decision" value="legitimate">Mark legitimate</button>
     </form>
@@ -40,4 +42,4 @@ The probability is inflated because the model was trained on a sample with 6.2% 
 {% endfor %}
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if version %}<script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endblock %}

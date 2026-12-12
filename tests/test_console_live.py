@@ -3,20 +3,21 @@ import json
 import re
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 
-from shubha.console import live, metrics, overview
+from shubha.console import live, metrics, overview, queries
 from shubha.console.app import create_console
 from tests.test_console import BAD, KEY, PASSWORD, SECRET, LiveApi, build_db, login, make_console, token
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
 KEYS = {"latest_id", "scored", "alerts", "decided", "recent"}
-ITEM_KEYS = {"id", "step", "p", "alert"}
+ITEM_KEYS = {"id", "tx", "step", "p", "alert"}
 
 
 @pytest.fixture(autouse=True)
@@ -62,6 +63,8 @@ def test_the_answer_has_exactly_the_fixed_schema(tmp_path):
     assert [i["step"] for i in data["recent"]] == [1, 2, 3, 4, 5, 6]
     assert [i["alert"] for i in data["recent"]] == [False, False, True, False, True, True]
     assert all(type(i["alert"]) is bool and type(i["id"]) is int and type(i["step"]) is int for i in data["recent"])
+    assert all(type(i["tx"]) is int for i in data["recent"])
+    assert [i["tx"] for i in data["recent"]] == [1, 2, 3, 4, 5, 6]               # the stored transaction of each row
     assert all(type(data[k]) is int for k in ("latest_id", "scored", "alerts", "decided"))
 
 
@@ -125,6 +128,7 @@ def test_the_latest_prediction_of_a_transaction_is_the_one_shown(tmp_path):
         conn.commit()
     _, data = fetch(client)
     assert [(i["id"], i["alert"]) for i in data["recent"]] == [(2, False), (3, False)]
+    assert [i["tx"] for i in data["recent"]] == [2, 1]                    # one item per transaction; 1 was re-scored
     assert data["scored"] == 2 and data["alerts"] == 0 and data["latest_id"] == 3
 
 
@@ -290,7 +294,8 @@ def test_the_live_answer_shares_the_overview_cache_entry_per_version(tmp_path, m
 
 # ---------------------------------------------------------------- many readers and a writer
 
-def test_a_writer_and_eight_pollers_never_get_a_503(tmp_path):
+def test_a_writer_and_eight_pollers_never_get_a_503(tmp_path, monkeypatch):
+    monkeypatch.setattr(queries, "TIMEOUT_SECONDS", 30)      # a slow machine must not turn a short lock into a 503
     path = tmp_path / "busy.db"
     build_db(path, [{"p": 0.5, "verdict": "NOT_FRAUD", "step": 1 + n % 250} for n in range(300)])
     app = create_console(str(path), "http://127.0.0.1:1", KEY, SECRET, PASSWORD, secure_cookie=False, login_delay=0)
@@ -308,6 +313,7 @@ def test_a_writer_and_eight_pollers_never_get_a_503(tmp_path):
                              (tid,))
                 conn.commit()
             n += 1
+            time.sleep(0.02)                                 # a writer that pauses, like the scoring service does
 
     def poll():
         client = app.test_client()
@@ -352,13 +358,30 @@ def test_each_page_loads_only_its_own_script(tmp_path):
         assert scripts == expected, (path, response.status_code)
 
 
-def test_the_overview_and_the_queue_load_no_script_when_there_is_nothing_to_update(tmp_path):
+def test_the_empty_states_load_live_js_too_and_nothing_else(tmp_path):
     path = tmp_path / "e.db"
     build_db(path, [])
     client = make_console(path)
     login(client)
     for page in ("/overview", "/queue"):
-        assert "<script" not in client.get(page).get_data(as_text=True), page
+        html = client.get(page).get_data(as_text=True)
+        assert re.findall(r"<script[^>]*>", html) == [LIVE_TAG], page
+        assert 'data-live-mode="empty"' in html and 'data-live-version=""' in html, page
+        assert 'id="live-note"' in html, page
+
+
+def test_a_version_with_rows_only_outside_the_console_range_is_an_empty_state_with_the_script(tmp_path):
+    _, client = make(tmp_path, [{"p": 0.97, "step": metrics.CONSOLE_STEPS[1] + 1}])
+    html = client.get("/overview").get_data(as_text=True)
+    assert "has no scored transactions" in html
+    assert re.findall(r"<script[^>]*>", html) == [LIVE_TAG]
+    assert 'data-live-mode="empty"' in html and 'data-live-version="nb-t1"' in html
+
+
+def test_the_pages_with_rows_are_not_in_empty_mode(tmp_path):
+    _, client = make(tmp_path, mixed_rows())
+    for page in ("/overview", "/queue"):
+        assert 'data-live-mode' not in client.get(page).get_data(as_text=True), page
 
 
 def test_no_template_has_an_inline_script_or_any_script_but_the_two_files():
@@ -387,12 +410,49 @@ def test_live_js_has_no_banned_construct():
         assert banned not in text, banned
 
 
+def network_problems(text):
+    """Every way a script text breaks the network rules; an empty list means the text follows them."""
+    problems = []
+    if len(re.findall(r"\bfetch\(", text)) != 1:
+        problems.append("fetch( must appear exactly once")
+    if re.findall(r"""["'](/[^"']*)["']""", text) != ["/live.json"]:
+        problems.append("the only URL literal must be /live.json")
+    for banned in ("sendBeacon", "WebSocket", "EventSource", "importScripts", "new Worker", "SharedWorker",
+                   "XMLHttpRequest", "navigator.serviceWorker", "RTCPeerConnection"):
+        if banned in text:
+            problems.append(banned)
+    if re.search(r"https?:|//[a-z0-9.-]+\.[a-z]{2,}", text.replace("// ", ""), re.I):
+        problems.append("an absolute address")
+    if re.findall(r"\blocation\S*", text) != ["location.reload();"]:        # window.location.reload() only
+        problems.append("location may only be used to reload")
+    return problems
+
+
 def test_live_js_calls_fetch_once_and_only_for_the_relative_live_json_address():
     text = js()
-    assert text.count("fetch(") == 1
-    assert re.findall(r'"(/[^"]*)"', text) == ['/live.json?']
-    assert not re.search(r"https?:|//[a-z0-9.-]+\.[a-z]{2,}", text.replace("// ", ""), re.I)
-    assert "location" not in text
+    assert network_problems(text) == []
+    assert text.count("fetch(") == 1 and re.findall(r'"(/[^"]*)"', text) == ["/live.json"]
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda t: t + "\nfetch(address());",                                     # a second fetch
+    lambda t: t.replace("function stop()", "function other() { return fetch('/live.json'); }\n  function stop()"),
+    lambda t: t + '\nvar other = "/elsewhere.json";',                         # a second URL literal
+    lambda t: t.replace('"/live.json"', '"/live.json?x=1" + "/other"'),
+    lambda t: t + "\nnavigator.sendBeacon('/live.json', '');",
+    lambda t: t + "\nvar w = new WebSocket(x);",
+    lambda t: t + "\nvar e = new EventSource(x);",
+    lambda t: t + "\nimportScripts(x);",
+    lambda t: t + "\nvar w = new Worker(x);",
+    lambda t: t + "\nvar c = 'https://example.com';",
+    lambda t: t + "\nwindow.location.href = x;",
+    lambda t: t + "\nwindow.location.reload();",                              # a second reload call
+])
+def test_the_network_rules_catch_each_mutation_of_live_js(mutation):
+    original = js()
+    mutated = mutation(original)
+    assert mutated != original
+    assert network_problems(mutated) != []
 
 
 def test_live_js_builds_nodes_and_sets_text_only_with_textcontent_and_setattribute():
@@ -410,7 +470,7 @@ def test_live_js_geometry_equals_the_python_geometry():
     assert tuple(float(v) for v in found.groups()[:5]) == tuple(float(v) for v in pulse)
     assert (float(found.group(6)), float(found.group(7))) == (overview.LOW, overview.MID)
     assert re.search(rf"var MAX_BARS = {overview.PULSE_BARS};", text)
-    assert "var POLL_MS = 4000;" in text and "var MAX_FAILURES = 5;" in text
+    assert "var POLL_MS = 4000;" in text and "var MAX_DELAY_MS = 30000;" in text
 
 
 def test_live_js_is_served_with_the_page_policy(tmp_path):
@@ -505,3 +565,57 @@ def test_live_js_only_looks_up_ids_and_selectors_that_exist_in_the_templates():
         if name:
             assert f'data-live="{name}"' in templates, name
     assert "data-live-version" in text and "data-live-version" in templates
+
+
+# ---------------------------------------------------------------- review follow-ups
+
+def test_a_busy_database_while_choosing_the_default_version_is_also_the_fixed_503(tmp_path, monkeypatch):
+    _, client = make(tmp_path, mixed_rows())
+
+    def broken(db_path):
+        raise sqlite3.OperationalError("database is locked: /secret/path.db")
+
+    monkeypatch.setattr(queries, "newest_version", broken)
+    response = client.get("/live.json")
+    assert response.status_code == 503 and response.get_json() == {"error": live.BUSY}
+    assert "secret" not in response.get_data(as_text=True)
+    assert client.get("/live.json?version=nb-t1").status_code == 200             # an explicit version needs no lookup
+
+
+def test_a_bad_version_is_still_a_400_before_any_database_work(tmp_path, monkeypatch):
+    _, client = make(tmp_path, mixed_rows())
+    monkeypatch.setattr(queries, "newest_version", lambda db: (_ for _ in ()).throw(AssertionError("no lookup")))
+    assert client.get("/live.json?version=a%20b").status_code == 400
+
+
+def test_an_answer_without_a_scored_row_is_not_stored_so_made_up_versions_cannot_evict(tmp_path, monkeypatch):
+    monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)
+    monkeypatch.setattr(overview, "MAX_CACHE_ENTRIES", 3)
+    overview.clear_cache()
+    _, client = make(tmp_path, mixed_rows())
+    fetch(client)                                                                  # the real version is stored
+    stored = set(overview._cache.entries)
+    assert stored
+    for n in range(30):
+        assert fetch(client, f"?version=nb-made-up-{n}")[1]["scored"] == 0
+    assert set(overview._cache.entries) == stored
+    calls = []
+    real = overview.totals
+    monkeypatch.setattr(overview, "totals", lambda *a: calls.append(a) or real(*a))
+    fetch(client)
+    assert calls == []                                                             # still answered from the cache
+
+
+def test_a_version_that_gets_its_first_row_is_seen_after_the_next_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)
+    overview.clear_cache()
+    path = tmp_path / "grow.db"
+    build_db(path, mixed_rows())
+    client = make_console(path)
+    login(client)
+    assert fetch(client, "?version=nb-later")[1]["scored"] == 0
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, "
+                     "verdict, reasons) VALUES (1, 'f', 'nb-later', 0.9, 'FRAUD', '[]')")
+        conn.commit()
+    assert fetch(client, "?version=nb-later")[1]["scored"] == 1                    # an empty answer was never cached

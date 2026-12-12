@@ -196,6 +196,20 @@ Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, 
 | Contributions | 2026-11-30 | Appendix A | `docs/contributions.md` | found in the file |
 | Contributions | 2026-11-28 | Appendix A | `docs/contributions.md` | found in the file |
 
+## How often accounts repeat in the console range (case file wording)
+
+The case file says "In PaySim most sending accounts appear once; receiving accounts repeat much more often". The numbers behind that sentence were measured with SQLite on the console database built from the real `console_range.csv` (steps 1 to 250), on 2026-12-11. The measurement was made by the project coordinator on the project owner's computer, not by the agent that wrote this page: the agent had no access to that database and did not run the queries on real data. The queries are in [`queries/console_range_repeats.sql`](queries/console_range_repeats.sql) (read-only, only `transactions` and `transaction_types`; a test checks that the file parses and runs on a tiny invented database). Re-run it to confirm before you quote the numbers elsewhere.
+
+| What | Query in the file | Result |
+| --- | --- | --- |
+| TRANSFER and CASH_OUT rows | 1 | 284,986 |
+| Distinct receivers among them | 2 | 143,514 |
+| Receivers that receive more than once | 3 | 68,376 (47.6% of 143,514: `python3 -c "print(round(100*68376/143514,1))"`) |
+| Distinct senders among those rows | 4 | 284,971 of the 284,986 rows |
+| Senders that send more than once (all types, steps 1 to 250) | 5 | 96 |
+
+The sentence on the page uses only these figures; the page itself prints none of them. The earlier wording (99,624 repeating receivers, "about 650,000" rows) was not measured and was removed.
+
 ## Key numbers of README.md and CLAUDE.md
 
 The "Key numbers" of `CLAUDE.md` (6,362,620 rows; 8,213 fraud; test set 1,272,524 rows with 1,643 fraud; train sample 106,570 rows with 6.165% fraud; precision 79.03%, recall 99.09%, F1 87.93% and rules only precision 11.35% for nb-v1 on the whole test set; amounts about 8.0x larger with 95% interval 7.68 to 8.33 and Cohen's d 1.15) were each found in `docs/results.md`, `docs/statistics.md`, `docs/statistics_tables.md` or `data/README.md` (the same files as above) and agree with `experiments/runs.jsonl` (run `final-test-nb-v1`). They were copied, not recomputed, because the raw data files are not in this repository: re-running `python -m shubha.stats_report --check` and the notebooks needs `data/processed/clean.csv`.

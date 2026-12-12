@@ -4,16 +4,18 @@
 <h1>Overview</h1>
 <p class="lead">Shubha scores every wallet transaction, explains each alert in plain words and keeps the analyst's decision, so the next model can learn from it.</p>
 {% if state == 'none' %}
-<div class="empty">
+<div class="empty" id="live-empty" data-live-mode="empty" data-live-version="">
   <p><strong>No predictions have been logged yet.</strong> Score some transactions first (see the README, "Console data"). For example, with the scoring service running:</p>
   <p><code>{{ command }}</code></p>
-  <p class="note">Reload this page afterwards. The pulse strip fills with one bar per scored transaction.</p>
+  <p class="note">The page reloads itself when the first rows are scored. The pulse strip then fills with one bar per scored transaction.</p>
+  <p class="live-note" id="live-note" role="status" hidden></p>
 </div>
 {% elif state == 'nothing' %}
-<div class="empty">
+<div class="empty" id="live-empty" data-live-mode="empty" data-live-version="{{ version }}">
   <p><strong>Model version {{ version }} has no scored transactions in steps {{ first_step }} to {{ last_step }} of this database yet.</strong></p>
   <p>Score some rows of the console range first (see the README, "Console data"). For example, with the scoring service running:</p>
   <p><code>{{ command }}</code></p>
+  <p class="live-note" id="live-note" role="status" hidden></p>
 </div>
 {% else %}
 <section class="pulse" id="pulse" aria-labelledby="pulse-title" data-live-version="{{ view.version }}">
@@ -76,6 +78,7 @@
   <p>These decisions are the training signal for the next model version. They are kept with each prediction in the database.</p>
   <p>To collect them for training, run this once the analysts have decided. It writes a new file and never overwrites one:</p>
   <p><code>{{ view.export_command }}</code></p>
+  <p class="note">{{ view.export_note }}</p>
 </section>
 
 <p class="links">
@@ -86,4 +89,4 @@
 <p class="note">The counts and the strip use steps {{ first_step }} to {{ last_step }} of the database (the console range). The data is PaySim, which is synthetic, and the fraud in it almost always empties the sender's account. The probabilities are inflated because the model was trained on a sample with 6.2% fraud.</p>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if state == 'ok' %}<script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endblock %}

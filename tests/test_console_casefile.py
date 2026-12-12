@@ -74,6 +74,16 @@ def history_section(html, who):
     return re.search(rf'<section class="history" aria-labelledby="h-{who}">(.*?)</section>', html, re.S).group(1)
 
 
+def role_block(html, who, role):
+    """The block of one role (receiver or sender) inside the history section of one account, or None."""
+    found = re.search(rf'<div class="role" id="role-{who}-{role}">(.*?)\n</div>', html, re.S)
+    return found.group(1) if found else None
+
+
+def role_figures(html, who, role):
+    return dict(re.findall(r"<div><dt>([^<]+)</dt><dd>([^<]+)</dd></div>", role_block(html, who, role)))
+
+
 def history_rows(html, who):
     body = history_section(html, who)
     cells = r"<tr><td>(\d+)</td><td>([^<]*)</td><td>([^<]*)</td><td>([^<]*)</td><td>(.*?)</td></tr>"
@@ -201,17 +211,20 @@ def test_a_history_row_with_a_damaged_probability_shows_the_verdict_without_a_nu
 
 # ---------------------------------------------------------------- sender history
 
+EMPTY = "This account has no other transactions in the data."
+
+
 def test_the_sender_with_no_other_transactions_gets_the_plain_sentence(tmp_path):
     _, client = make(tmp_path)
     body = history_section(get(client, "/alerts/1"), "sender")
-    assert "This account has no other transactions in the data." in body
-    assert "<table" not in body and "<dl" not in body
+    assert EMPTY in body
+    assert "<table" not in body and "<dl" not in body and "No other transactions as" not in body
 
 
 def test_the_receiver_with_no_other_transactions_gets_the_same_sentence(tmp_path):
     _, client = make(tmp_path)
     body = history_section(get(client, "/alerts/1"), "receiver")
-    assert "This account has no other transactions in the data." in body
+    assert EMPTY in body and "<table" not in body
 
 
 def test_a_sender_with_history_shows_it_with_the_total_sent(tmp_path):
@@ -219,20 +232,100 @@ def test_a_sender_with_history_shows_it_with_the_total_sent(tmp_path):
     add_tx(path, 50, "CS", "OTHER1", amount=40.0)
     add_tx(path, 60, "CS", "OTHER2", amount=2.5)
     add_tx(path, 255, "CS", "OTHER3", amount=1000.0)                              # held-out step: never counted
-    body = history_section(get(client, "/alerts/1"), "sender")
-    figures = dict(re.findall(r"<div><dt>([^<]+)</dt><dd>([^<]+)</dd></div>", body))
+    html = get(client, "/alerts/1")
+    figures = role_figures(html, "sender", "sender")
     assert figures == {"Other transactions": "2", "Total sent": "42.50", "First step": "50", "Last step": "60"}
-    assert [r[3] for r in history_rows(get(client, "/alerts/1"), "sender")] == ["OTHER2", "OTHER1"]
+    assert [r[3] for r in history_rows(html, "sender")] == ["OTHER2", "OTHER1"]
+    assert "No other transactions as receiver." in role_block(html, "sender", "receiver")
+    assert EMPTY not in history_section(html, "sender")
 
 
-def test_an_account_that_is_both_sender_and_receiver_elsewhere_is_counted_in_each_direction_only(tmp_path):
+def test_an_account_that_sent_and_received_elsewhere_shows_both_roles_each_with_its_own_numbers(tmp_path):
     path, client = make(tmp_path)
-    add_tx(path, 5, "CS", "ELSEWHERE", amount=11.0)          # CS as a sender: sender history
-    add_tx(path, 6, "SOMEONE", "CS", amount=22.0)            # CS as a receiver: counts for neither history here
-    body = history_section(get(client, "/alerts/1"), "sender")
-    sender = dict(re.findall(r"<div><dt>([^<]+)</dt><dd>([^<]+)</dd></div>", body))
-    assert sender["Other transactions"] == "1" and sender["Total sent"] == "11.00"
-    assert "This account has no other transactions" in history_section(get(client, "/alerts/1"), "receiver")
+    add_tx(path, 5, "CS", "ELSEWHERE", amount=11.0)          # CS as a sender
+    add_tx(path, 6, "SOMEONE", "CS", amount=22.0)            # CS as a receiver
+    add_tx(path, 7, "SOMEONE2", "CS", amount=3.0)
+    html = get(client, "/alerts/1")
+    assert role_figures(html, "sender", "sender") == {"Other transactions": "1", "Total sent": "11.00",
+                                                      "First step": "5", "Last step": "5"}
+    assert role_figures(html, "sender", "receiver") == {"Other transactions": "2", "Total received": "25.00",
+                                                        "First step": "6", "Last step": "7"}
+    assert EMPTY not in history_section(html, "sender") and "No other transactions as" not in history_section(
+        html, "sender")
+    assert EMPTY in history_section(html, "receiver")        # RX has nothing else in either role
+
+
+def test_the_sentence_is_never_printed_for_an_account_that_has_transactions_in_the_other_role(tmp_path):
+    # the reviewed bug: an account that received elsewhere but never sent was said to have no other transactions
+    path, client = make(tmp_path)
+    add_tx(path, 30, "SOMEONE", "CS", amount=9.0)            # the sender CS received something elsewhere
+    add_tx(path, 31, "RX", "ELSEWHERE", amount=8.0)          # the receiver RX sent something elsewhere
+    html = get(client, "/alerts/1")
+    assert EMPTY not in html
+    assert "No other transactions as sender." in role_block(html, "sender", "sender")
+    assert role_figures(html, "sender", "receiver")["Other transactions"] == "1"
+    assert "No other transactions as receiver." in role_block(html, "receiver", "receiver")
+    assert role_figures(html, "receiver", "sender")["Other transactions"] == "1"
+
+
+def test_each_section_leads_with_its_own_role(tmp_path):
+    path, client = make(tmp_path)
+    add_tx(path, 30, "SOMEONE", "CS", amount=9.0)
+    add_tx(path, 31, "RX", "ELSEWHERE", amount=8.0)
+    html = get(client, "/alerts/1")
+    receiver = history_section(html, "receiver")
+    sender = history_section(html, "sender")
+    assert receiver.index("As receiver") < receiver.index("As sender")
+    assert sender.index("As sender") < sender.index("As receiver")
+
+
+@pytest.mark.parametrize("extra", [
+    [],                                                       # nothing else
+    [(30, "CS", "O1")],                                       # the sender sends elsewhere
+    [(30, "O1", "CS")],                                       # the sender receives elsewhere
+    [(30, "RX", "O1")],                                       # the receiver sends elsewhere
+    [(30, "O1", "RX")],                                       # the receiver receives elsewhere
+    [(30, "CS", "O1"), (31, "O2", "CS"), (32, "RX", "O3"), (33, "O4", "RX")],      # everything
+    [(255, "CS", "O1"), (260, "O2", "RX")],                   # only held-out steps: still nothing to show
+])
+def test_the_empty_sentence_is_printed_exactly_when_both_roles_are_empty_checked_with_sql(tmp_path, extra):
+    path, client = make(tmp_path)
+    for step, sender, receiver in extra:
+        add_tx(path, step, sender, receiver)
+    html = get(client, "/alerts/1")
+    first, last = metrics.CONSOLE_STEPS
+    with closing(sqlite3.connect(path)) as conn:
+        for name, who in (("CS", "sender"), ("RX", "receiver")):
+            counts = {}
+            for role, column in (("sender", "sender_id"), ("receiver", "receiver_id")):
+                counts[role] = conn.execute(
+                    f"SELECT COUNT(*) FROM transactions WHERE {column} = (SELECT account_id FROM accounts "
+                    "WHERE account_name = ?) AND transaction_id != 1 AND step BETWEEN ? AND ?",
+                    (name, first, last)).fetchone()[0]
+            section = history_section(html, who)
+            assert (EMPTY in section) == (counts["sender"] == 0 and counts["receiver"] == 0), (name, counts)
+            for role in ("sender", "receiver"):
+                block = role_block(html, who, role)
+                if EMPTY in section:
+                    assert block is None
+                else:
+                    assert (f"No other transactions as {role}." in block) == (counts[role] == 0), (name, role)
+                    assert ("<table" in block) == (counts[role] > 0)
+
+
+def test_a_transfer_from_an_account_to_itself_does_not_count_as_its_own_history(tmp_path):
+    _, client = make(tmp_path, [{"p": 0.95, "sender": "SELF", "receiver": "SELF", "step": 100}])
+    html = get(client, "/alerts/1")
+    assert EMPTY in history_section(html, "sender") and EMPTY in history_section(html, "receiver")
+
+
+def test_the_page_note_says_what_the_measurements_support_and_no_unmeasured_numbers(tmp_path):
+    _, client = make(tmp_path)
+    html = get(client, "/alerts/1")
+    assert "most sending accounts appear once, while receiving accounts repeat much more often" in text_of(html)
+    assert "almost never" not in html and "99,624" not in html and "650,000" not in html
+    source = (ROOT / "src" / "shubha" / "console" / "casefile.py").read_text(encoding="utf-8")
+    assert "99,624" not in source and "650,000" not in source and "almost never" not in source
 
 
 # ---------------------------------------------------------------- balances
@@ -542,13 +635,16 @@ def big_db(tmp_path_factory):
     return path, alert
 
 
-def test_the_case_file_of_a_650k_row_database_answers_in_under_300_ms(big_db):
+def test_the_case_file_of_a_650k_row_database_answers_quickly_and_the_plans_use_the_indices(big_db, capsys):
+    # The speed comes from the indices; test_the_big_database_plans_use_the_indices pins that. The time here is only
+    # a generous guard (2 s) against a scan of the table, so a slow or busy machine cannot make it fail.
     path, alert = big_db
     client = make_console(path)
     login(client)
     assert get(client, f"/alerts/{alert}")                          # warm up (page cache, imports)
     best = min(_timed(client, f"/alerts/{alert}") for _ in range(5))
-    assert best < 0.3, best
+    print(f"case file of a 650k-row database: best of 5 = {best * 1000:.1f} ms (informational)")
+    assert best < 2.0, best
 
 
 def _timed(client, url):
@@ -569,10 +665,12 @@ def test_a_big_database_gives_the_receiver_history_with_the_right_numbers(big_db
                                     "AND transaction_id != ?", (receiver, tid)).fetchone()
     client = make_console(path)
     login(client)
-    figures = dict(re.findall(r"<div><dt>([^<]+)</dt><dd>([^<]+)</dd></div>",
-                              history_section(get(client, f"/alerts/{alert}"), "receiver")))
+    html = get(client, f"/alerts/{alert}")
+    figures = role_figures(html, "receiver", "receiver")
     assert figures["Other transactions"] == f"{count:,}" and figures["Total received"] == f"{total:,.2f}"
-    assert "This account has no other transactions" in history_section(get(client, f"/alerts/{alert}"), "sender")
+    # the receiver account also sends one transaction elsewhere (account i is the sender of transaction i)
+    assert role_figures(html, "receiver", "sender")["Other transactions"] == "1"
+    assert "This account has no other transactions" in history_section(html, "sender")
 
 
 def test_the_big_database_plans_use_the_indices(big_db):
@@ -584,3 +682,38 @@ def test_the_big_database_plans_use_the_indices(big_db):
                                   (1, 1, first, last, 10, "nb-t1")))
     assert "SEARCH p USING INTEGER PRIMARY KEY" in text and "idx_tx_receiver" in history
     assert scans(text) == [] and scans(history) == ["t"]
+
+
+def test_all_four_history_queries_use_their_account_index_and_the_stats_ones_too(big_db):
+    path, _ = big_db
+    first, last = metrics.CONSOLE_STEPS
+    with closing(queries.connect(path)) as conn:
+        for column, other, index in (("receiver_id", "sender_id", "idx_tx_receiver"),
+                                     ("sender_id", "receiver_id", "idx_tx_sender")):
+            latest = " | ".join(plan(conn, casefile._latest_sql(column, other), (1, 1, first, last, 10, "nb-t1")))
+            stats = " | ".join(plan(conn, casefile._stats_sql(column), (1, 1, first, last)))
+            assert index in latest and index in stats, (column, latest, stats)
+            assert scans(stats) == [] and scans(latest) == ["t"], (column, latest, stats)
+
+
+def test_a_big_database_case_file_shows_both_roles_of_the_receiver_account(big_db):
+    path, alert = big_db
+    client = make_console(path)
+    login(client)
+    html = get(client, f"/alerts/{alert}")
+    assert role_block(html, "receiver", "receiver") is not None and role_block(html, "receiver", "sender") is not None
+    assert EMPTY not in history_section(html, "receiver")
+
+
+def test_the_repeat_queries_of_the_number_audit_parse_and_run_on_a_tiny_invented_database(tmp_path):
+    path, _ = make(tmp_path)
+    add_tx(path, 5, "CS", "RX", kind="CASH_OUT")                 # RX receives twice more, CS sends twice more
+    add_tx(path, 6, "S2", "RX")
+    text = (ROOT / "docs" / "queries" / "console_range_repeats.sql").read_text(encoding="utf-8")
+    assert "fraud_labels" not in text and "is_fraud" not in text            # never the answer key
+    statements = [part.strip() for part in re.sub(r"(?m)^--.*$", "", text).split(";") if part.strip()]
+    assert len(statements) == 5
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as conn:
+        answers = [conn.execute(statement).fetchone()[0] for statement in statements]
+    # transactions: CS->RX (TRANSFER, step 100), CS->RX (CASH_OUT, step 5), S2->RX (TRANSFER, step 6)
+    assert answers == [3, 1, 1, 2, 1]
