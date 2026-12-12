@@ -99,7 +99,8 @@ def forest_chart(view):
     ticks = [{"x": num(x(10.0 ** k)), "text": tick_text(k)} for k in range(low_exp, high_exp + 1, step)]
     one = num(x(1.0))
     return {"empty": False, "rows": rows, "ticks": ticks, "axis_y": num(axis_y), "tick_y": num(axis_y + 18),
-            "dir_y": num(axis_y + 40), "one_x": one, "one_label_y": num(FOREST_TOP - 14), "ref_top": num(FOREST_TOP - 8),
+            "dir_y": num(axis_y + 40), "one_x": one, "one_label_y": num(FOREST_TOP - 14),
+            "ref_top": num(FOREST_TOP - 8),
             "height": num(axis_y + 50), "width": FOREST_VIEW_W, "left": FOREST_LEFT,
             "right": num(FOREST_LEFT + FOREST_WIDTH), "label_x": FOREST_LABEL_X, "value_x": FOREST_VALUE_X,
             "drawn": sum(1 for r in rows if r["drawn"]),
