@@ -162,7 +162,7 @@ def case(db_path, prediction_id, version):
 def register(app, db_path, needs_login, error_page, not_found_text):
     """Add GET /alerts/<prediction_id> (login required). error_page(status, text) draws the fixed 404 page."""
 
-    @app.route("/alerts/<int:prediction_id>")
+    @app.route("/alerts/<ascii_int:prediction_id>")
     @needs_login
     def casefile(prediction_id):
         version = request.args.get("version")

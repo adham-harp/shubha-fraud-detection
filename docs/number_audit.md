@@ -10,20 +10,22 @@ Where a table cell is formatted differently from its source (for example `442,29
 
 | What | Command | Result |
 | --- | --- | --- |
-| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `3926 passed, 1 skipped, 4 xfailed in 200.64s (0:03:20)` |
-| Test files | `ls tests/test_*.py \| wc -l` | 55 |
+| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `6546 passed, 1 skipped, 4 xfailed in 280.83s (0:04:40)` (run on 2026-12-12) |
+| Test files | `ls tests/test_*.py \| wc -l` | 79 |
 | Requirement counts | `grep -c '^\| FR' docs/requirements.md` and the same for `NFR` and `UC` | 13, 8, 9 |
 | Scoring time, nb-v3 | `python -m shubha.web.benchmark --model models/nb_v3.json --n 2000 --runs <scratch file>` (Linux sandbox, in-process; the repository's `runs.jsonl` was not touched) | n 2000, mean 0.0016917 s (1.69 ms), median 0.0015883 s, p95 0.002268 s (2.27 ms), max 0.0073955 s (7.40 ms), meets NFR4: True |
 | Commits at `db14e3e` | `git log db14e3e --oneline \| wc -l`, `git shortlog -sne db14e3e` | 109 commits, 66 without merges; per identity as in `docs/contributions.md` |
 | Commits at the base of this branch (`e4ccb33`) | `git log e4ccb33 --oneline \| wc -l`, same with `--no-merges` | 122 and 79 |
 | Merged pull requests | `git log db14e3e --grep='Merge pull request' --oneline \| wc -l` | 40 |
 | Abstract length | script: words of the text between the headings "2 Abstract" and "3 Introduction" (`len(text.split())`, also enforced by `tests/test_final_docs.py`) | 150 |
-| Report pages | `pdfinfo build/final_report.pdf` and `pdftotext` per page to find the page that starts with "12 Appendices" | 20 pages in all; the main text (sections 1 to 11) is pages 1 to 16 = 16 pages; the appendices are pages 17 to 20 = 4 pages |
+| Report pages | `pdfinfo build/final_report.pdf` and `pdftotext` per page to find the page that starts with "12 Appendices" | 22 pages in all; the main text (sections 1 to 11) is pages 1 to 18 = 18 pages; the appendices are pages 19 to 22 = 4 pages (built on 2026-12-12 with the commands of the README) |
 | Data files in git | `git ls-files \| grep -E '\.(csv\|db)$' \| wc -l` | 0 |
 | Never-fraud accuracy | `python3 -c "print(round(100*(1-8213/6362620),2))"` | 99.87 |
 | Figure sizes | `ls -l docs/figures` | each below 600 KB (checked by `tests/test_final_docs.py`) |
 
-Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, `console_dashboard.png`, `console_try.png`, `console_threshold.png`, `console_overview.png`, `console_casefile.png` come from the invented demo data set (5,000 rows, seed 7) and are **not** used in any text of the report. `console_statistics_2.png` shows the real-data aggregates of `src/shubha/console/data/statistics.json`.
+Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, `console_dashboard.png` (its funnel and chart counts, and the decisions in them, come from the invented rows; the logged precision and recall in it come from `experiments/runs.jsonl`), `console_try.png`, `console_threshold.png`, `console_overview.png`, `console_casefile.png` come from the invented demo data set (5,000 rows, seed 7) and are **not** used in any text of the report. `console_statistics_2.png` shows the real-data aggregates of `src/shubha/console/data/statistics.json`.
+
+Performance and Evidence pages (phase 3): every figure is produced by the page code at request time. The funnel, the per-step chart and the lead sentence count `predictions_log` rows joined to `transactions` (steps 1 to 250, one prediction per transaction; `performance.py`); the ratios are those counts divided and printed with one decimal. The model-against-rules bars and the lead sentence's precision and recall are the numbers of the `final-test-nb-v3` runs in `experiments/runs.jsonl` (`results.py`). The "What the data says" cards and the forest plot print values of `src/shubha/console/data/statistics.json` only (the same file as `docs/statistics_tables.md`), formatted with fixed digits by `evidence.py`; the page text itself contains no digit (a test checks it). The pipeline diagram on the About page has no number.
 
 ## Numbers of the report
 
@@ -180,7 +182,7 @@ Demo-data screenshots: the numbers visible in `docs/figures/console_queue.png`, 
 | Error analysis | 225 | 6.7 | `docs/error_analysis_tables.md` | found in the file |
 | Error analysis | 207 | 6.7 | `docs/error_analysis_tables.md` | found in the file |
 | Error analysis | misses by type 20 / 2; by state 13 / 7 / 2; no rule fired 4; very_high 18 | 6.7 | docs/error_analysis_tables.md slice tables (FN columns) | recomputed from the source |
-| System | 55 test files | 8.3 | ls tests/test_*.py | wc -l | command run on 2026-12-11 |
+| System | 79 test files | 8.3 | ls tests/test_*.py | wc -l | command run on 2026-12-12 |
 | System | 13 FR, 8 NFR, 9 UC | 7.1, 7.2 | grep -c '^| FR' / '^| NFR' / '^| UC' docs/requirements.md gave 13, 8, 9 | command run on 2026-12-11 |
 | System | 0.006565 | 8.3 (6.57 ms, nb-v2, Windows laptop) | `docs/experiments.md` | found in the file |
 | System | 5,000 rows | 8.2 | `README.md` | found in the file |

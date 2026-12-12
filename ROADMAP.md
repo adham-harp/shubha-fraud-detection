@@ -5,10 +5,10 @@ Shubha is a fraud-triage tool for mobile-wallet companies. A fraud analyst canno
 ## Now (course project, Fall 2026)
 
 - Scoring service: `POST /score` takes a transaction and returns the fraud probability, a verdict and the reasons.
-- Analyst console with eight pages:
+- Analyst console with seven pages in the menu, the login page and the case file of one alert:
   1. Overview: the home page after login. A pulse strip with one bar per scored transaction (alerts are tall bars with a cap), four counts (scored, alerts raised, alerts decided, share that needed a person) and the decisions collected.
-  2. Alert queue, ranked by risk, with the reason for each alert, and the analyst's decision (fraud / legitimate) saved in the database.
-  3. Dashboard: fraud rate by type, the logged probabilities, and precision, recall and F1 against the baselines.
+  2. Alert queue, ranked by risk, with the reason for each alert, and the analyst's decision (fraud / legitimate) saved in the database. Each card opens the case file of one alert: the transaction in full and the history of the receiver and of the sender.
+  3. Dashboard (Performance): the workload funnel (scored, alerts, decided, confirmed fraud), precision, recall and F1 against the baselines, scored transactions and alerts over time, the fraud rate by type and the logged probabilities.
   4. Threshold slider that shows precision, recall, F1 and the number of daily alerts live.
   5. Statistics: distribution fit, intervals, tests, correlation and logistic regression, read from a file made from the full data.
   6. Try the AI: a plain-words form that scores one payment through the API.

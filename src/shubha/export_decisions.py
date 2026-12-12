@@ -14,6 +14,11 @@ Safety
 - When a transaction was scored and decided more than once, the decision on its latest decided prediction is used,
   so every transaction appears once.
 
+Why the file can differ from the Overview
+- The Overview, the alert queue and the other pages count the latest prediction of each transaction only, so a
+  re-score can lower their alert and decided counts. This file keeps every decision an analyst ever made (the latest
+  decided prediction of each transaction), including one made on a prediction that a later re-score replaced.
+
 Careful before training on the file
 - The decisions are made on rows of the test split (the console range, steps 1 to 250). If they are used for
   training, those rows are no longer unseen: use a fresh split, or keep them out of any later final
@@ -44,6 +49,10 @@ TEST_SPLIT_NOTE = (
     "These decisions are made on rows of the test split (the console range, steps 1 to 250). "
     "If they are used for training, those rows are no longer unseen: use a fresh split, "
     "or keep them out of any later final evaluation.")
+RESCORE_NOTE = (
+    "The console pages count the latest prediction of each transaction only; this file keeps the decision on the "
+    "latest decided prediction of each transaction, so after a re-score it can hold more decisions than the Overview "
+    "shows.")
 DECISIONS_SQL = (
     "SELECT p.transaction_id, p.analyst_decision FROM predictions_log p "
     "JOIN transactions t ON t.transaction_id = p.transaction_id "
@@ -128,6 +137,7 @@ def main(argv=None):
     print(f"legitimate: {len(rows) - fraud}")
     print(f"file: {args.out}")
     print(f"Note: {TEST_SPLIT_NOTE}")
+    print(f"Note: {RESCORE_NOTE}")
     if not rows:
         print("Note: no analyst decision of this model version was found, so the file holds only the header.")
     return 0

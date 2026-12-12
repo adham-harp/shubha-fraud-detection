@@ -35,7 +35,7 @@ def live_answer(db_path, version, after=0):
     if not version:
         return dict(EMPTY, recent=[])
     counts, items = overview.live_view(db_path, version)
-    recent = [{"id": prediction_id, "tx": transaction_id, "step": step, "p": round(probability, 3),
+    recent = [{"id": prediction_id, "tx": transaction_id, "step": step, "p": overview.shown_probability(probability),
                "alert": bool(is_alert)}
               for prediction_id, step, probability, is_alert, transaction_id in items if prediction_id > after]
     return {"latest_id": max((item[0] for item in items), default=0), "scored": counts["scored"],

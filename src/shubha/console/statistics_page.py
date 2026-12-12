@@ -9,10 +9,12 @@ shown as "n/a". Text from the file is only ever put into the page through Jinja'
 """
 import json
 import math
+import stat
 from pathlib import Path
 
 from flask import render_template
 
+from shubha.console import evidence
 from shubha.stats_schema import (
     SCHEMA_VERSION,
     format_count,
@@ -76,13 +78,19 @@ def load_statistics(path):
     """Return (view, None) for a usable file or (None, reason) with reason a key of EMPTY_TEXT. Never raises."""
     path = Path(path)
     try:
-        size = path.stat().st_size
+        info = path.stat()
     except OSError:
         return None, "missing"
-    if size > MAX_BYTES:
+    if not stat.S_ISREG(info.st_mode):               # a directory, a device (/dev/zero) or a pipe is never read
+        return None, "unreadable"
+    if info.st_size > MAX_BYTES:
         return None, "too_big"
     try:
-        text = path.read_bytes().decode("utf-8")
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_BYTES + 1)         # never more than the limit, whatever the file turns into
+        if len(raw) > MAX_BYTES:
+            return None, "too_big"
+        text = raw.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None, "unreadable"
     try:
@@ -167,4 +175,8 @@ def register(app, needs_login):
         view, reason = load_statistics(app.config.get("STATISTICS_PATH") or DEFAULT_PATH)
         if view is None:
             return render_template("statistics.html", view=None, empty_text=EMPTY_TEXT[reason], command=COMMAND)
-        return render_template("statistics.html", view=view, derived=derive(view), command=COMMAND)
+        derived = derive(view)
+        cards = evidence.findings(
+            view, derived, lambda status: FIT_STATUS_TEXT.get(status, "The fit status is not recognised."))
+        return render_template("statistics.html", view=view, derived=derived, command=COMMAND, cards=cards,
+                               forest=evidence.forest_chart(view))

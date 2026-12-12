@@ -346,7 +346,10 @@ def test_headings_never_skip_a_level(tmp_path, path):
 def test_the_dashboard_chart_titles_are_h2(tmp_path):
     _, client = make(tmp_path, [{"p": 0.9}])
     html = get(client, "/dashboard")
-    assert re.findall(r"<h2>(\d)\. ", html) == ["1", "2", "3"] and "<h3" not in html
+    assert re.findall(r"<h2>([^<]+)</h2>", html) == [
+        "How many transactions need a person?", "How does the model compare with the simple rules?",
+        "When do the alerts happen?", "Which transaction types are fraud?",
+        "What probabilities does the model give?"] and "<h3" not in html
 
 
 # ---------------------------------------------------------------- CSS and template rules of the review

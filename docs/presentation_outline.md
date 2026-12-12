@@ -46,7 +46,7 @@ The demo uses the analyst console and the scoring API running on the speaker's l
 2. (0:15) Log in to the console. It opens on the Overview: point at the pulse strip (alerts are the tall bars with a cap) and the four counts.
 3. (1:00) Alerts (the alert queue): read the reasons of the top alert (`Rule:` and `Model:` lines), confirm one as fraud and mark one legitimate. Say that the decision goes through the API and is stored once.
 4. (0:40) Threshold page: move the slider and read what changes. Say that it does not change the model's threshold and that deciding after seeing this page is no longer blind.
-5. (0:30) Dashboard: fraud rate by type, model against the baselines.
+5. (0:30) Performance page: the workload funnel, fraud rate by type, model against the baselines.
 6. (0:50) "Try the AI": a transfer that empties the sender's account (FRAUD with reasons), then a normal payment (NOT_FRAUD).
 7. (0:30) Statistics page and about page, only if the time allows.
 

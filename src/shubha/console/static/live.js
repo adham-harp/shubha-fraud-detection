@@ -139,7 +139,7 @@
   function showPill(data) {
     var pill = document.getElementById("live-pill");
     if (!pill) { return; }
-    if (baseline === null) { baseline = data.alerts; }
+    if (baseline === null || data.alerts < baseline) { baseline = data.alerts; }   // a re-score may remove alerts
     var fresh = data.alerts - baseline;
     if (fresh > 0) {
       pill.textContent = fresh + (fresh === 1 ? " new alert" : " new alerts") + " - open the queue";

@@ -100,7 +100,8 @@ def test_the_dashboard_says_in_demo_mode_that_chart_three_is_the_real_evaluation
     log.write_text(GOOD_RUNS + "\n", encoding="utf-8")
     path = tmp_path / "d.db"
     build_db(path, [{"p": 0.9}, {"p": 0.8}])
-    note = "Demo mode: chart 3 shows the logged results of the real PaySim evaluation"
+    note = ('Demo mode: the panel "How does the model compare with the simple rules?" shows the logged results '
+            'of the real PaySim evaluation')
     for demo, expected in ((True, True), (False, False)):
         app = create_console(path, "http://127.0.0.1:1", KEY, SECRET, PASSWORD, secure_cookie=False, login_delay=0,
                              demo=demo, runs_log=log)

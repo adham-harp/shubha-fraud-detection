@@ -16,6 +16,9 @@ TIMEOUT_SECONDS = 2          # a busy writer (the API saving a row) must not han
 QUEUE_LIMIT = 50
 FORBIDDEN_TABLES = ("fraud_labels",)
 
+# data_split.md: only the console range is shown, never the held-out steps 251 to 743 (metrics.CONSOLE_STEPS is this)
+CONSOLE_STEPS = (1, 250)
+
 # the slice of one model version: one prediction per stored transaction (when a transaction was scored twice
 # only its latest prediction counts). Typed predictions (no transaction_id) are not part of it.
 SLICE_FILTER = (
@@ -24,15 +27,18 @@ SLICE_FILTER = (
     "WHERE model_version = ? AND transaction_id IS NOT NULL GROUP BY transaction_id)"
 )
 # the queue: the undecided FRAUD alerts of that slice
-ALERT_FILTER = SLICE_FILTER + " AND p.verdict = 'FRAUD' AND p.analyst_decision IS NULL"
-# the joins make sure that an alert is counted and decided only if the page can show it (its transaction exists)
-ALERT_FROM = (
-    "FROM predictions_log p "
+# (and only in the console range, like the case file and the Overview: its parameters are the first and last step)
+ALERT_FILTER = (SLICE_FILTER + " AND p.verdict = 'FRAUD' AND p.analyst_decision IS NULL "
+                "AND t.step BETWEEN ? AND ?")
+# the joins make sure that an alert is counted and decided only if the page can show it (its transaction, its type
+# and both accounts exist); every count of the slice (Overview, funnel, per-step table, histogram) uses the same joins
+SLICE_JOINS = (
     "JOIN transactions t ON t.transaction_id = p.transaction_id "
     "JOIN transaction_types tt ON tt.type_id = t.type_id "
     "JOIN accounts s ON s.account_id = t.sender_id "
     "JOIN accounts r ON r.account_id = t.receiver_id "
 )
+ALERT_FROM = "FROM predictions_log p " + SLICE_JOINS
 ALERT_SELECT = (
     "SELECT p.prediction_id, p.model_version, p.fraud_probability, p.reasons, p.created_at, "
     "t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, t.new_balance_orig, "
@@ -43,8 +49,12 @@ ALERT_SQL = ALERT_SELECT + " ORDER BY p.fraud_probability DESC, p.prediction_id 
 ALERT_SQL_NEWEST = ALERT_SELECT + " ORDER BY p.prediction_id DESC LIMIT ?"   # ?sort=new: the newest prediction first
 COUNT_SQL = "SELECT COUNT(*) " + ALERT_FROM + "WHERE " + ALERT_FILTER
 OPEN_ALERT_SQL = "SELECT 1 " + ALERT_FROM + "WHERE p.prediction_id = ? AND " + ALERT_FILTER
-LATEST_VERSION_SQL = ("SELECT model_version FROM predictions_log GROUP BY model_version "
-                      "ORDER BY MAX(prediction_id) DESC LIMIT 200")
+LATEST_TYPED_SQL = ("SELECT model_version FROM predictions_log GROUP BY model_version "
+                    "ORDER BY MAX(prediction_id) DESC LIMIT 200")
+# the default version comes from scored transactions only: one typed "Try it" check of a newer model must not
+# become the default of every page while the older version holds all the stored data
+LATEST_VERSION_SQL = ("SELECT model_version FROM predictions_log WHERE transaction_id IS NOT NULL "
+                      "GROUP BY model_version ORDER BY MAX(prediction_id) DESC LIMIT 200")
 # bin i holds the probabilities from i/20 up to (but not including) (i+1)/20; 1.0 is in the last
 HISTOGRAM_BINS = 20
 # the dashboard histogram: only a real number from 0 to 1 is counted (a damaged cell never lands in a bin), and
@@ -65,6 +75,17 @@ def _deny_label_reads(action, arg1, arg2, db_name, source):
     return sqlite3.SQLITE_OK
 
 
+VERSION_EXISTS_SQL = "SELECT EXISTS(SELECT 1 FROM predictions_log WHERE model_version = ? LIMIT 1)"
+
+
+def version_known(conn, version):
+    """True when at least one prediction of this model version exists (a cheap check before the heavy queries).
+
+    A made-up ?version= then never costs a join over every prediction; the pages show the same fixed
+    'no scored transactions' text for it as before."""
+    return bool(conn.execute(VERSION_EXISTS_SQL, (version,)).fetchone()[0])
+
+
 def connect(db_path):
     """A read-only connection with a short wait for locks and no access to the fraud labels."""
     uri = Path(db_path).resolve().as_uri() + "?mode=ro"
@@ -82,29 +103,42 @@ def parse_reasons(text):
     return [r for r in value if isinstance(r, str)] if isinstance(value, list) else []
 
 
+def _usable_name(names):
+    return next((n for n in names if isinstance(n, str) and VERSION_PATTERN.fullmatch(n)), None)
+
+
 def latest_version(db_path):
     """The newest model version (by its highest prediction_id) whose name the pages accept, or None.
 
+    Only predictions of a stored transaction count (a typed "Try it" prediction never sets the default). A database
+    with typed predictions only falls back to their newest version, so the pages can say "no scored transactions".
     A version with an unusual name (the API stores any text) is skipped, so it cannot hide the usable ones.
     """
     with closing(connect(db_path)) as conn:
         names = [row[0] for row in conn.execute(LATEST_VERSION_SQL)]
-    return next((n for n in names if isinstance(n, str) and VERSION_PATTERN.fullmatch(n)), None)
+        if not names:
+            names = [row[0] for row in conn.execute(LATEST_TYPED_SQL)]
+    return _usable_name(names)
 
 
-NEWEST_VERSIONS_SQL = "SELECT model_version FROM predictions_log ORDER BY prediction_id DESC LIMIT ?"
+NEWEST_VERSIONS_SQL = ("SELECT model_version FROM predictions_log WHERE transaction_id IS NOT NULL "
+                       "ORDER BY prediction_id DESC LIMIT ?")
+NEWEST_TYPED_SQL = "SELECT model_version FROM predictions_log ORDER BY prediction_id DESC LIMIT ?"
 NEWEST_WINDOW = 200
 
 
 def newest_version(db_path):
-    """The version of the newest prediction whose name the pages accept, looking at the newest rows only (cheap).
+    """The version of the newest scored prediction whose name the pages accept, looking at the newest rows only.
 
     Same answer as latest_version() unless the newest NEWEST_WINDOW rows all have unusable version names; then it
     falls back to latest_version(). Used by the Overview and the sidebar, which run on every page view.
     """
     with closing(connect(db_path)) as conn:
         names = [row[0] for row in conn.execute(NEWEST_VERSIONS_SQL, (NEWEST_WINDOW,))]
-    found = next((n for n in names if isinstance(n, str) and VERSION_PATTERN.fullmatch(n)), None)
+        if not names:                                    # nothing scored at all: typed predictions only
+            names = [row[0] for row in conn.execute(NEWEST_TYPED_SQL, (NEWEST_WINDOW,))]
+            return _usable_name(names)
+    found = _usable_name(names)
     if found is None and len(names) == NEWEST_WINDOW:
         return latest_version(db_path)
     return found
@@ -139,8 +173,9 @@ def alerts(db_path, version, limit=QUEUE_LIMIT, newest=False):
     Highest probability first (then prediction_id), or the newest prediction first when newest is True.
     """
     with closing(connect(db_path)) as conn:
-        rows = conn.execute(ALERT_SQL_NEWEST if newest else ALERT_SQL, (version, version, limit)).fetchall()
-        total = conn.execute(COUNT_SQL, (version, version)).fetchone()[0]
+        rows = conn.execute(ALERT_SQL_NEWEST if newest else ALERT_SQL,
+                            (version, version, *CONSOLE_STEPS, limit)).fetchall()
+        total = conn.execute(COUNT_SQL, (version, version, *CONSOLE_STEPS)).fetchone()[0]
     result = []
     for row in rows:
         alert = dict(zip(ALERT_FIELDS, row))
@@ -153,7 +188,7 @@ def alerts(db_path, version, limit=QUEUE_LIMIT, newest=False):
 def is_open_alert(db_path, prediction_id, version):
     """True when this prediction is an undecided FRAUD alert of this version that the queue would show."""
     with closing(connect(db_path)) as conn:
-        return conn.execute(OPEN_ALERT_SQL, (prediction_id, version, version)).fetchone() is not None
+        return conn.execute(OPEN_ALERT_SQL, (prediction_id, version, version, *CONSOLE_STEPS)).fetchone() is not None
 
 
 def probability_histogram(db_path, version, first_step, last_step):
