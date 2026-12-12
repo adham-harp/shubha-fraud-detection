@@ -202,4 +202,5 @@ def register(app, db_path, needs_login, read_version, runs_log):
             rate_finding=rate_finding(rates), final_finding=systems_finding(final),
             date=found["date"] if found else None, model_label=results.MODEL_LABEL,
             real=real_results.load_real_results(runs_log), real_not_run=real_results.NOT_RUN,
+            real_several=real_results.SEVERAL,
             first_step=metrics.CONSOLE_STEPS[0], last_step=metrics.CONSOLE_STEPS[1])

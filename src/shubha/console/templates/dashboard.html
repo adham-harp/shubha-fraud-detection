@@ -116,6 +116,7 @@ Every chart has a table with the same numbers.</p>
   <p class="finding">{{ real_not_run }}</p>
   {% else %}
   <p class="note">Test slice, the last part in time: {{ real.test_rows }} transactions, {{ real.test_fraud }} of them fraud. Logged by train_real, not recomputed by this page. A value that cannot be worked out is shown as not available. PR-AUC is average precision; the top one percent columns are for the one percent of transactions with the highest scores.</p>
+  {% if real.several %}<p class="note">{{ real_several }}</p>{% endif %}
   <div class="scroll" tabindex="0" role="region" aria-label="Real data check table">
   <table>
     <caption>IEEE-CIS test slice, one row per system (a table only, no chart)</caption>

@@ -47,7 +47,7 @@ def _declares_other_model_type(model_path: Path) -> bool:
     """True when the file is a small JSON object whose model_type is something other than naive_bayes."""
     try:
         with open(model_path, "rb") as fh:
-            raw = fh.read(2_000_000)
+            raw = fh.read(64 * 1024 * 1024)       # the largest gradient boosting file the loader accepts
         data = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError, RecursionError):
         return False
@@ -61,7 +61,7 @@ def _load_model(model_path: Path) -> NaiveBayes:
                           "only (other model types are for offline evaluation).")
     try:
         model = NaiveBayes.load(model_path)
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         raise ConfigError(f"SHUBHA_MODEL: {model_path} is not a valid saved NaiveBayes model.") from None
     try:  # the model's feature set must exist and build as many values as the model was trained on
         width = len(extractor_for(model)(PROBE_TRANSACTION))

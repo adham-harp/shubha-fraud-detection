@@ -18,6 +18,8 @@ SYSTEMS = (("real-ieee-never", "Never fraud"), ("real-ieee-nb", "Naive Bayes"), 
 RATIOS = ("pr_auc", "roc_auc", "precision", "recall", "f1", "top1pct_precision", "top1pct_recall", "fraud_rate")
 COUNTS = ("alerts", "rows", "fraud_rows")
 NOT_AVAILABLE = "not available"
+SEVERAL = ("More than one run set is logged, which means the test slice was looked at more than once. "
+           "Only the newest complete set is shown.")
 
 
 class _Damaged(ValueError):
@@ -56,10 +58,22 @@ def _row(label, metrics):
             "fraud_rate": _text(parsed["fraud_rate"])}
 
 
-def load_real_results(path):
-    """{"rows": [one dict per system that has a usable run], "test_rows", "test_fraud"} or None when none is usable.
+def _group_key(record):
+    """Which run set a line belongs to: the test file (hash, or an old line's path) and the version name."""
+    params = record.get("params")
+    if not isinstance(params, dict):
+        return (None, None)
+    where = params.get("test_sha256", params.get("test_path"))
+    version = params.get("version_key")
+    return (where if isinstance(where, str) else None, version if isinstance(version, str) else None)
 
-    The newest usable run of each system wins (by file order, as the log only grows).
+
+def load_real_results(path):
+    """{"rows", "test_rows", "test_fraud", "several"} for ONE run set, or None when no line is usable.
+
+    Lines are grouped by (test file, version name). The newest complete group (all three systems) is shown; when no
+    group is complete, the newest group is shown with the systems it has. Rows never mix two groups. "several" is
+    True when more than one group is logged, which means more than one look at a test slice.
     """
     try:
         file = Path(path)
@@ -69,19 +83,26 @@ def load_real_results(path):
     except (OSError, ValueError, TypeError):
         return None
     labels = dict(SYSTEMS)
-    newest = {}
-    for line in text.splitlines():
+    groups = {}                                   # key -> {"last": line number, "rows": {name: row}}
+    for number, line in enumerate(text.splitlines()):
         try:
             record = json.loads(line, parse_constant=_refuse_constant)
-            if not isinstance(record, dict) or record.get("name") not in labels:
+            if not isinstance(record, dict) or not isinstance(record.get("name"), str) \
+                    or record["name"] not in labels:
                 continue
             metrics = record.get("metrics")
             if not isinstance(metrics, dict):
                 continue
-            newest[record["name"]] = _row(labels[record["name"]], metrics)
+            row = _row(labels[record["name"]], metrics)
         except (ValueError, RecursionError, _Damaged):
             continue
-    rows = [newest[name] for name, _ in SYSTEMS if name in newest]
-    if not rows:
+        group = groups.setdefault(_group_key(record), {"last": number, "rows": {}})
+        group["last"] = number
+        group["rows"][record["name"]] = row
+    if not groups:
         return None
-    return {"rows": rows, "test_rows": rows[-1]["rows"], "test_fraud": rows[-1]["fraud_rows"]}
+    complete = [g for g in groups.values() if len(g["rows"]) == len(SYSTEMS)]
+    chosen = max(complete or groups.values(), key=lambda g: g["last"])
+    rows = [chosen["rows"][name] for name, _ in SYSTEMS if name in chosen["rows"]]
+    return {"rows": rows, "test_rows": rows[-1]["rows"], "test_fraud": rows[-1]["fraud_rows"],
+            "several": len(groups) > 1}

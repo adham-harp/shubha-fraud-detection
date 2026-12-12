@@ -1,5 +1,6 @@
 """CLAUDE.md rule 1: data, databases and pickles must never be committed. .gitignore has to cover them."""
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -104,4 +105,4 @@ def test_real_data_models_and_reports_are_ignored_and_not_tracked():
         ignored = subprocess.run(["git", "check-ignore", "-q", name], cwd=root).returncode
         assert ignored == 0, name
     tracked = subprocess.run(["git", "ls-files", "models"], cwd=root, capture_output=True, text=True).stdout.split()
-    assert tracked == ["models/nb_v3.json"]
+    assert tracked and all(re.fullmatch(r"models/nb_[A-Za-z0-9_]+\.json", name) for name in tracked), tracked

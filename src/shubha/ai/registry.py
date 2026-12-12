@@ -34,4 +34,7 @@ def load_model(path):
     """Return a NaiveBayes or GradientBoosting model read from a saved JSON file."""
     if model_type_of(path) == "gbm":
         return GradientBoosting.load(path)
-    return NaiveBayes.load(path)
+    try:
+        return NaiveBayes.load(path)
+    except (KeyError, TypeError, AttributeError, IndexError, RecursionError):
+        raise ValueError(UNKNOWN) from None

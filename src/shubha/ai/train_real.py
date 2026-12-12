@@ -32,6 +32,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     """Run the command; returns 0 on success and 2 with a one-line message on a refusal."""
     args = build_parser().parse_args(argv)
+    if not 1 <= args.n_trees <= 3000 or not 1 <= args.max_depth <= 6:
+        print("Refused: --n-trees must be 1 to 3000 and --max-depth 1 to 6.", file=sys.stderr)
+        return 2
     params = {"n_trees": args.n_trees, "max_depth": args.max_depth}
     try:
         report = real_data.run(args.transaction, args.identity, args.out, args.version, runs_path=args.runs,

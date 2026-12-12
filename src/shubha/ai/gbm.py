@@ -24,7 +24,9 @@ MAX_NODES = 2 ** (MAX_DEPTH + 1) - 1
 MAX_FEATURES = 2000
 MAX_STRING = 100
 N_BINS = 64
-BIG = float(np.finfo(np.float64).max)
+BIG = 1e15          # threshold of a "no real value goes right" split (only missing values go right)
+MAX_ABS_SCORE = 1e6
+MAX_ABS_THRESHOLD = 1e15
 _EDGE_SAMPLE = 200_000
 _PARAM_KEYS = ("n_trees", "learning_rate", "max_depth", "l2", "min_samples_leaf", "subsample", "colsample_bytree",
                "early_stopping_rounds", "seed", "best_iteration")
@@ -36,6 +38,14 @@ def _refuse_constant(_name):
 
 def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _is_bounded(v, limit) -> bool:
+    return _is_num(v) and abs(v) <= limit
+
+
+def _is_text(v) -> bool:
+    return isinstance(v, str) and 0 < len(v) <= MAX_STRING and v.isprintable()
 
 
 def _is_int(v) -> bool:
@@ -51,7 +61,10 @@ def as_matrix(rows) -> np.ndarray:
     if isinstance(rows, np.ndarray):
         arr = rows if rows.dtype in (np.float32, np.float64) else rows.astype(np.float64)
     else:
-        arr = np.array([[np.nan if v is None else v for v in r] for r in rows], dtype=np.float64)
+        try:
+            arr = np.array([[np.nan if v is None else v for v in r] for r in rows], dtype=np.float64)
+        except (TypeError, ValueError):
+            raise ValueError("X must be a table of numbers (a list of rows of numbers or None)") from None
     if arr.ndim != 2:
         raise ValueError("X must be a 2-D table of rows")
     if np.isinf(arr).any():
@@ -363,7 +376,7 @@ class GradientBoosting:
     def save(self, path) -> None:
         """Write the model as JSON; never overwrites an existing file (FileExistsError)."""
         with open(path, "x", encoding="utf-8") as fh:
-            json.dump(self.to_dict(), fh)
+            json.dump(self.to_dict(), fh, allow_nan=False)
 
     @classmethod
     def load(cls, path):
@@ -394,7 +407,7 @@ class GradientBoosting:
         if not isinstance(data, dict) or data.get("model_type") != MODEL_TYPE:
             bad()
         for key in ("model_version", "feature_set"):
-            if not isinstance(data[key], str) or not 0 < len(data[key]) <= MAX_STRING:
+            if not _is_text(data[key]):
                 bad()
         n_feat = data["n_features"]
         names = data["feature_names"]
@@ -402,7 +415,7 @@ class GradientBoosting:
             bad()
         if not isinstance(names, list) or len(names) != n_feat:
             bad()
-        if any(not isinstance(s, str) or not 0 < len(s) <= MAX_STRING for s in names):
+        if not all(_is_text(s) for s in names):
             bad()
         if data["classes"] != [0, 1] or any(_is_int(c) is False for c in data["classes"]):
             bad()
@@ -411,7 +424,7 @@ class GradientBoosting:
             bad()
         if not all(_is_int(v) and v >= 0 for v in counts.values()):
             bad()
-        if not _is_num(data["base_score"]):
+        if not _is_bounded(data["base_score"], MAX_ABS_SCORE):
             bad()
         threshold = data["threshold"]
         if threshold is not None and (not _is_num(threshold) or not 0 <= threshold <= 1):
@@ -424,8 +437,17 @@ class GradientBoosting:
         trees = data["trees"]
         if not isinstance(trees, list) or not 1 <= len(trees) <= MAX_TREES:
             bad()
-        model = cls(n_trees=max(1, min(len(trees), MAX_TREES)), model_version=data["model_version"],
-                    feature_set=data["feature_set"], feature_names=names)
+        kept = {k: v for k, v in params.items() if v is not None and k != "best_iteration"}
+        for key in ("n_trees", "max_depth", "min_samples_leaf", "early_stopping_rounds", "seed"):
+            if key in kept:
+                if not isinstance(kept[key], int) and float(kept[key]).is_integer() is False:
+                    bad()
+                kept[key] = int(kept[key])
+        try:
+            model = cls(model_version=data["model_version"], feature_set=data["feature_set"], feature_names=names,
+                        **kept)
+        except (ValueError, TypeError, OverflowError):
+            bad()
         model.n_features_ = n_feat
         model.base_score = float(data["base_score"])
         model.class_counts_ = {0: counts["0"], 1: counts["1"]}
@@ -448,9 +470,10 @@ class GradientBoosting:
         for k in ("feature", "nan_left", "left", "right"):
             if not all(_is_int(v) for v in t[k]):
                 bad()
-        for k in ("threshold", "value"):
-            if not all(_is_num(v) for v in t[k]):
-                bad()
+        if not all(_is_bounded(v, MAX_ABS_THRESHOLD) for v in t["threshold"]):
+            bad()
+        if not all(_is_bounded(v, MAX_ABS_SCORE) for v in t["value"]):
+            bad()
         depth = [0] * size
         parent_seen = [False] * size
         for i in range(size):
