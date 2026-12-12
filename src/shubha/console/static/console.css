@@ -508,3 +508,13 @@ svg.chart .human { fill: var(--brand); }
 .card .figure { margin: 0 0 .5rem; font: 600 2rem/1.1 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .card p { margin: .4rem 0; }
 svg.chart .refline { stroke: var(--ink); stroke-width: 1.5; }
+svg.chart.diagram { max-width: 40rem; }
+svg.chart .node { stroke-width: 1.5; }
+svg.chart .node.data { fill: var(--surface); stroke: var(--axis); }
+svg.chart .node.model { fill: var(--brand-wash); stroke: var(--brand); }
+svg.chart .node.human { fill: var(--watch-wash); stroke: var(--watch); }
+svg.chart text.node-label { font-weight: 700; }
+svg.chart text.node-caption { fill: var(--muted); }
+svg.chart .flow { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+svg.chart .flow.loop { stroke: var(--brand); stroke-dasharray: 5 4; }
+svg.chart .arrow-fill { fill: var(--ink); }
