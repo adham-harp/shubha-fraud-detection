@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from shubha.console import overview
+from tests.symlinks import make_symlink
 from tests.test_scenarios_product_helpers import (
     CONSOLE,
     DbBuilder,
@@ -418,10 +419,10 @@ def test_the_run_log_may_be_a_directory_a_dangling_link_or_a_link_loop(tmp_path)
     good_rows(b)
     db = b.done()
     (tmp_path / "adir").mkdir()
-    (tmp_path / "dangling").symlink_to(tmp_path / "nowhere")
-    (tmp_path / "loop1").symlink_to(tmp_path / "loop2")
-    (tmp_path / "loop2").symlink_to(tmp_path / "loop1")
-    (tmp_path / "tolink").symlink_to(tmp_path / "adir")
+    make_symlink(tmp_path / "dangling", tmp_path / "nowhere")
+    make_symlink(tmp_path / "loop1", tmp_path / "loop2")
+    make_symlink(tmp_path / "loop2", tmp_path / "loop1")
+    make_symlink(tmp_path / "tolink", tmp_path / "adir")
     for name in ("adir", "dangling", "loop1", "tolink"):
         client = console_client(db, runs_log=tmp_path / name)
         assert "Rules only: precision" not in page_ok(client, "/dashboard"), name
@@ -432,7 +433,7 @@ def test_a_run_log_over_ten_megabytes_is_not_read(tmp_path):
     b = DbBuilder(tmp_path / "r.db")
     good_rows(b)
     log = tmp_path / "runs.jsonl"
-    log.write_text(GOOD_RUNS + "\n")
+    log.write_text(GOOD_RUNS + "\n", encoding="utf-8")
     with open(log, "ab") as handle:
         handle.truncate(11 * 1024 * 1024)
     client = console_client(b.done(), runs_log=log)
@@ -444,8 +445,8 @@ def test_a_symlink_to_the_real_log_is_followed_like_the_file_itself(tmp_path):
     b = DbBuilder(tmp_path / "r.db")
     good_rows(b)
     real = tmp_path / "real.jsonl"
-    real.write_text(GOOD_RUNS + "\n")
-    (tmp_path / "link.jsonl").symlink_to(real)
+    real.write_text(GOOD_RUNS + "\n", encoding="utf-8")
+    make_symlink(tmp_path / "link.jsonl", real)
     client = console_client(b.done(), runs_log=tmp_path / "link.jsonl")
     assert "Rules only: precision" in page_ok(client, "/dashboard")
 
@@ -564,7 +565,7 @@ def test_the_statistics_path_may_be_a_directory_a_dangling_link_or_a_loop(stats_
     (folder / "adir").mkdir(exist_ok=True)
     for name, target in (("dangling", "nowhere"), ("loop1", "loop2"), ("loop2", "loop1")):
         if not (folder / name).is_symlink():
-            (folder / name).symlink_to(folder / target)
+            make_symlink(folder / name, folder / target)
     for name in ("adir", "dangling", "loop1"):
         response = evidence_page(stats_env, path=folder / name)
         assert response.status_code == 200 and "python -m shubha.stats_report" in response.get_data(as_text=True), name
@@ -574,7 +575,7 @@ def test_a_statistics_path_that_is_an_endless_special_file_is_a_fixed_text_not_a
     if not Path("/dev/zero").exists():
         pytest.skip("no /dev/zero")
     link = tmp_path / "statistics.json"
-    link.symlink_to("/dev/zero")
+    make_symlink(link, "/dev/zero")
     script = textwrap.dedent("""
         import resource, sys
         resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))  # a memory ceiling
