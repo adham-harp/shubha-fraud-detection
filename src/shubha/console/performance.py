@@ -14,7 +14,7 @@ from shubha.console.charts import count_text, nice_count_max, num, percent, unit
 
 STEP_SQL = (
     "SELECT t.step, COUNT(*), COALESCE(SUM(p.verdict = 'FRAUD'), 0) FROM predictions_log p "
-    "JOIN transactions t ON t.transaction_id = p.transaction_id "
+    + queries.SLICE_JOINS +
     "WHERE t.step BETWEEN ? AND ? AND " + queries.SLICE_FILTER + " GROUP BY t.step ORDER BY t.step LIMIT ?"
 )
 MAX_STEP_ROWS = metrics.CONSOLE_STEPS[1] - metrics.CONSOLE_STEPS[0] + 1

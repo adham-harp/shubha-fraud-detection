@@ -176,11 +176,11 @@ def test_the_receiver_history_lists_the_ten_latest_newest_step_first_then_highes
 
 def test_each_history_row_shows_its_own_latest_verdict_in_this_version(tmp_path):
     path, client, tids, _ = receiver_case(tmp_path)
+    add_prediction(path, tids[8], p=0.99, version="nb-old")                      # another version: not scored here
     add_prediction(path, tids[11], p=0.97)                                       # alert
     add_prediction(path, tids[10], p=0.12, verdict="NOT_FRAUD")                  # no alert
     add_prediction(path, tids[9], p=0.99)                                        # scored twice: the latest counts
     add_prediction(path, tids[9], p=0.30, verdict="NOT_FRAUD")
-    add_prediction(path, tids[8], p=0.99, version="nb-old")                      # another version: not scored here
     add_prediction(path, None, p=0.99)                                           # a typed prediction: nobody's
     rows = {r[3]: r[4] for r in history_rows(get(client, "/alerts/1"), "receiver")}
     assert rows["S11"] == "Alert (97.0%)" and rows["S10"] == "No alert (12.0%)"

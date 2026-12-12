@@ -15,6 +15,7 @@ from datetime import timedelta
 
 from flask import Flask, abort, flash, get_flashed_messages, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
+from werkzeug.routing import IntegerConverter
 
 from shubha.console import (
     about,
@@ -46,6 +47,11 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
+class AsciiIntConverter(IntegerConverter):
+    """Like werkzeug's int converter, but only the digits 0 to 9: Arabic-Indic or full-width digits are a plain 404."""
+    regex = r"[0-9]+"
+
+
 def create_console(db_path, api_url, api_key, secret_key, password, *, opener=None, secure_cookie=True,
                    login_delay=1.0, runs_log=None, demo=False):
     """opener is for tests; the default never uses a proxy and never follows a redirect (the key must not leave).
@@ -59,6 +65,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
             raise ValueError(f"{name} must be a non-empty text")
     opener = opener or make_opener()
     app = Flask(__name__)
+    app.url_map.converters["ascii_int"] = AsciiIntConverter
     app.config.update(
         SECRET_KEY=secret_key,
         MAX_CONTENT_LENGTH=MAX_BODY_BYTES,
@@ -178,7 +185,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     statistics_page.register(app, needs_login)
     casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
 
-    @app.route("/queue/<int:prediction_id>/decision", methods=["POST"])
+    @app.route("/queue/<ascii_int:prediction_id>/decision", methods=["POST"])
     @needs_login
     def decide(prediction_id):
         if not csrf_ok():

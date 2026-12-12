@@ -116,8 +116,10 @@ def rows(db):
 def test_queue_shows_only_open_fraud_alerts_of_the_latest_version_best_first(db):
     client = make_console(db)
     login(client)
-    # the newest prediction (highest id) is a typed one logged with nb-t1, so nb-t1 is the version shown
-    html = client.get("/queue").get_data(as_text=True)
+    # the default version is the one of the newest SCORED prediction: that is nb-old (id 6); the typed nb-t1
+    # prediction (id 7) no longer sets it. The page of nb-t1 is asked for by name.
+    assert "Model version nb-old" in client.get("/queue").get_data(as_text=True)
+    html = client.get("/queue?version=nb-t1").get_data(as_text=True)
     order = [m for m in re.findall(r"C(?:HIGH|MID|LOW)", html)]
     assert order == ["CHIGH", "CMID", "CLOW"]
     assert "Model version nb-t1" in html and "3 open alerts" in html
