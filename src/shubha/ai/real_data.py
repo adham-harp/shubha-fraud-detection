@@ -124,8 +124,8 @@ def time_split(dt, ids, shares=SPLIT_SHARES):
     order = np.lexsort((np.asarray(ids), dt))
     sorted_dt = dt[order]
     cuts = []
-    for share in (shares[0], shares[0] + shares[1]):
-        cut = int(n * share)
+    for share in (shares[0], round(shares[0] + shares[1], 9)):
+        cut = int(round(n * share, 6))
         while 0 < cut < n and sorted_dt[cut] == sorted_dt[cut - 1]:
             cut += 1
         cuts.append(cut)
