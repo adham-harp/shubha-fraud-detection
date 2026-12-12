@@ -187,7 +187,17 @@ def test_deciding_alerts_does_not_change_the_dashboard(day):
     before = text(day.client, "/dashboard")
     for prediction_id in alert_ids(text(day.client, "/queue"))[:3]:
         decide(day.client, prediction_id, "fraud")
-    assert re.sub(r'value="[^"]+"', "", text(day.client, "/dashboard")) == re.sub(r'value="[^"]+"', "", before)
+    after = text(day.client, "/dashboard")
+
+    def without_decision_counts(page):
+        """Drop the lead sentence and the workload panel, the only two places that count analyst decisions."""
+        page = re.sub(r'<p class="lead">.*?</p>', "", page, flags=re.S)
+        page = re.sub(r'<section class="panel">.*?</section>', "", page, count=1, flags=re.S)
+        return re.sub(r'value="[^"]+"', "", page)
+
+    assert without_decision_counts(after) == without_decision_counts(before)
+    assert "No analyst has decided an alert yet" in before
+    assert "Analysts have decided 3 alerts and confirmed 3 of them as fraud" in after
 
 
 def test_a_transaction_scored_twice_still_counts_once_in_the_histogram(day):

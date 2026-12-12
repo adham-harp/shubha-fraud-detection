@@ -62,8 +62,14 @@ def performance_view(db_path, version):
     return overview.cached((str(db_path), "performance", version), build, keep=lambda v: v["totals"]["scored"] > 0)
 
 
+def _whole(value):
+    """A count that can be drawn: a whole number of zero or more; anything else counts as zero."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
 def funnel_chart(totals):
     """Rows, shapes and ratios of the workload funnel from overview.totals(). Ratios come from the counts."""
+    totals = {key: _whole(totals.get(key)) for key, *_ in FUNNEL}
     scored = totals["scored"]
     rows = []
     for index, (key, label, long_label, previous, cls) in enumerate(FUNNEL):
@@ -99,9 +105,26 @@ def _x_ticks(first, last, pitch, count):
     return [{"x": num(TL_LEFT + (s - first + 0.5) * pitch), "text": str(s)} for s in steps if first <= s <= last]
 
 
+def _clean_rows(rows):
+    """The usable (step, scored, alerts) rows, oldest step first: whole numbers, at least one scored, alerts not above
+    scored, and only steps of the console range (a step of the held-out range is never drawn, whatever is passed)."""
+    first, last = metrics.CONSOLE_STEPS
+    merged = {}
+    for row in rows:
+        try:
+            step, scored, alerts = row
+        except (TypeError, ValueError):
+            continue
+        if all(isinstance(v, int) and not isinstance(v, bool) for v in (step, scored, alerts)) \
+                and first <= step <= last and scored > 0 and 0 <= alerts <= scored:
+            old = merged.get(step, (0, 0))
+            merged[step] = (old[0] + scored, old[1] + alerts)
+    return [(step, scored, min(alerts, scored)) for step, (scored, alerts) in sorted(merged.items())]
+
+
 def timeline_chart(rows):
     """Two aligned small multiples (scored and alerts per step) from step_counts(), or {"empty": True}."""
-    rows = [(int(s), int(n), int(a)) for s, n, a in rows if n > 0 and 0 <= a <= n]
+    rows = _clean_rows(rows)
     if not rows:
         return {"empty": True}
     first, last = rows[0][0], rows[-1][0]
