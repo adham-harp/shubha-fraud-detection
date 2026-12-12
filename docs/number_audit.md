@@ -10,7 +10,7 @@ Where a table cell is formatted differently from its source (for example `442,29
 
 | What | Command | Result |
 | --- | --- | --- |
-| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `6547 passed, 1 skipped, 4 xfailed in 232.24s (0:03:52)` (run on 2026-12-12) |
+| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `6647 passed, 1 skipped, 4 xfailed in 221.57s (0:03:41)` (run on 2026-12-12) |
 | Test files | `ls tests/test_*.py \| wc -l` | 84 |
 | Real data check | none | No IEEE-CIS number is written in any document: the check has not been run on the real tables (`docs/real_data.md`). The numbers of that page's method (70/15/15 split, 30 categories, 64 bins, 90% and 0.95 limits) are constants in `src/shubha/ai/real_data.py` and `gbm.py` |
 | Requirement counts | `grep -c '^\| FR' docs/requirements.md` and the same for `NFR` and `UC` | 13, 8, 9 |
