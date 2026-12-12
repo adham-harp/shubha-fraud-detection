@@ -212,6 +212,7 @@ FORBIDDEN_IN_PAGE = re.compile(r"<style|\sstyle\s*=|\son[a-z]+\s*=|javascript:|h
 
 def strip_allowed(html):
     html = re.sub(r"<script src=\"/static/slider\.js\"></script>", "", html)
+    html = re.sub(r"<script src=\"/static/live\.js\" defer></script>", "", html)
     return re.sub(r"<link rel=\"stylesheet\" href=\"/static/console\.css\">", "", html)
 
 
@@ -220,16 +221,19 @@ def test_every_template_is_free_of_inline_script_style_handlers_and_external_url
     for path in TEMPLATES:
         body = path.read_text(encoding="utf-8")
         body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='slider\.js'\) \}\}\"></script>", "", body)
+        body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='live\.js'\) \}\}\" defer></script>", "", body)
         assert not re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://|javascript:|\|\s*safe|Markup",
                              body, re.I), path.name
 
 
-def test_only_the_threshold_page_loads_a_script_and_it_is_the_local_slider(viewer):
+def test_only_three_pages_load_a_script_and_each_loads_only_its_own_local_file(viewer):
     day = viewer
     for path in PAGES:
         html = text(day.client, path)
         scripts = re.findall(r"<script[^>]*>", html)
-        expected = ['<script src="/static/slider.js">'] if path == "/threshold" else []
+        expected = {"/threshold": ['<script src="/static/slider.js">'],
+                    "/overview": ['<script src="/static/live.js" defer>'],
+                    "/queue": ['<script src="/static/live.js" defer>']}.get(path, [])
         assert scripts == expected, path
 
 
@@ -263,14 +267,16 @@ def test_static_files_are_local_only():
     for path in (CONSOLE_SRC / "static").rglob("*"):
         if path.suffix in (".css", ".js"):
             body = path.read_text(encoding="utf-8")
-            assert not re.search(
-                r"https?://|@import|eval\(|document\.write|innerHTML|XMLHttpRequest|fetch\(", body), path.name
+            assert not re.search(r"https?://|@import|eval\(|document\.write|innerHTML|XMLHttpRequest", body), path.name
+            if path.name != "live.js":                 # only live.js may call the network, and only for /live.json
+                assert "fetch(" not in body, path.name
 
 
 # ------------------------------------------------------------------ 2. the CSP and the other headers on every answer
 
-EXPECTED_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; "
-                "frame-ancestors 'none'; base-uri 'none'")
+EXPECTED_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+                "connect-src 'self'; "
+                "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
 def check_headers(response, static=False):

@@ -1,3 +1,4 @@
+{%- from "_icons.html" import icon, brand_mark, nav_item with context -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -9,26 +10,54 @@
 <body class="{% block bodyclass %}app{% endblock %}">
 {% if demo_mode %}<div class="demo-banner" role="status">DEMO DATA - not PaySim</div>{% endif %}
 {% block shell %}
-<header class="bar">
-  <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark"></span>Shubha</a>
-  {% if session.get('user') %}
-  <nav aria-label="Pages">
-    <a href="{{ url_for('queue') }}"{% if request.endpoint in ('queue', 'home') %} aria-current="page"{% endif %}>Alert queue</a>
-    <a href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
-    <a href="{{ url_for('threshold') }}"{% if request.endpoint == 'threshold' %} aria-current="page"{% endif %}>Threshold</a>
-    <a href="{{ url_for('statistics') }}"{% if request.endpoint == 'statistics' %} aria-current="page"{% endif %}>Statistics</a>
-    <a href="{{ url_for('try_ai') }}"{% if request.endpoint == 'try_ai' %} aria-current="page"{% endif %}>Try the AI</a>
-    <a href="{{ url_for('about') }}"{% if request.endpoint == 'about' %} aria-current="page"{% endif %}>About</a>
-  </nav>
-  <form class="inline" method="post" action="{{ url_for('logout') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="quiet" type="submit">Log out</button>
-  </form>
-  {% endif %}
-</header>
-<main>
+<a class="skip-link" href="#content">Skip to the content</a>
+<div class="shell{% if not session.get('user') %} bare{% endif %}">
+  <header class="side">
+    <div class="side-inner">
+      <a class="brand" href="{{ url_for('home') }}">{{ brand_mark() }}Shubha</a>
+      {% if session.get('user') %}
+      <details class="menu">
+        <summary>{{ icon('menu') }}Menu</summary>
+        <div class="menu-panel">
+        <nav class="nav" aria-label="Pages">
+          <div class="nav-group"><p class="nav-label">Work</p><ul>
+            {{ nav_item('overview', 'Overview', 'overview', ('overview', 'home')) }}
+            {{ nav_item('queue', 'Alerts', 'alerts', ('queue', 'casefile')) }}
+          </ul></div>
+          <div class="nav-group"><p class="nav-label">Analysis</p><ul>
+            {{ nav_item('dashboard', 'Performance', 'performance', ('dashboard',)) }}
+            {{ nav_item('threshold', 'What-if', 'whatif', ('threshold',)) }}
+            {{ nav_item('statistics', 'Evidence', 'evidence', ('statistics',)) }}
+          </ul></div>
+          <div class="nav-group"><p class="nav-label">Learn</p><ul>
+            {{ nav_item('try_ai', 'Try it', 'try', ('try_ai',)) }}
+            {{ nav_item('about', 'How it works', 'how', ('about',)) }}
+          </ul></div>
+        </nav>
+        <div class="side-foot">
+          {% set spark = sparkline() %}
+          {% if spark %}<figure class="spark">
+            <svg viewBox="0 0 {{ spark.box.width }} {{ spark.box.height }}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <line class="base" x1="0" x2="{{ spark.box.width }}" y1="{{ spark.box.base }}" y2="{{ spark.box.base }}"/>
+              {% for b in spark.bars %}<rect class="bar {{ b.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% endfor %}
+            </svg>
+            <figcaption>Last {{ spark.count }} scored, {{ spark.alerts }} alert{{ '' if spark.alerts == 1 else 's' }}</figcaption>
+          </figure>{% endif %}
+          <form class="inline" method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="quiet" type="submit">{{ icon('logout') }}Log out</button>
+          </form>
+        </div>
+        </div>
+      </details>
+      {% endif %}
+    </div>
+  </header>
+  <main class="content" id="content" tabindex="-1">
 {% block body %}{% endblock %}
-</main>
+  </main>
+</div>
 {% endblock %}
+{% block scripts %}{% endblock %}
 </body>
 </html>

@@ -166,7 +166,8 @@ def test_package_data_lists_the_non_python_files_the_installed_package_reads():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"shubha.db" = ["schema.sql"]' in pyproject
     assert (ROOT / "src" / "shubha" / "db" / "schema.sql").is_file()
-    assert '"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js", "data/*.json"]' in pyproject
+    assert ('"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js", "static/fonts/*", '
+            '"data/*.json"]') in pyproject
 
 
 # ---------------------------------------------------------------- docker-compose.yml
@@ -447,3 +448,88 @@ def test_real_data_override_mounts_one_file_never_a_folder():
     assert "target: /input/console_range.csv" in text
     assert "target: /input\n" not in text + "\n"
     assert "SHUBHA_INPUT_FILE" in text and "SHUBHA_INPUT_DIR" not in text
+
+
+# ---------------------------------------------------------------- the optional "live" profile (scorer-live)
+
+def service_block(name):
+    """The text of one service in docker-compose.yml (from its header to the next service or section)."""
+    match = re.search(rf"^  {name}:.*?(?=^  [a-z][a-z-]*:|^volumes:)", COMPOSE, re.M | re.S)
+    assert match, name
+    return "\n".join(code_lines(match.group(0))) + "\n"
+
+
+def compose_profiles(env, *profiles):
+    command = ["docker", "compose", "--env-file", os.devnull, "--project-directory", str(ROOT)]
+    for profile in profiles:
+        command += ["--profile", profile]
+    command += ["config", "--format", "json"]
+    full_env = {k: v for k, v in os.environ.items() if not k.startswith("SHUBHA_")}
+    full_env.update(env)
+    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, env=full_env)
+
+
+def test_scorer_live_is_a_separate_service_in_the_live_profile_only():
+    block = service_block("scorer-live")
+    assert 'profiles: ["live"]' in block
+    assert COMPOSE.count("profiles:") == 2                          # "setup" for build-db and "live" for scorer-live
+    for other in ("build-db", "api", "scorer", "console"):
+        assert "live" not in service_block(other).replace("scorer-live", ""), other
+
+
+def test_scorer_live_replays_slowly_over_steps_101_to_250_through_the_same_tool():
+    block = service_block("scorer-live")
+    for fragment in ("shubha.replay_score", "--allow-remote", "http://api:5000", "nb-v3", "/data/shubha.db"):
+        assert fragment in block, fragment
+    assert re.search(r"- --steps\n\s+- 101-250\n", block) and re.search(r'- --pace\n\s+- "0\.2"\n', block)
+
+
+def test_scorer_live_takes_everything_else_from_scorer_so_it_has_the_same_read_only_rules():
+    assert re.search(r"^  scorer:\n    &scorer\n    <<: \*shubha\n", COMPOSE, re.M)
+    block = service_block("scorer-live")
+    assert "<<: *scorer" in block
+    for forbidden in ("volumes:", "ports:", "environment:", "- db:/data", "healthcheck:", "restart:", "privileged",
+                      "network_mode", "cap_add"):
+        assert forbidden not in block, forbidden
+
+
+def test_nothing_waits_for_scorer_live_and_the_default_counts_are_unchanged():
+    assert "scorer-live" not in service_block("console") and "scorer-live" not in service_block("api")
+    assert COMPOSE.count("healthcheck:") == 4 and COMPOSE.count("disable: true") == 2
+    assert COMPOSE.count("- db:/data:ro") == 2 and len(re.findall(r'^\s*- "([^"]*:\d+)"\s*$', COMPOSE, re.M)) == 2
+
+
+@pytest.mark.skipif(not HAS_COMPOSE, reason="docker compose is not installed")
+def test_without_the_live_profile_the_stack_has_exactly_the_three_services_and_no_pace():
+    result = compose_profiles(GOOD_ENV)
+    assert result.returncode == 0, result.stderr
+    assert set(json.loads(result.stdout)["services"]) == {"api", "scorer", "console"}
+    assert "--pace" not in result.stdout and "101-250" not in result.stdout and "scorer-live" not in result.stdout
+    setup = compose_profiles(GOOD_ENV, "setup")
+    assert set(json.loads(setup.stdout)["services"]) == {"build-db", "api", "scorer", "console"}
+
+
+@pytest.mark.skipif(not HAS_COMPOSE, reason="docker compose is not installed")
+def test_the_live_profile_adds_one_read_only_scorer_and_changes_nothing_else():
+    plain = json.loads(compose_profiles(GOOD_ENV).stdout)
+    live = json.loads(compose_profiles(GOOD_ENV, "live").stdout)
+    assert set(live["services"]) == {"api", "scorer", "console", "scorer-live"}
+    for name in ("api", "scorer", "console"):
+        assert live["services"][name] == plain["services"][name], name
+    scorer, fast = live["services"]["scorer"], live["services"]["scorer-live"]
+    assert fast["command"][:-4] == scorer["command"][:-2]
+    assert fast["command"][-4:] == ["--steps", "101-250", "--pace", "0.2"]
+    assert fast["command"][fast["command"].index("--steps") + 1] == "101-250"
+    assert fast["command"][fast["command"].index("--pace") + 1] == "0.2"
+    assert [v["read_only"] for v in fast["volumes"]] == [True] and fast["volumes"][0]["target"] == "/data"
+    assert fast["depends_on"]["api"]["condition"] == "service_healthy"
+    assert fast.get("ports") is None and fast["environment"] == scorer["environment"]
+    assert fast["read_only"] is True and fast["cap_drop"] == ["ALL"] and fast["security_opt"] == scorer["security_opt"]
+    assert fast["healthcheck"] == {"disable": True}
+
+
+@pytest.mark.skipif(not HAS_COMPOSE, reason="docker compose is not installed")
+def test_the_live_profile_still_needs_the_three_secrets():
+    for missing in SECRET_NAMES:
+        env = {k: v for k, v in GOOD_ENV.items() if k != missing}
+        assert compose_profiles(env, "live").returncode != 0, missing

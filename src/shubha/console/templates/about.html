@@ -1,16 +1,46 @@
 {% extends "base.html" %}
-{% block title %}About - Shubha console{% endblock %}
+{% block title %}How it works - Shubha console{% endblock %}
 {% block body %}
 <div class="prose">
-<h2>About Shubha</h2>
+<h1>About Shubha</h1>
 
-<h3>What Shubha does</h3>
+<h2>What Shubha does</h2>
 <p>Shubha helps a person who looks after a mobile wallet find payments that may be fraud. It gives every transaction a
 fraud probability, says in plain words why a payment looks suspicious, and puts the suspicious ones in the alert queue,
 highest risk first. The analyst reads the reasons and decides: fraud or legitimate. Shubha stores that decision, so future
 models can learn from the analysts' work.</p>
 
-<h3>How the model works</h3>
+<h2>From the raw file to the next model</h2>
+<p>Every step below is a separate piece of the project. The dashed arrow is the learning loop: what analysts decide
+becomes the training material of the next model version, which then replaces the model in the scoring service.</p>
+<p class="swipe">Swipe sideways to see the whole diagram; the list below has the same steps.</p>
+<div class="chart-scroll" tabindex="0" role="region" aria-label="Pipeline diagram">
+<svg class="chart diagram" viewBox="0 0 {{ pipeline.width }} {{ pipeline.height }}" role="img" aria-labelledby="pipe-title pipe-desc">
+  <title id="pipe-title">How data moves through Shubha</title>
+  <desc id="pipe-desc">A pipeline in eight steps, in two rows: {% for s in pipeline.steps %}{{ s.label }}{% if not loop.last %}, then {% endif %}{% endfor %}. The last step, the next model version, feeds back into the model.</desc>
+  <defs>
+    <marker id="arrow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow-fill" d="M0 0L10 5L0 10z"/></marker>
+  </defs>
+  {% for a in pipeline.arrows %}<path class="flow" d="{{ a.d }}" marker-end="url(#arrow-head)"/>{% endfor %}
+  <path class="flow" d="{{ pipeline.elbow.d }}" marker-end="url(#arrow-head)"/>
+  <path class="flow loop" d="{{ pipeline.loop.d }}" marker-end="url(#arrow-head)"/>
+  {% for n in pipeline.nodes %}
+  <rect class="node {{ n.kind }}" x="{{ n.x }}" y="{{ n.y }}" width="{{ n.width }}" height="{{ n.height }}" rx="6"/>
+  <text class="node-label" x="{{ n.text_x }}" y="{{ n.label_y }}" text-anchor="middle">{{ n.label }}</text>
+  <text class="node-caption" x="{{ n.text_x }}" y="{{ n.caption_y }}" text-anchor="middle">{{ n.caption }}</text>
+  {% endfor %}
+</svg>
+</div>
+<details class="table-toggle">
+  <summary>The same steps as a list</summary>
+  <ol>
+    {% for s in pipeline.steps %}<li><strong>{{ s.label }}</strong>: {{ s.caption }}.</li>
+    {% endfor %}
+  </ol>
+  <p>After the last step the loop closes: the next model version takes the place of the model.</p>
+</details>
+
+<h2>How the model works</h2>
 <p>The model is a Naive Bayes classifier. It looks at only three things about a payment: the type of the payment, the size
 band of the amount (low, medium, high or very high) and the state of the sender's account afterwards (emptied, nearly
 emptied, mostly spent or kept). For each of these, it compares how often that value appears in known fraud and in known
@@ -25,7 +55,7 @@ missed. The threshold page lets you explore this trade-off.</p>
 <p>Every alert comes with reasons. A reason starting with "A screening rule fired" comes from one of the three rules. A reason
 starting with "The model noticed" names a value of the payment that made the model's probability go up.</p>
 
-<h3>What you should not trust</h3>
+<h2>What you should not trust</h2>
 <ul>
   <li>The data is synthetic. Shubha was trained and tested on PaySim, a simulated data set, so nothing here says anything
       about real customers, real wallets or real fraudsters.</li>

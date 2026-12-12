@@ -1,0 +1,10 @@
+{# The two views of the Performance group. Not a navigation landmark and no aria-current: the current view is a
+   plain element with a class and a spoken hint. #}
+{% macro perf_tabs(current, version) -%}
+<div class="tabs" role="group" aria-label="Performance views">
+  {%- if current == 'performance' %}<span class="tab on">Performance<span class="sr-only"> (this view)</span></span>
+  {%- else %}<a class="tab" href="{{ url_for('dashboard', version=version) }}">Performance</a>{% endif %}
+  {%- if current == 'whatif' %}<span class="tab on">What-if threshold<span class="sr-only"> (this view)</span></span>
+  {%- else %}<a class="tab" href="{{ url_for('threshold', version=version) }}">What-if threshold</a>{% endif %}
+</div>
+{%- endmacro %}

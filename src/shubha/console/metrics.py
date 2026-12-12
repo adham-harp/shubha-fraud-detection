@@ -9,10 +9,10 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from shubha.console.queries import SLICE_FILTER, TIMEOUT_SECONDS
+from shubha.console.queries import CONSOLE_STEPS, SLICE_FILTER, TIMEOUT_SECONDS
 
 PRESETS = (0.5, 0.7, 0.9, 0.95, 0.99)
-CONSOLE_STEPS = (1, 250)     # data_split.md: only the console range is counted, never the held-out steps 251 to 743
+# CONSOLE_STEPS (queries.py, data_split.md): only the console range is counted, never the held-out steps 251 to 743
 MIN_STEPS_PER_DAY = 24       # a daily figure needs at least one full day of steps in the slice
 # SQLite sorts text above every number: a damaged non-numeric cell must never count as an alert
 NUMERIC = "typeof(p.fraud_probability) IN ('real', 'integer')"

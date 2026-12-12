@@ -50,3 +50,46 @@ def test_the_report_stylesheet_and_figures_are_small_and_present():
     figures = sorted((ROOT / "docs" / "figures").glob("*.png"))
     assert figures
     assert all(f.stat().st_size < 600_000 for f in figures)
+
+
+# ---------- the test counts written in the documents must agree with each other ----------
+
+SUMMARY = re.compile(r"(\d[\d,]*) passed, (\d+) skipped, (\d+) xfailed")
+STALE_COUNTS = ("3,926", "3926")                      # the count of the first final run: it must not survive anywhere
+
+
+def doc_text(name):
+    return (ROOT / "docs" / name).read_text(encoding="utf-8")
+
+
+def stated_runs(name):
+    """The (passed, skipped, xfailed) triples that a document states, as integers."""
+    return [tuple(int(part.replace(",", "")) for part in match) for match in SUMMARY.findall(doc_text(name))]
+
+
+def test_the_number_audit_states_one_full_run():
+    runs = stated_runs("number_audit.md")
+    assert len(runs) == 1 and runs[0][0] > 1000
+
+
+@pytest.mark.parametrize("name", ["final_report.md", "traceability.md", "ai_use_statement.md"])
+def test_every_document_states_the_passed_count_of_the_number_audit(name):
+    audited = stated_runs("number_audit.md")[0]
+    stated = stated_runs(name)
+    assert stated, f"{name} does not state the result of the full run"
+    assert all(run == audited for run in stated), (name, stated, audited)
+
+
+def test_the_stale_test_count_appears_nowhere_in_the_documents():
+    for path in sorted((ROOT / "docs").glob("*.md")) + [ROOT / "README.md", ROOT / "ROADMAP.md"]:
+        text = path.read_text(encoding="utf-8")
+        assert not any(stale in text for stale in STALE_COUNTS), path.name
+
+
+def test_the_number_of_test_files_in_the_documents_is_the_real_one():
+    real = len(list((ROOT / "tests").glob("test_*.py")))
+    audit = re.search(r"(?m)^\| Test files \|.*\| (\d+) \|$", doc_text("number_audit.md"))
+    assert audit and int(audit.group(1)) == real
+    for name in ("final_report.md", "traceability.md", "number_audit.md"):
+        counts = {int(n) for n in re.findall(r"(\d+) test files", doc_text(name))}
+        assert counts == {real}, (name, counts, real)

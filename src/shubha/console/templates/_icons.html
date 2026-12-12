@@ -1,0 +1,20 @@
+{# Inline icons: a 24 by 24 grid, drawn with the line style of .icon in console.css. Decorative: hidden from screen readers. #}
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+{%- if name == 'overview' %}<path d="M2 12h4l2.5-7 4 14 2.5-7H22"/>
+{%- elif name == 'alerts' %}<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/>
+{%- elif name == 'performance' %}<path d="M3 20h18"/><path d="M6 20v-7M12 20V5M18 20v-10"/>
+{%- elif name == 'whatif' %}<path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/>
+{%- elif name == 'evidence' %}<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5"/>
+{%- elif name == 'try' %}<path d="M7 4.5l12 7.5-12 7.5z"/>
+{%- elif name == 'how' %}<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.01"/>
+{%- elif name == 'logout' %}<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>
+{%- elif name == 'menu' %}<path d="M4 7h16M4 12h16M4 17h16"/>
+{%- endif %}</svg>
+{%- endmacro %}
+{% macro brand_mark() -%}
+<svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect class="tile" x="0" y="0" width="28" height="28" rx="7"/><path class="beat" d="M4 15h4.5l3-7 4.5 12 3-5H24"/></svg>
+{%- endmacro %}
+{% macro nav_item(endpoint, label, name, here) -%}
+<li><a href="{{ url_for(endpoint) }}"{% if request.endpoint in here %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ label }}</span></a></li>
+{%- endmacro %}

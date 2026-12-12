@@ -655,6 +655,8 @@ def test_hostile_t_is_a_400_and_never_reflected(tmp_path, bad):
     before = snapshot(path)
     response = client.get("/threshold", query_string={"t": bad})
     body = without_csrf_token(response.get_data(as_text=True))
+    body = re.sub(r'<svg class="(?:icon|brand-mark)".*?</svg>|<figure class="spark">.*?</figure>', "", body, flags=re.S)
+    # (decorative icons and the sparkline are fixed shapes, never a reflection; every other element is still checked)
     assert response.status_code == 400
     assert "Traceback" not in body and str(tmp_path) not in body and "sqlite" not in body.lower()
     if len(bad) < 100 and not bad.isspace():
@@ -827,20 +829,22 @@ def test_no_label_values_or_row_data_in_the_html(tmp_path):
     for url in ("/threshold", "/threshold?t=0.1", "/threshold?t=0.99"):
         html = client.get(url).get_data(as_text=True)
         low = html.lower()
+        sparkless = re.sub(r'<figure class="spark">.*?</figure>', "", html, flags=re.S)   # bounded (60 bars): own test
         for word in ("is_fraud", "fraud_labels", "is_flagged", '"labels"', "data-", "json", "<td>c1</td>"):
             assert word not in low, word
         assert not re.search(r"\[\s*[01](\s*,\s*[01]){3,}\s*\]", html)           # no label list
         assert not re.search(r"\b[CD]\d+\b", html)                               # no account names
         assert not re.search(r"\b0[01]{20,}\b|\b[01]{40,}\b", html)              # no bit string
         assert "transaction_id" not in low and "prediction_id" not in low
-        assert len(html) < 8000                                                  # size does not grow with the slice
+        assert len(sparkless) < 8000                                             # size does not grow with the slice
 
 
 def test_page_size_does_not_depend_on_the_number_of_rows(tmp_path):
     sizes = []
     for n in (50, 600):
         path, client = make_client(tmp_path, tie_rows(3, n=n), f"sz{n}.db")
-        sizes.append(len(client.get("/threshold").get_data()))
+        page = client.get("/threshold").get_data(as_text=True)
+        sizes.append(len(re.sub(r'<figure class="spark">.*?</figure>', "", page, flags=re.S)))   # sparkline: own test
     assert abs(sizes[0] - sizes[1]) < 400
 
 

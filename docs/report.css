@@ -8,7 +8,9 @@ ul, ol { margin: 3pt 0 3pt 0; padding-left: 20pt; }
 code { font-family: "DejaVu Sans Mono", "Liberation Mono", monospace; font-size: 8.8pt; background: #f1f1f1; padding: 0 1pt; word-wrap: break-word; }
 pre { font-size: 8.3pt; background: #f4f4f4; padding: 5pt; margin: 5pt 0; white-space: pre-wrap; word-wrap: break-word; page-break-inside: avoid; }
 pre code { background: none; font-size: 8.3pt; }
-table { border-collapse: collapse; margin: 6pt 0; width: 100%; font-size: 9pt; page-break-inside: avoid; }
+table { border-collapse: collapse; margin: 6pt 0; width: 100%; font-size: 9pt; }
+tr { page-break-inside: avoid; }
+thead { display: table-header-group; }
 th, td { border: 1px solid #999; padding: 2pt 4pt; vertical-align: top; text-align: left; }
 th { background: #e8e8e8; }
 td[align="right"], th[align="right"] { text-align: right; }

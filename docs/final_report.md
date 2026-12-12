@@ -263,22 +263,30 @@ A test checks that the console package does not import the model packages. The l
 
 ### 8.1 The pages
 
-The console has seven pages. Every page needs the login.
+The console has seven pages in the menu, the login page and the case file of one alert. Every page except the login page needs the login. The sidebar groups them as Work (Overview, Alerts), Analysis (Performance, What-if, Evidence) and Learn (Try it, How it works); the page titles below are the headings on the pages.
 
 | Page | Requirement | What it does |
-| --- | --- | --- |
-| Alert queue `/queue` | FR8, FR9 | Open FRAUD alerts of one model version, highest probability first (first 50 and the total), with the sender and receiver balances before and after, and the reasons. "Confirm fraud" and "Mark legitimate" save a decision through the API |
-| Dashboard `/dashboard` | FR6 | Fraud rate by type with Wilson intervals; histogram of the logged probabilities; precision, recall and F1 of the baselines and nb-v3 read from the logged final test runs. Each chart is drawn on the server as SVG and has a table |
-| Threshold `/threshold` | FR10 | A slider shows alerts, false alarms, missed fraud, precision, recall, F1 and alerts per day for a threshold. It explores; it does not change the model |
-| Statistics `/statistics` | FR11 | Distribution fits, intervals, the tests, the correlation and the regression of Section 5, each with a plain-words reading; read from a file written by `stats_report` |
-| Try the AI `/try` | FR7 | A plain-words form (type, amount, balances) sent to `POST /score`; shows the verdict, the probability with a note that it is inflated, and the reasons |
-| About `/about` | FR12 | Fixed text: how the model works, the limits, the data is synthetic |
+| ------------ | ---- | ------------------------------------------------------------ |
+| Overview `/overview` | FR8 (home page) | The pulse strip (one bar per scored transaction of the newest model version, the newest on the right, alerts tall with a cap), four counts read from `predictions_log` and `transactions` for steps 1 to 250 only (scored, alerts raised, alerts decided, and the share that needed a person with its formula), the Score / Triage / Learn sequence, and the decisions collected (with the command of the offline `export_decisions` tool that writes them to a CSV for the next model). It never reads the labels. While rows are being scored it updates every 4 seconds |
+| Alert queue `/queue` (menu: Alerts) | FR8, FR9 | Open FRAUD alerts of one model version as cards, highest probability first or newest first (`?sort=new`; first 50 and the total). Each card has the probability with a thin bar, the sender and receiver balances before and after, the reasons (`Rule:` and `Model:` in separate lists) and an "Open case file" link. "Confirm fraud" and "Mark legitimate" save a decision through the API. While rows are being scored a "N new alerts" link appears |
+| Case file `/alerts/<id>` (from a card; menu: Alerts) | FR8, FR9 | One open alert in full: the reasons, the balances before and after, the history of the receiver and of the sender, each account in both roles (as receiver and as sender: count, total, first and last step, the 10 latest transactions with their own verdict), steps 1 to 250 only, and the same decision form. In PaySim most sending accounts appear once while receiving accounts repeat much more often (measured, see `number_audit.md`). The sentence "This account has no other transactions in the data." appears only when an account has none in either role; otherwise the page names the empty role |
+| Dashboard `/dashboard` (menu: Performance) | FR6 | An analysis page that opens with a sentence stating the finding, then: the workload funnel (scored, alerts, decided, confirmed fraud: analyst decisions, never labels, with the share of the step before); precision, recall and F1 of the baselines and nb-v3 as horizontal bars, read from the logged final test runs; scored transactions and alerts per step (steps 1 to 250 only, no labels); fraud rate by type with Wilson intervals as a dot-and-whisker chart; the histogram of the logged probabilities with the note that the model is almost binary on PaySim. Each chart is drawn on the server as SVG and has a table. A tab strip links it with the threshold page |
+| Threshold `/threshold` (menu: What-if) | FR10 | Reached from the tab strip of the Performance page too. A slider shows alerts, false alarms, missed fraud, precision, recall, F1 and alerts per day for a threshold. It explores; it does not change the model |
+| Statistics `/statistics` (menu: Evidence) | FR11 | Opens with "What the data says": four plain-language cards (fraud amounts larger, the emptied account, the size of the correlation, whether the straight-line assumption holds) and a forest plot of the odds ratios with 95% intervals on a logarithmic axis. Below: distribution fits, intervals, the tests, the correlation and the regression of Section 5, each with a plain-words reading; everything is read from a file written by `stats_report` |
+| Try the AI `/try` (menu: Try it) | FR7 | A plain-words form (type, amount, balances) sent to `POST /score`; shows the verdict, the probability with a note that it is inflated, and the reasons |
+| About `/about` (menu: How it works) | FR12 | Fixed text: how the model works, the limits, the data is synthetic; a pipeline diagram (inline SVG with a text alternative) from the raw file to the next model version |
 | Login `/login` | | Shared password |
 
 ::: pair
-![Alert queue. Made with the demo data set (invented, synthetic, NOT PaySim): the numbers on it are not results of this project.](figures/console_queue.png){width=100%}
+![Overview. Made with the demo data set (invented, synthetic, NOT PaySim): the strip and the counts are those of the invented rows and the three decisions were made by hand for the screenshot.](figures/console_overview.png){width=100%}
 
-![Dashboard, fraud rate by type. Same demo data set (invented, synthetic, NOT PaySim): not a result of this project.](figures/console_dashboard.png){width=100%}
+![Case file of one alert, opened from a card. Same demo data set (invented, synthetic, NOT PaySim): the receiver history and every number on it are not results of this project.](figures/console_casefile.png){width=100%}
+:::
+
+::: pair
+![Alert queue (cards with the probability bar, the Rule and Model reasons and the case file link). Made with the demo data set (invented, synthetic, NOT PaySim): the numbers on it are not results of this project.](figures/console_queue.png){width=100%}
+
+![Performance page (top): the finding sentence, the workload funnel and the model against the rules. Same demo data set (invented, synthetic, NOT PaySim): the funnel counts and the decisions in it are those of the invented rows; the precision and recall come from the logged final test run.](figures/console_dashboard.png){width=100%}
 :::
 
 ::: pair
@@ -287,7 +295,7 @@ The console has seven pages. Every page needs the login.
 ![Threshold page. Same demo data set (invented, synthetic, NOT PaySim): the counts are those of the invented rows.](figures/console_threshold.png){width=100%}
 :::
 
-![Statistics page, regression section. The screenshot was taken in the console that runs on the demo data set (hence the banner), but this page reads the real-data file `src/shubha/console/data/statistics.json` made from the full cleaned PaySim; its numbers equal Section 5.](figures/console_statistics_2.png){width=12cm}
+![Evidence page, forest plot of the odds ratios with its table. The screenshot was taken in the console that runs on the demo data set (hence the banner), but this page reads the real-data file `src/shubha/console/data/statistics.json` made from the full cleaned PaySim; its numbers equal Section 5.](figures/console_statistics_2.png){width=12cm}
 
 ### 8.2 API, replay and Docker
 
@@ -295,7 +303,7 @@ The console has seven pages. Every page needs the login.
 
 ### 8.3 Testing: three levels
 
-1. **Automated tests (pytest).** 55 test files. A full run on 2026-12-11 (Python 3.12, Linux) gave **3,926 passed, 1 skipped, 4 xfailed** in 201 seconds (the one skipped test checks file permissions and cannot run as the root user that ran the suite). They cover cleaning, sampling, the loader and schema, the model, features, rules and explanations, training and evaluation, the statistics functions (against `scipy` and `statsmodels`, hand values and seeded simulations), the API (key, validation, decisions, concurrent decisions, fuzzed bodies), every console page (login, CSRF, hostile inputs, the security headers), the Docker files, and repository hygiene (no data files, no secrets, `nb_v3.json` unchanged). Four tests are strict `xfail` and document known limits of the console; a strict `xfail` fails as soon as its bug is fixed.
+1. **Automated tests (pytest).** 79 test files. A full run on 2026-12-12 (Python 3.12, Linux) gave **6,546 passed, 1 skipped, 4 xfailed** in 281 seconds (the one skipped test checks file permissions and cannot run as the root user that ran the suite; the number of skipped tests depends on the machine, because tests that need node, docker compose, git or a pip that can build wheels are skipped where those tools are missing). They cover cleaning, sampling, the loader and schema, the model, features, rules and explanations, training and evaluation, the statistics functions (against `scipy` and `statsmodels`, hand values and seeded simulations), the API (key, validation, decisions, concurrent decisions, fuzzed bodies), every console page (login, CSRF, hostile inputs, the security headers), the Docker files, and repository hygiene (no data files, no secrets, `nb_v3.json` unchanged). Four tests are strict `xfail` and document known limits of the console; a strict `xfail` fails as soon as its bug is fixed.
 2. **Smoke test of a running API** (`python -m shubha.web.smoke`): the scenarios listed in `docs/testing.md` (wrong key, bad body, second decision and others), played over HTTP, such as a wrong key (401), an invalid body (400), a second decision on the same prediction (409).
 3. **By hand:** `curl` against the API and clicking through every page.
 
@@ -321,7 +329,7 @@ Scoring one transaction through `POST /score` took a mean of 1.69 ms (95th perce
 
 ## 10 Conclusion and future work
 
-Shubha meets its objectives on PaySim: it ranks and explains alerts, stores analyst decisions with the model version, keeps the model, API and console as separate layers, answers the two statistical questions with intervals and tests, and beats both baselines on F1 on the held-out range (98.54% against 25.09% for the rules and 0.00% for "never fraud"). It scores one transaction in a few milliseconds and has 3,926 passing automated tests. The honest reading is narrower than the numbers: the data is synthetic, the best feature copies the way PaySim makes fraud, and the held-out range was scored three times, so nb-v3 is not fully independently tested.
+Shubha meets its objectives on PaySim: it ranks and explains alerts, stores analyst decisions with the model version, keeps the model, API and console as separate layers, answers the two statistical questions with intervals and tests, and beats both baselines on F1 on the held-out range (98.54% against 25.09% for the rules and 0.00% for "never fraud"). It scores one transaction in a few milliseconds and has 6,546 passing automated tests. The honest reading is narrower than the numbers: the data is synthetic, the best feature copies the way PaySim makes fraud, and the held-out range was scored three times, so nb-v3 is not fully independently tested.
 
 **Future work** (`ROADMAP.md`): retrain from the analysts' saved decisions (the feedback loop); stronger models behind the same interface; per-client and cost-based thresholds in the console; Arabic alert reasons; storing the name of each fired rule with the alert; per-analyst accounts; and an evaluation on real, consented data with a fresh test set.
 
@@ -409,15 +417,15 @@ $env:SHUBHA_CONSOLE_INSECURE_COOKIE="1"
 flask --app shubha.console.wsgi run --port 5001
 ```
 
-Open <http://127.0.0.1:5001> and log in. **Using the pages.** *Alert queue*: read the reasons of an alert, then press "Confirm fraud" or "Mark legitimate"; the decision is saved once. Decide before you open the threshold page. *Dashboard*: read the three charts and their tables. *Threshold*: move the slider and press Show; it only explores. *Statistics*: read the results; if it says "Not generated yet", run `python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json --markdown docs/statistics_tables.md`. *Try the AI*: choose an example or type a transaction and press "Check this payment". *About*: read the limits. *Log out*: top right.
+Open <http://127.0.0.1:5001> and log in. **Using the pages.** *Alert queue*: read the reasons of an alert, then press "Confirm fraud" or "Mark legitimate"; the decision is saved once. Decide before you open the threshold page. *Dashboard*: read the finding sentence, the five charts and their tables. *Threshold*: move the slider and press Show; it only explores. *Statistics* (Evidence): read "What the data says" first, then the results; if it says "Not generated yet", run `python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json --markdown docs/statistics_tables.md`. *Try the AI*: choose an example or type a transaction and press "Check this payment". *About*: read the pipeline diagram and the limits. *Log out*: top right.
 
 ::: pair
 ![Login page, with the demo data set banner (the banner appears only when `SHUBHA_DEMO=1` is set, as in the Docker demo).](figures/console_login.png){width=100%}
 
-![About page (fixed text, no numbers). Made with the demo data set; the page itself has no data.](figures/console_about.png){width=100%}
+![About page (fixed text, no numbers) with the pipeline diagram. Made with the demo data set; the page itself has no data.](figures/console_about.png){width=100%}
 :::
 
-![Top of the Statistics page. The banner comes from the demo console; the page reads the real-data file and shows the input file name, its fingerprint and the date.](figures/console_statistics.png){width=9cm}
+![Top of the Evidence page: the four finding cards. The banner comes from the demo console; the page reads the real-data file and shows the input file name, its fingerprint and the date further down.](figures/console_statistics.png){width=9cm}
 
 **Docker demo** (needs Docker with the Compose plugin; demo data only; commands are the same on Linux, macOS and Windows PowerShell; copied from the README):
 

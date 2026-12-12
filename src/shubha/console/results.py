@@ -14,6 +14,7 @@ from pathlib import Path
 DEFAULT_RUNS_LOG = "experiments/runs.jsonl"
 RUN_NAME = "final-test-nb-v3"
 MODEL_LABEL = "Naive Bayes nb-v3"
+FINAL_VERSION = "nb-v3"          # the only model version the logged held-out run belongs to
 RANGE_MAIN = "held-out (251-743)"
 RANGE_ALL = "all steps (1-743)"
 MAX_FILE_BYTES = 10 * 1024 * 1024
