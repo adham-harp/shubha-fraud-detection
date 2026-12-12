@@ -29,6 +29,7 @@ Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mam
 | [Model results](docs/results.md) | Never-fraud vs rules vs Naive Bayes on the held-out test set |
 | [Test-set split](docs/data_split.md) | Which test rows the console shows (steps 1 to 250) and which are kept for the final evaluation (steps 251 to 743) |
 | [Extra modules](docs/extras.md) | Balancing, SMOTE, experiment tracking, thresholds, replay |
+| [Real data check](docs/real_data.md) | The second dataset (IEEE-CIS): gradient boosting from scratch, time split, how to run it on your own computer; not run yet, so it holds no IEEE-CIS number |
 | [Roadmap](ROADMAP.md) | What we build now and what comes next |
 | [Contributing guide](CONTRIBUTING.md) | Git workflow, pull requests and code review rules |
 | [Data dictionary](data/README.md) | The 11 PaySim variables and the data source |
@@ -377,6 +378,10 @@ The containers run as a non-root user with a read-only file system, no extra Lin
 
 CI is configured to build the image and start this stack with random secrets on every pull request (`docker` job in `.github/workflows/python-app.yml`). So far the image was built and run only with a stand-in base image, not with the real `python:3.12-slim` and not on a CI runner (see the final report, Appendix C).
 
+## Real data check (IEEE-CIS)
+
+Shubha has one model per dataset. Besides PaySim (Naive Bayes `nb-v3`, served by the API and the console) there is an offline check on the real IEEE-CIS tables with a gradient boosting model written from scratch (`src/shubha/ai/gbm.py`). It is trained with `python -m shubha.ai.train_real` on files you download yourself; the trained model and its report are not committed. The API still serves Naive Bayes only. It has not been run yet, so no IEEE-CIS number is written anywhere; see [`docs/real_data.md`](docs/real_data.md), section "How to run". The model registry (`ai/registry.py`) loads a saved file of either kind.
+
 ## Final report
 
 The final report is `docs/final_report.md` (the structure of the course guidelines, Appendix D; the main text is sections 1 to 11, the appendices follow). The PDF is not committed (`build/` is git-ignored). To build it, install `pandoc` and `wkhtmltopdf`, then from the project root:
@@ -403,7 +408,7 @@ pyproject.toml     Package metadata (pip install -e .)
 .github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
-src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay, console data (console_range.py, replay_score.py), statistics (stats.py, stats_report.py), scoring API (web/), analyst console (console/)
+src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, gradient boosting, registry, evaluation, real-data training), experiment tracking, replay, console data (console_range.py, replay_score.py), statistics (stats.py, stats_report.py), scoring API (web/), analyst console (console/)
 tests/             Automated tests (pytest)
 docs/              Requirements, diagrams, proposal, reports, rules, features, statistics, results, AI-use statement, progress log, extra modules (extras.md)
 models/            Saved model files (small JSON)

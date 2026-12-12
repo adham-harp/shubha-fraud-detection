@@ -32,7 +32,6 @@ SPLIT_SHARES = (0.70, 0.15, 0.15)
 V_MAX_MISSING = 0.90
 V_MAX_CORR = 0.95
 V_CORR_ROWS = 50_000
-PAYSIM_NAMES = ("train_sample.csv", "test_natural.csv", "clean.csv", "console_range.csv")
 
 NUMERIC = (["TransactionAmt", "card1", "card2", "card3", "card5", "addr1", "addr2", "dist1", "dist2"]
            + [f"C{i}" for i in range(1, 15)] + [f"D{i}" for i in range(1, 16)]
@@ -259,8 +258,10 @@ def check_paths(transaction_path, identity_path, out, runs_path, version, allow_
         p = Path(p)
         if not p.is_file():
             raise DataError("An input file does not exist.")
-        if p.name in PAYSIM_NAMES and "processed" in p.resolve().parts:
-            raise DataError("PaySim files cannot be used here; this command is for the IEEE-CIS tables.")
+        parts = p.resolve().parts
+        if any(a == "data" and b == "processed" for a, b in zip(parts, parts[1:])):
+            raise DataError("Files in data/processed are PaySim files and cannot be used here; "
+                            "this command is for the IEEE-CIS tables.")
     if _inside_data_dir(out):
         raise DataError("Write the model outside the data folder (for example into models/).")
     if out.exists() or report.exists():

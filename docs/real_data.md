@@ -1,0 +1,56 @@
+# Real data check: IEEE-CIS
+
+Shubha is one system with one model per dataset. PaySim has the Naive Bayes model `nb-v3` that the API and the console serve. This page describes a second, separate check on **IEEE-CIS Fraud Detection** (Kaggle, `ieee-fraud-detection`): real e-commerce transactions from one payment processor, with anonymised columns. Nothing here changes the API, the database or the console scoring: they still serve Naive Bayes only (a `SHUBHA_MODEL` that points at a gradient boosting file is refused with a fixed message, and a test checks it).
+
+## Status
+
+**The real-data check has not been run yet.** It needs the two IEEE-CIS tables on the computer of a team member (they cannot be committed or shared here). This document, the dashboard block "Real data check" and the final report therefore contain **no IEEE-CIS number**. After the run, the dashboard block fills itself from `experiments/runs.jsonl`; the numbers are never typed into a document by hand.
+
+## What was built
+
+| Part | File | What it does |
+| --- | --- | --- |
+| Gradient boosting | `src/shubha/ai/gbm.py` | Histogram gradient boosting written from scratch with numpy: 64 bins (one is for missing values), level-wise trees of depth 6 at most, L2 regularisation, a minimum number of rows per leaf, row and column sampling, early stopping on validation data, JSON save and load (no pickle). It is checked against scikit-learn's `HistGradientBoostingClassifier` in the tests only (scikit-learn is not used in the product). |
+| Ranking metrics | `src/shubha/ai/ranking_metrics.py` | PR-AUC (average precision), ROC-AUC with midranks, precision and recall at a threshold, precision and recall of the top 1% of scores, Wilson intervals. Compared with `sklearn.metrics` in the tests. |
+| Registry | `src/shubha/ai/registry.py` | `load_model(path)` reads a saved file and returns the right class: no `model_type` key means Naive Bayes (every file so far, including `nb_v3.json` and the old formats), `"gbm"` means gradient boosting. |
+| Pipeline | `src/shubha/ai/real_data.py`, `train_real.py` | Reads both tables, splits by time, trains Naive Bayes (readable features) and gradient boosting (numeric features), chooses each threshold on validation data, scores the test slice once, writes a model, a report and three log lines. |
+| Dashboard block | `src/shubha/console/real_results.py`, `dashboard.html` | Reads the log lines named `real-ieee-*` defensively and shows a table, or the fixed "not run yet" sentence. |
+
+## Method
+
+- **Split by time.** Rows are sorted by `TransactionDT` (then `TransactionID`). The first 70% are the training slice, the next 15% the validation slice and the last 15% the test slice. Rows with the same `TransactionDT` are never split across slices. The origin of `TransactionDT` (the real date of time zero) is unknown, so the derived `hour` and `weekday` are only relative cycles, not real clock times.
+- **Join.** The identity table is joined to the transaction table with a LEFT join. Identity rows whose id is not in the transaction table are ignored; `has_identity` records whether a transaction had an identity row.
+- **Learned from the training slice only:** the list of the 30 most frequent values of each categorical column (any other or unseen value becomes "other", a missing value stays missing), the five amount bands of the readable model, and the subset of the `V` columns (drop a column that is missing in more than 90% of training rows, then drop a column that has an absolute correlation above 0.95 with a column already kept, measured on the first 50,000 training rows). The gradient boosting bin edges are also fitted on the training slice.
+- **Validation slice:** early stopping, the alert threshold of each model (the threshold with the best F1) and nothing else. **The test slice** is scored once per run and decides nothing.
+- **Two models, two feature sets.** Naive Bayes uses readable categorical features (product, card type, e-mail domains, device type, the `M` flags, an amount band, the hour and `has_identity`). Gradient boosting uses the numeric and coded columns (amount, card and address fields, the `C` and `D` counters, identity numbers, the chosen `V` columns, the same categories as codes). The `V`, `C` and `D` columns are anonymised by the data owner, so no sentence can say what they mean.
+- **Baselines.** "Never fraud" (no alert; PR-AUC equals the fraud rate of the slice) and the Naive Bayes model.
+- **What is logged.** For each system on the test slice: PR-AUC, ROC-AUC, precision, recall, F1, number of alerts, precision and recall of the top 1% of scores, fraud rate and row counts. The report file also holds Wilson 95% intervals of precision and recall, the feature list, the columns that were missing from the files, and the category lists. A metric that cannot be worked out (a slice with only one class) is `null` in the log and "not available" on the page.
+
+## Limits, stated plainly
+
+1. **The choice of features may be informed by the test slice.** Before the pipeline was written, a throw-away script was tried on the same kind of table, and its output was seen. So the feature list, the rule for the `V` columns, the number of bins and the settings of the gradient boosting are **not guaranteed to be untouched by test knowledge**. They are now fixed in code by a rule that uses training and validation data only, and each run is logged, but the result is not a fully clean test.
+2. **One look per model.** `train_real` refuses to score the same model version on the same file a second time unless `--allow-repeat` is given; a run with `--allow-repeat` must be reported as a repeat.
+3. **A single time split**, no cross-validation, no tuning search. The numbers have an interval that the report file gives; they are not a guarantee for other time periods.
+4. **Real but narrow.** One processor, one period, anonymised columns, and a fraud label that comes from chargebacks, so the label arrives late and is noisy.
+5. **PaySim and IEEE-CIS cannot be compared.** They are different data sets with different base rates, and the models are different kinds. The dashboard shows them in separate blocks and never in one chart.
+6. **Approximate contributions.** The gradient boosting model can split its score into one share per feature (the Saabas method: each step down a tree is credited to the feature that made the split). The shares add up to the score within 1e-9, but they are approximate because the credit depends on the order of the splits. They are not used in the API or the console.
+7. **No promise about the score.** The aim is only that the gradient boosting model ranks fraud above the Naive Bayes model and above "never fraud" on the validation slice. If it does not, that is the finding.
+8. **Probabilities** from a model trained on the natural fraud rate are not inflated as PaySim's are, but they are still not calibrated; use them to rank.
+
+## How to run
+
+You need the two files of the Kaggle competition `ieee-fraud-detection`, `train_transaction.csv` and `train_identity.csv`, saved outside the repository's `data/` folder (for example `C:\ieee\`). The files stay on your computer; the trained model and its report are ignored by git (`models/gbm_*.json`, `models/*.report.json`) and must not be committed.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pip install -e .
+python -m shubha.ai.train_real --dataset ieee-cis `
+  --transaction C:\ieee\train_transaction.csv `
+  --identity C:\ieee\train_identity.csv `
+  --out models\gbm_ieee_v1.json --version gbm-ieee-v1
+```
+
+It prints progress (every 10 trees) and then one line with the test PR-AUC and ROC-AUC. It writes `models\gbm_ieee_v1.json`, `models\gbm_ieee_v1.report.json` and three lines in `experiments\runs.jsonl` (`real-ieee-never`, `real-ieee-nb`, `real-ieee-gbm`). It refuses, with one sentence and without writing anything, when the model or report file already exists, when `--out` is inside `data\`, when an input is a PaySim file, when a required column (`TransactionID`, `TransactionDT`, `isFraud`) is missing or `TransactionID` repeats, and when the same `--version` was already scored on the same file (choose a new `--version`, or add `--allow-repeat` on purpose).
+
+Then start the console as usual and open **Performance**: the block "Real data check" shows the table. The runtime depends on the computer; expect minutes to well under an hour, and a few gigabytes of memory (not measured on the real files).

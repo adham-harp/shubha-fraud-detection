@@ -156,3 +156,7 @@ classDiagram
 4. `ScoringModel` (`web/scorer.py`) combines the model, the rules and the plain-words reasons and returns the probability and the reasons for one transaction; the API turns the probability into a verdict with the model's threshold.
 5. The scoring API (`web/app.py`) validates the request, calls the `ScoringModel` it was given, and writes the prediction log and the analyst decisions to the database.
 6. The console (`console/`) shows the pages. It reads the database read-only and saves a decision, or scores a typed transaction, only by calling the API.
+
+## Model registry (one model per dataset)
+
+`ai/registry.py` has `load_model(path)`. It reads the saved JSON and returns a `NaiveBayes` for a file without a `model_type` key (every file so far, including `models/nb_v3.json` and the old formats) or a `GradientBoosting` (`ai/gbm.py`) for `"model_type": "gbm"`; any other file gets a fixed error sentence. The registry is additive: `NaiveBayes.save` is unchanged. The API does not use the registry. `web/settings.py` still loads Naive Bayes only and refuses a gradient boosting file with a fixed message, so `ScoringModel`, the explanations and the console are unchanged. The gradient boosting model is trained and evaluated offline on IEEE-CIS (`ai/real_data.py`, `ai/train_real.py`; see `docs/real_data.md`).
