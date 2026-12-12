@@ -95,16 +95,30 @@ def make_specs(seed, n=300):
     return specs
 
 
-def tables(page):
-    """Every <table> of the page as a list of rows of cell texts."""
+LEGACY_CAPTIONS = ("Fraud rate by transaction type", "Logged fraud probabilities", "Naive Bayes nb-v3 against",
+                   "The same systems on all steps")
+
+
+def all_tables(page):
+    """Every <table> of the page as (caption, rows of cell texts), in page order."""
     found = []
     for table in re.findall(r"<table>(.*?)</table>", page, re.S):
         rows = []
         for row in re.findall(r"<tr>(.*?)</tr>", table, re.S):
             rows.append([htmllib.unescape(re.sub(r"<[^>]+>", "", c)).strip()
                          for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)])
-        found.append(rows)
+        caption = re.search(r"<caption>(.*?)</caption>", table, re.S)
+        found.append((htmllib.unescape(caption.group(1)) if caption else "", rows))
     return found
+
+
+def tables(page):
+    """The tables that the page had before the analysis redesign, in their old order (types, probabilities, final
+    results, all-steps results), picked by caption. The new tables (funnel, per step) are tested in
+    test_console_performance.py."""
+    found = all_tables(page)
+    return [next(rows for caption, rows in found if caption.startswith(prefix))
+            for prefix in LEGACY_CAPTIONS if any(c.startswith(prefix) for c, _ in found)]
 
 
 def text_of(page):
@@ -638,7 +652,7 @@ def test_hostile_type_names_are_escaped_and_nothing_is_executable(tmp_path, runs
     assert response.status_code == 200
     assert "<script" not in page and "<svg onload" not in page
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page and "&#34;&gt;&lt;svg onload=x&gt;" in page
-    assert len(re.findall(r'<svg class="chart"', page)) == 3
+    assert len(re.findall(r'<svg class="chart"', page)) == 5
     labels = re.findall(r'<text class="label"[^>]*>([^<]*)</text>', page)
     assert labels and all(len(htmllib.unescape(label)) <= 24 for label in labels)
     assert "x" * 200 in [row[0] for row in tables(page)[0]]                          # the table keeps the full name
@@ -690,8 +704,10 @@ def test_no_rate_above_100_percent_is_drawn_or_listed(tmp_path, runs):
     assert row[3] == "100.00%" and row[4].endswith("to 100.00%")
     assert not re.search(r"(?<![\d.])(10[1-9]|1[1-9]\d|[2-9]\d\d)\.\d+%", " ".join(c for r in tables(page)[0]
         for c in r))
-    bar = re.search(r'<rect class="bar s1" x="140" y="[^"]*" width="([^"]*)"', page)
-    assert float(bar.group(1)) <= metrics_axis_width()
+    dot = re.search(r'<circle class="dot s1" cx="([^"]*)"', page)
+    assert 0 <= float(dot.group(1)) - 140 <= metrics_axis_width()
+    whisker = re.search(r'<line class="whisker" x1="([^"]*)" x2="([^"]*)"', page)
+    assert float(whisker.group(2)) - 140 <= metrics_axis_width()
 
 
 def metrics_axis_width():
@@ -702,11 +718,11 @@ def metrics_axis_width():
 def test_the_charts_have_aria_labels_and_a_table_each(data_db, runs):
     page = open_page(data_db[0], runs)[1].get_data(as_text=True)
     page = re.sub(r'<figure class="spark">.*?</figure>', "", page, flags=re.S)  # the sparkline is no chart
-    assert page.count('role="img"') == 3 and page.count("<table>") == 4
-    for n in (1, 2, 3):
+    assert page.count('role="img"') == 5 and page.count("<table>") == 6
+    for n in (1, 2, 3, 4, 5):
         assert (f'aria-labelledby="c{n}-title c{n}-desc"' in page and f'id="c{n}-title"' in page
                 and f'id="c{n}-desc"' in page)
-    assert page.count("<caption>") == 4
+    assert page.count("<caption>") == 6
 
 
 # ---------- the experiment log through the page ----------

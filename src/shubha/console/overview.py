@@ -113,6 +113,11 @@ def clear_cache():
     _cache.clear()
 
 
+def cached(key, build, keep=None):
+    """The cached answer for key (same 3 s cache, single flight and bound as the Overview), for other pages."""
+    return _cache.get(key, build, keep=keep)
+
+
 def _usable(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and 0 <= value <= 1
 
