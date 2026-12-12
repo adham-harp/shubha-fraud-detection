@@ -35,6 +35,63 @@
 {% set corr = view.correlation %}
 {% set reg = view.regression %}
 {% set conf = (view.intervals.confidence | pct(0)) %}
+<section class="says">
+  <h2>What the data says</h2>
+  <p class="note">Plain-language reading of the numbers further down. Every figure here is read from the saved statistics file; nothing is recomputed on this page.</p>
+  <div class="cards">
+    {% for c in cards %}
+    <article class="card" id="says-{{ c.key }}">
+      <h3>{{ c.title }}</h3>
+      <p class="figure">{{ c.figure }}</p>
+      <p>{{ c.text }}</p>
+      {% if c.caveat %}<p class="note">{{ c.caveat }}</p>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  <h3>Odds ratios with their {{ conf }} intervals</h3>
+  {% if forest.empty %}
+  <p>No odds ratio is available in the statistics file, so there is nothing to draw. {{ reg.ml.status | fit_status_text }}</p>
+  {% else %}
+  <p class="swipe">Swipe sideways to see the whole chart; the table has every number.</p>
+  <div class="chart-scroll" tabindex="0" role="region" aria-label="Odds ratios forest plot">
+  <svg class="chart" viewBox="0 0 {{ forest.width }} {{ forest.height }}" role="img" aria-labelledby="f-title f-desc">
+    <title id="f-title">Odds ratios of fraud with {{ conf }} intervals, logarithmic axis</title>
+    <desc id="f-desc">A forest plot. {{ forest.summary }}. A ratio above one means higher odds of fraud.</desc>
+    {% for t in forest.ticks %}<line class="grid" x1="{{ t.x }}" x2="{{ t.x }}" y1="{{ forest.one_label_y }}" y2="{{ forest.axis_y }}"/>
+    <text class="tick" x="{{ t.x }}" y="{{ forest.tick_y }}" text-anchor="middle">{{ t.text }}</text>{% endfor %}
+    <line class="refline" x1="{{ forest.one_x }}" x2="{{ forest.one_x }}" y1="{{ forest.ref_top }}" y2="{{ forest.axis_y }}"/>
+    <text class="tick" x="{{ forest.one_x }}" y="{{ forest.one_label_y }}" text-anchor="middle">One means no effect</text>
+    {% for r in forest.rows %}
+    <text class="label" x="{{ forest.label_x }}" y="{{ r.label_y }}" text-anchor="end">{{ r.label }}</text>
+    <text class="tick" x="{{ forest.label_x }}" y="{{ r.fit_y }}" text-anchor="end">{{ r.fit }}</text>
+    {% if r.drawn %}<line class="whisker" x1="{{ r.lo }}" x2="{{ r.hi }}" y1="{{ r.mid }}" y2="{{ r.mid }}"/>
+    <line class="whisker" x1="{{ r.lo }}" x2="{{ r.lo }}" y1="{{ r.cap_top }}" y2="{{ r.cap_bottom }}"/>
+    <line class="whisker" x1="{{ r.hi }}" x2="{{ r.hi }}" y1="{{ r.cap_top }}" y2="{{ r.cap_bottom }}"/>
+    <circle class="dot {{ r.cls }}" cx="{{ r.cx }}" cy="{{ r.mid }}" r="5"/>{% endif %}
+    <text class="value" x="{{ forest.value_x }}" y="{{ r.value_y }}">{{ r.value }}</text>
+    {% endfor %}
+    <line class="axis" x1="{{ forest.left }}" x2="{{ forest.right }}" y1="{{ forest.axis_y }}" y2="{{ forest.axis_y }}"/>
+    <text class="tick" x="{{ forest.label_x }}" y="{{ forest.dir_y }}" text-anchor="end">Odds ratio, log scale</text>
+    <text class="tick" x="{{ forest.left }}" y="{{ forest.dir_y }}">Lower odds of fraud</text>
+    <text class="tick" x="{{ forest.right }}" y="{{ forest.dir_y }}" text-anchor="end">Higher odds of fraud</text>
+  </svg>
+  </div>
+  <p class="note">Teal dots: the interval does not include one, so the data point to a real difference in odds. Grey dots: it includes one. The axis is logarithmic, so equal distances mean equal ratios.
+  The intercept is a baseline, not an effect, and is not drawn. The intervals assume independent rows, which PaySim does not have (see the limits), so they are too narrow.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Odds ratios in the forest plot (same numbers as the chart)">
+  <table>
+    <caption>Odds ratios in the forest plot (same numbers as the chart)</caption>
+    <thead><tr><th scope="col">Term</th><th scope="col">Fit</th><th scope="col">Odds ratio</th><th scope="col">Lower</th><th scope="col">Upper</th><th scope="col">Interval includes one</th></tr></thead>
+    <tbody>
+    {% for r in forest.rows %}
+    <tr><td>{{ r.label }}</td><td>{{ r.fit }}</td><td>{{ r.ratio_text }}</td><td>{{ r.low_text }}</td><td>{{ r.high_text }}</td><td>{{ 'n/a' if not r.drawn else ('yes' if r.crosses_one else 'no') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+
 <section class="alert">
   <h2>Where these numbers come from</h2>
   <div class="facts">

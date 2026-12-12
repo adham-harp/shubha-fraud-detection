@@ -13,6 +13,7 @@ from pathlib import Path
 
 from flask import render_template
 
+from shubha.console import evidence
 from shubha.stats_schema import (
     SCHEMA_VERSION,
     format_count,
@@ -167,4 +168,8 @@ def register(app, needs_login):
         view, reason = load_statistics(app.config.get("STATISTICS_PATH") or DEFAULT_PATH)
         if view is None:
             return render_template("statistics.html", view=None, empty_text=EMPTY_TEXT[reason], command=COMMAND)
-        return render_template("statistics.html", view=view, derived=derive(view), command=COMMAND)
+        derived = derive(view)
+        cards = evidence.findings(
+            view, derived, lambda status: FIT_STATUS_TEXT.get(status, "The fit status is not recognised."))
+        return render_template("statistics.html", view=view, derived=derived, command=COMMAND, cards=cards,
+                               forest=evidence.forest_chart(view))
