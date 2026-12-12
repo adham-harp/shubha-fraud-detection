@@ -1,8 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Threshold - Shubha console{% endblock %}
+{% from "_tabs.html" import perf_tabs %}
+{% block title %}What-if - Shubha console{% endblock %}
 {% macro pct(x) %}{{ 'n/a' if x is none else '{:.1f}%'.format(x * 100) }}{% endmacro %}
 {% block body %}
 <h1>Threshold explorer</h1>
+{{ perf_tabs('whatif', version) }}
 {% if not version %}
 <p>No predictions have been logged yet. Score some transactions first (see the README, "Console data").</p>
 {% elif empty %}

@@ -67,10 +67,12 @@ def test_claude_md_describes_the_latest_model():
     saved = json.loads((ROOT / "models" / "nb_v3.json").read_text(encoding="utf-8"))
     assert saved["threshold"] == 0.9 and saved["feature_set"] == "v2" and saved["model_version"] == "nb-v3"
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert "`models/nb_v3.json`: feature set v2 (`type`, `amount_band`, `orig_state`), threshold 0.9 saved inside" in claude
+    assert ("`models/nb_v3.json`: feature set v2 (`type`, `amount_band`, `orig_state`), threshold 0.9 saved inside"
+            in claude)
     assert "Never overwrite a model file; train a new version." in claude
     assert 'SHUBHA_MODEL="models/nb_v3.json"' in claude and "--model-version nb-v3" in claude
-    assert "`models/nb_v1.json`" not in claude and "`models/nb_v2.json`" not in claude and "models/nb_v2.json\"" not in claude
+    assert ("`models/nb_v1.json`" not in claude and "`models/nb_v2.json`" not in claude
+            and "models/nb_v2.json\"" not in claude)
 
 
 def test_the_test_scoring_flag_is_documented_where_people_will_look():
@@ -88,5 +90,7 @@ def test_the_test_scoring_flag_is_documented_where_people_will_look():
     import json
 
     cells = json.loads((ROOT / "notebooks" / "03_model_results.ipynb").read_text(encoding="utf-8"))["cells"]
-    scoring = next("".join(c["source"]) for c in cells if c["cell_type"] == "code" and "evaluate_csv(test_path" in "".join(c["source"]))
-    assert "SHUBHA_ALLOW_TEST_SCORING" in scoring.split("evaluate_csv(test_path")[0]  # the guard comes before the scoring
+    scoring = next("".join(c["source"]) for c in cells if c["cell_type"] == "code"
+                   and "evaluate_csv(test_path" in "".join(c["source"]))
+    # the guard comes before the scoring
+    assert "SHUBHA_ALLOW_TEST_SCORING" in scoring.split("evaluate_csv(test_path")[0]

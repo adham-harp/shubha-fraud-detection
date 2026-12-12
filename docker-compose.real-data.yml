@@ -1,0 +1,21 @@
+# OPTIONAL override: build the database from your own CSV instead of the DEMO data.
+# The CSV must be the console range (steps 1-250), for example data/processed/console_range.csv made by
+# `python -m shubha.console_range`; only that ONE file is mounted, READ-ONLY, at /input/console_range.csv (the
+# folder with the held-out test set is never mounted). Use it on EVERY compose command:
+#   docker compose -f docker-compose.yml -f docker-compose.real-data.yml run --rm build-db
+#   docker compose -f docker-compose.yml -f docker-compose.real-data.yml up --wait
+# SHUBHA_INPUT_FILE (default ./data/processed/console_range.csv) can be set in .env.
+
+services:
+  build-db:
+    command: ["python", "-m", "shubha.db.load", "--input", "/input/console_range.csv", "--db", "/data/shubha.db"]
+    volumes:
+      - type: bind
+        source: ${SHUBHA_INPUT_FILE:-./data/processed/console_range.csv}
+        target: /input/console_range.csv
+        read_only: true
+        bind:
+          create_host_path: false
+  console:
+    environment:
+      SHUBHA_DEMO: "0"

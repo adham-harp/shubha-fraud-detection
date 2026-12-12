@@ -15,7 +15,11 @@ Safety
   A rerun is safe: rows that already have a prediction of the same --model-version are skipped.
 
 Usage (from the project root; the API must be running on the SAME database):
-    python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v3 --steps 1-24
+    python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 \
+        --model-version nb-v3 --steps 1-24
+
+Slow replay for a live demo: add --pace 0.2 to wait 0.2 seconds after each scored transaction (0 to 5, default 0),
+so the Overview and Alerts pages of the console visibly fill while the run goes on.
 
 Exit codes: 0 done, 1 stopped during the run, 2 bad arguments, missing key or API not reachable at the start.
 """
@@ -44,6 +48,8 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 STEPS_PATTERN = re.compile(r"([0-9]{1,3})(?:-([0-9]{1,3}))?", re.ASCII)
 MIN_FRAUD_LABELS = 10
 ID_CHUNK = 500
+MAX_PACE_SECONDS = 5.0
+PACE_PATTERN = re.compile(r"[0-9]{1,2}(?:\.[0-9]{1,6})?", re.ASCII)
 
 STEP_ROWS_SQL = (
     "SELECT t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, "
@@ -80,6 +86,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse every redirect, so the key is never forwarded to another address."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Never follow a redirect (the console key must only go to the configured API address)."""
         return None
 
 
@@ -94,6 +101,13 @@ def parse_steps(text: str) -> tuple:
         raise UsageError(f"--steps must be within {CONSOLE_FIRST_STEP} to {CONSOLE_LAST_STEP}, "
                          "with the first step not above the last.")
     return first, last
+
+
+def parse_pace(text: str) -> float:
+    """Return the pause in seconds from '0.2' or '1'; only plain numbers from 0 to 5 are allowed. Raises UsageError."""
+    if not isinstance(text, str) or PACE_PATTERN.fullmatch(text) is None or float(text) > MAX_PACE_SECONDS:
+        raise UsageError(f"--pace must be a plain number of seconds from 0 to {MAX_PACE_SECONDS:g}, like 0.2.")
+    return float(text)
 
 
 def check_model_version(text: str) -> str:
@@ -251,8 +265,12 @@ def score_one(opener, base_url: str, api_key: str, body: dict, model_version: st
     return verdict
 
 
-def run(db_path, base_url: str, api_key: str, model_version: str, first: int, last: int, opener, stats: dict) -> None:
-    """Score steps first..last. `stats` is updated as the run goes, so it is complete if the run stops."""
+def run(db_path, base_url: str, api_key: str, model_version: str, first: int, last: int, opener, stats: dict,
+        pace: float = 0.0) -> None:
+    """Score steps first..last. `stats` is updated as the run goes, so it is complete if the run stops.
+
+    pace is a pause in seconds after each scored transaction (0 = none); the pause is not counted in the timing.
+    """
     for step in range(first, last + 1):
         rows, already = read_step(db_path, step, model_version)  # connection closed before any request
         stats["read"] += len(rows)
@@ -266,6 +284,8 @@ def run(db_path, base_url: str, api_key: str, model_version: str, first: int, la
             stats["scored"] += 1
             stats[verdict] += 1
             stats["scored_ids"].append(body["transaction_id"])
+            if pace > 0:
+                time.sleep(pace)
         stats["steps_done"] += 1
 
 
@@ -293,6 +313,7 @@ def print_summary(db_path, stats: dict, stopped: bool) -> None:
 
 
 def main(argv=None) -> int:
+    """Command line entry point; returns the exit code."""
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n")[0],
         epilog="The API key comes only from the environment variable SHUBHA_API_KEY. "
@@ -301,12 +322,15 @@ def main(argv=None) -> int:
     parser.add_argument("--api-url", required=True, help="API address, for example http://127.0.0.1:5000")
     parser.add_argument("--model-version", required=True, help="the model version the API runs, for example nb-v3")
     parser.add_argument("--steps", required=True, help="steps to score, for example 5 or 1-24 (1 to 250)")
+    parser.add_argument("--pace", default="0", help="seconds to wait after each scored transaction, 0 to 5 "
+                                                    "(default 0); use 0.2 for a live demo")
     parser.add_argument("--allow-remote", action="store_true", help="allow plain http to a non-local host")
     args = parser.parse_args(argv)
 
     try:
         first, last = parse_steps(args.steps)
         version = check_model_version(args.model_version)
+        pace = parse_pace(args.pace)
         base_url = check_api_url(args.api_url, args.allow_remote)
         api_key = os.environ.get("SHUBHA_API_KEY", "").strip()
         if not api_key:
@@ -329,7 +353,7 @@ def main(argv=None) -> int:
              "seconds": 0.0, "scored_ids": []}
     stopped = False
     try:
-        run(args.db, base_url, api_key, version, first, last, opener, stats)
+        run(args.db, base_url, api_key, version, first, last, opener, stats, pace)
     except StopRun as exc:
         stopped = True
         print(f"Stopped: {exc}", file=sys.stderr)

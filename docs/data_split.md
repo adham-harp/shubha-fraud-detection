@@ -8,8 +8,8 @@ Status: decided at M3 (Phase 0). The cut is by `step`; the row and fraud counts 
 
 | Range | Steps | Used for |
 | --- | --- | --- |
-| Console / replay range | 1 to 250 | The alert queue, the threshold slider and replay mode show these rows. The analysts' decisions on them are stored in `predictions_log` and may later be used to retrain the model, except decisions made after the analyst looked at the threshold page (`/threshold`): that page shows label counts, so those decisions are not independent of the labels. |
-| Held-out range | 251 to 743 | Final evaluation only. These rows are not shown in the console, not replayed and not used for training, tuning or choosing a threshold. |
+| Console / replay range | 1 to 250 | The alert queue, the threshold slider and replay mode show these rows. The analysts' decisions on them are stored in `predictions_log` and may later be used to retrain the model, except decisions made after the analyst looked at the threshold page (`/threshold`) or at the fraud-rate chart of the dashboard (`/dashboard`): those two show label counts, so those decisions are not independent of the labels. The rows of this range belong to the test split, so if their decisions are used for training (`python -m shubha.export_decisions` writes them to a CSV), those rows are no longer unseen: use a fresh split, or keep them out of any later final evaluation. |
+| Held-out range | 251 to 743 | Final evaluation only. These rows are not shown in the console, not replayed and not used for training, tuning or choosing a threshold. The one exception is descriptive: the Statistics page and `docs/statistics_tables.md` show aggregates (counts, correlations, a regression) computed over all 6,362,620 rows of `clean.csv`, both test ranges included. They are never used for features, balancing, training or thresholds. |
 
 The cut is by time, so the held-out range is "the future" for anything learned from the console range, as it would be for a real wallet operator.
 

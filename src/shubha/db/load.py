@@ -177,6 +177,7 @@ def logged_predictions(db_path) -> tuple:
 
 
 def main() -> None:
+    """Command line entry point: create the database and load the sample CSV."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--input", required=True, help="path to the sample CSV")
     parser.add_argument("--db", default="data/shubha.db", help="database file to create")

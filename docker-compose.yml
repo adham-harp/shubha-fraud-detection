@@ -1,0 +1,142 @@
+# Shubha demo stack: the scoring API, the one-shot tools and the analyst console, on one machine.
+# Local use only. Read the "Docker" section of README.md first.
+#
+#   cp .env.example .env            # then put three different secrets into .env
+#   docker compose build
+#   docker compose run --rm build-db   # once: builds the database in the named volume from the DEMO data
+#   docker compose up --wait           # API + scoring + console; open http://127.0.0.1:5001
+#
+# Nothing secret is in this file: the three secrets are required variables (compose stops if one is missing).
+# Ports are published on 127.0.0.1 only, so other computers cannot reach them.
+
+name: shubha
+
+x-shubha: &shubha
+  image: shubha:local
+  build:
+    context: .
+    args:
+      PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}   # the Dockerfile's base image; override only to use a mirror
+  read_only: true               # the app never writes outside /data (the SQLite volume) and /tmp
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  # One-shot, started by hand (profile "setup", so `docker compose up` never runs it): creates /data/shubha.db
+  # from the DEMO data inside the image. It refuses an existing database, so analyst decisions are never lost.
+  build-db:
+    <<: *shubha
+    profiles: ["setup"]
+    command: ["python", "-m", "shubha.db.load", "--input", "/demo/demo.csv", "--db", "/data/shubha.db"]
+    volumes:
+      - db:/data
+    healthcheck:
+      disable: true
+
+  api:
+    <<: *shubha
+    restart: unless-stopped
+    environment:
+      SHUBHA_API_KEY: ${SHUBHA_API_KEY:?set SHUBHA_API_KEY in .env (16+ characters, see .env.example)}
+      SHUBHA_DB: /data/shubha.db
+      SHUBHA_MODEL: /app/models/nb_v3.json
+    volumes:
+      - db:/data
+    ports:
+      - "127.0.0.1:${SHUBHA_API_PORT:-5000}:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3).read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # One-shot: sends the stored rows (steps 1-100 by default) through POST /score, so the console has alerts.
+  # Rows that already have a prediction of this model version are skipped, so running it again is safe.
+  scorer:
+    &scorer
+    <<: *shubha
+    command:
+      - python
+      - -m
+      - shubha.replay_score
+      - --db
+      - /data/shubha.db
+      - --api-url
+      - http://api:5000
+      - --allow-remote
+      - --model-version
+      - nb-v3
+      - --steps
+      - ${SHUBHA_REPLAY_STEPS:-1-100}
+    environment:
+      SHUBHA_API_KEY: ${SHUBHA_API_KEY:?set SHUBHA_API_KEY in .env (16+ characters, see .env.example)}
+    volumes:
+      - db:/data:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # Optional, for a live demo (profile "live", so `docker compose up --wait` never starts it): the same scorer,
+  # read-only on the same database like `scorer`, but slow (0.2 seconds after each row) and over steps 101-250, so
+  # the console's Overview and Alerts pages visibly fill while it runs. Start it once the stack is up:
+  #   docker compose run --rm scorer-live
+  # Rows that already have a prediction of this model version are skipped, so running it again is safe.
+  scorer-live:
+    <<: *scorer
+    profiles: ["live"]
+    command:
+      - python
+      - -m
+      - shubha.replay_score
+      - --db
+      - /data/shubha.db
+      - --api-url
+      - http://api:5000
+      - --allow-remote
+      - --model-version
+      - nb-v3
+      - --steps
+      - 101-250
+      - --pace
+      - "0.2"
+
+  console:
+    <<: *shubha
+    restart: unless-stopped
+    command: ["gunicorn", "--bind", "0.0.0.0:5001", "--workers", "1", "--threads", "4", "--timeout", "60",
+              "--worker-tmp-dir", "/dev/shm", "--access-logfile", "-", "shubha.console.wsgi:app"]
+    environment:
+      SHUBHA_DB: /data/shubha.db
+      SHUBHA_API_URL: http://api:5000
+      SHUBHA_CONSOLE_ALLOW_REMOTE_API: "1"      # plain http, but only on the private compose network
+      SHUBHA_API_KEY: ${SHUBHA_API_KEY:?set SHUBHA_API_KEY in .env (16+ characters, see .env.example)}
+      SHUBHA_CONSOLE_SECRET: ${SHUBHA_CONSOLE_SECRET:?set SHUBHA_CONSOLE_SECRET in .env (32+ characters, see .env.example)}
+      SHUBHA_CONSOLE_PASSWORD: ${SHUBHA_CONSOLE_PASSWORD:?set SHUBHA_CONSOLE_PASSWORD in .env (12+ characters, see .env.example)}
+      SHUBHA_CONSOLE_INSECURE_COOKIE: ${SHUBHA_CONSOLE_INSECURE_COOKIE:-1}   # LOCAL ONLY: the cookie travels over plain http
+      SHUBHA_DEMO: "1"                          # banner "DEMO DATA - not PaySim" on every page
+      SHUBHA_RUNS_LOG: /app/experiments/runs.jsonl   # read by the dashboard page (the image sets it too)
+    volumes:
+      - db:/data:ro
+    ports:
+      - "127.0.0.1:${SHUBHA_CONSOLE_PORT:-5001}:5001"
+    depends_on:
+      api:
+        condition: service_healthy
+      scorer:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/login', timeout=3).read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  db:           # the SQLite file lives in this named volume (never a bind mount); `docker compose down -v` deletes it

@@ -40,7 +40,8 @@ def project(tmp_path):
     for version, threshold, fp in (("nb-v1", 0.5, 432), ("nb-v2", 0.5, 432), ("nb-v3", 0.9, 0)):
         for name, extra in (("all steps (1-743)", 0), ("held-out (251-743)", 1)):
             log_run(f"final-test-{version}", {"range": name, "threshold": threshold, "step_range": None},
-                    {"precision": 0.79, "recall": 0.99, "f1": 0.88, "tp": 1628 - extra, "fp": fp, "fn": 15, "tn": 10_000},
+                    {"precision": 0.79, "recall": 0.99, "f1": 0.88, "tp": 1628 - extra, "fp": fp, "fn": 15,
+                     "tn": 10_000},
                     path=runs, model_version=version)
     return tmp_path
 
@@ -120,13 +121,15 @@ def test_it_shows_the_honest_note_exactly_as_written_in_docs_data_split(monkeypa
     joined = "\n".join(o.data for o in shown if o.__class__.__name__ == "Markdown")
     assert NOTE in joined
     (project / "docs" / "data_split.md").write_text(
-        (project / "docs" / "data_split.md").read_text(encoding="utf-8").replace("three times", "four times"), encoding="utf-8")
+        (project / "docs" / "data_split.md").read_text(encoding="utf-8").replace("three times", "four times"),
+        encoding="utf-8")
     shown = run_cells(new_section(), monkeypatch, project)
     assert "four times" in "\n".join(o.data for o in shown if o.__class__.__name__ == "Markdown")
 
 
 def test_a_missing_note_stops_the_notebook_instead_of_dropping_it(monkeypatch, project):
-    (project / "docs" / "data_split.md").write_text("# Split\n\nNothing about the held-out range here.\n", encoding="utf-8")
+    (project / "docs" / "data_split.md").write_text("# Split\n\nNothing about the held-out range here.\n",
+                                                    encoding="utf-8")
     with pytest.raises(AssertionError, match="honest note is missing"):
         run_cells(new_section(), monkeypatch, project)
 
@@ -149,7 +152,8 @@ def test_the_section_still_works_when_every_scoring_and_saving_function_raises(m
     def boom(*args, **kwargs):
         raise AssertionError("the final-results section must not score, train, read a CSV or save a model")
 
-    for target in ("shubha.ai.evaluate.evaluate_csv", "shubha.ai.final_eval.final_evaluation", "shubha.ai.train.train_model",
+    for target in ("shubha.ai.evaluate.evaluate_csv", "shubha.ai.final_eval.final_evaluation",
+                   "shubha.ai.train.train_model",
                    "shubha.ai.naive_bayes.NaiveBayes.save", "shubha.ai.naive_bayes.NaiveBayes.predict_proba",
                    "shubha.ai.naive_bayes.NaiveBayes.fit", "pandas.read_csv"):
         monkeypatch.setattr(target, boom)
@@ -177,7 +181,8 @@ def test_models_are_ordered_by_version_number_and_thresholds_are_not_rounded(mon
     runs = tmp_path / "experiments" / "runs.jsonl"
     for version, threshold in (("nb-v10", 0.85), ("nb-v2", 0.5), ("nb-v1", 0.5)):
         log_run(f"final-test-{version}", {"range": "held-out (251-743)", "threshold": threshold},
-                {"precision": 0.9, "recall": 0.9, "f1": 0.9, "tp": 9, "fp": 1, "fn": 1, "tn": 99}, path=runs, model_version=version)
+                {"precision": 0.9, "recall": 0.9, "f1": 0.9, "tp": 9, "fp": 1, "fn": 1, "tn": 99}, path=runs,
+                model_version=version)
     frame = [o for o in run_cells(new_section(), monkeypatch, tmp_path) if isinstance(o, pd.DataFrame)][0]
     assert list(frame.columns) == ["nb-v1", "nb-v2", "nb-v10"]
     assert frame.loc["threshold"].tolist() == ["0.5", "0.5", "0.85"]
@@ -186,7 +191,8 @@ def test_models_are_ordered_by_version_number_and_thresholds_are_not_rounded(mon
 def test_repeated_and_incomplete_log_rows_are_reported_not_hidden(monkeypatch, project, capsys):
     runs = project / "experiments" / "runs.jsonl"
     log_run("final-test-nb-v1", {"range": "held-out (251-743)", "threshold": 0.5},
-            {"precision": 0.1, "recall": 0.1, "f1": 0.1, "tp": 1, "fp": 1, "fn": 1, "tn": 1}, path=runs, model_version="nb-v1")
+            {"precision": 0.1, "recall": 0.1, "f1": 0.1, "tp": 1, "fp": 1, "fn": 1, "tn": 1}, path=runs,
+            model_version="nb-v1")
     log_run("final-test-nb-v9", {"threshold": 0.5}, {"precision": 0.1}, path=runs, model_version="nb-v9")  # no range
     shown = run_cells(new_section(), monkeypatch, project)
     printed = capsys.readouterr().out

@@ -134,6 +134,7 @@ def run_scenarios(base_url, key, db_path=None):
 
 
 def main(argv=None) -> int:
+    """Command line entry point; returns the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--url", default="http://127.0.0.1:5000", help="base URL of the running API")
     parser.add_argument("--db", default=None, help="optional: the API's database, read only, to test the link")

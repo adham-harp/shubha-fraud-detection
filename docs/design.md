@@ -1,106 +1,158 @@
 # Shubha: design diagrams
 
-The sources below are Mermaid, which GitHub draws automatically. When the code changes, update the diagram in the same pull request.
-
-**Note on the PNG files:** `docs/diagrams/use_cases.png` and `docs/diagrams/class_diagram.png` show the original M1 plan. They were not regenerated after the M3 update below, because no Mermaid CLI is installed. The Mermaid sources on this page are the current version.
+The sources below are Mermaid, which GitHub draws automatically. The same sources are kept as `docs/diagrams/use_cases.mmd` and `docs/diagrams/class_diagram.mmd`, and the pictures `docs/diagrams/use_cases.png` and `docs/diagrams/class_diagram.png` were rendered from them with the Mermaid CLI (`mmdc -i docs/diagrams/class_diagram.mmd -o docs/diagrams/class_diagram.png -w 1400 -s 2 -b white`). When the code changes, update the diagram in the same pull request.
 
 ## Use-case diagram
 
-Status at M3: UC8 and UC9 exist as command-line steps (see the README). UC2 exists only as the `POST /score` API, with no page yet. UC4 exists as the `POST /decisions` API (one decision per prediction) and, with UC3, as the analyst console pages (`src/shubha/console/`: login, alert queue, decision buttons, threshold slider (UC5, exploratory: it does not change the model's threshold); the console reads the database read-only and saves decisions by calling the API). UC1, UC6, UC7 and a page for UC2 are planned and not built.
+Status at M5 (final): all nine use cases exist. UC8 and UC9 are command-line steps (see the README). UC2 is the `POST /score` API and the console's "Try the AI" page (`/try`, FR7). UC4 is the `POST /decisions` API and the decision buttons of the alert queue (and of the case file); UC3 is the queue (`/queue`: one card per alert with its reasons, sortable newest first) and the case file of one alert (`/alerts/<id>`: the transaction in full, the history of the receiver and of the sender, console range only). The Overview and the Alerts page update while rows are being scored: `static/live.js` polls `GET /live.json` (a fixed small answer, same cache and same slice rules as the Overview). `python -m shubha.export_decisions` is the offline step that turns the stored decisions of one model version into a CSV for the next training run; the console never imports it. UC5 is the threshold page (`/threshold`, exploratory: it does not change the model's threshold). UC7 is the fixed-text About page (`/about`, FR12) with a pipeline diagram. UC1 is the dashboard (`/dashboard`, FR6): the Performance analysis page with a workload funnel, the model against the rules, scored transactions and alerts per step, the fraud rate by type with intervals and the probability histogram, linked to the threshold page by a tab strip. UC6 is the Statistics page (`/statistics`, FR11), which opens with four plain-language findings and a forest plot of the odds ratios and reads a JSON file of aggregates that `python -m shubha.stats_report` writes from the full cleaned data. Every analyst page needs the shared-password login. The console opens on the Overview (`/overview`, pulse strip and four counts from `predictions_log` and `transactions` only) inside a sidebar shell with the groups Work, Analysis and Learn; the nav labels are Overview, Alerts, Performance, What-if, Evidence, Try it and How it works, and every route and page title is unchanged.
+
+Slice rules of the console (design decision): every console page counts one prediction per stored transaction, its latest, in steps 1 to 250 only; the alert queue, the case file, the Overview, the live answer and the Performance page all use that same slice (the queue and the counts join the same tables). The default model version is the one of the newest scored prediction; a typed prediction from the Try it page never sets it. Because of the latest-prediction rule, a re-score can lower the alert and decided counts of the Overview, while `python -m shubha.export_decisions` exports the decision on the latest decided prediction of every transaction, so after a re-score the file can hold more decisions than the Overview shows. This is intended: an analyst's decision is never thrown away.
 
 ```mermaid
 flowchart LR
     analyst([Fraud analyst])
-    admin([Team / maintainer])
-    subgraph Shubha
-        UC1("View dashboard (planned)")
-        UC2("Try the AI on a transaction (API only: POST /score)")
-        UC3("Review alert queue (built: console page)")
-        UC4("Record decision: fraud or legitimate (built: console page and POST /decisions)")
-        UC5("Explore alert thresholds (built: console page, read-only)")
-        UC6("Read statistics (planned page)")
-        UC7("Read about the model (planned page)")
-        UC8("Build sample and load database (built: CLI)")
-        UC9("Train and save model (built: CLI)")
+    maint([Team / maintainer])
+    subgraph Shubha["Shubha system (every analyst page needs the shared-password login)"]
+        UC1("UC1 View dashboard")
+        UC2("UC2 Try the AI on a transaction")
+        UC3("UC3 Review alert queue")
+        UC4("UC4 Record decision: fraud or legitimate")
+        UC5("UC5 Explore alert thresholds")
+        UC6("UC6 Read statistics")
+        UC7("UC7 Read about the model")
+        UC8("UC8 Build sample and load database")
+        UC9("UC9 Train and save model")
     end
     analyst --> UC1
     analyst --> UC2
     analyst --> UC3
-    analyst --> UC4
     analyst --> UC5
     analyst --> UC6
     analyst --> UC7
-    admin --> UC8
-    admin --> UC9
+    maint --> UC8
+    maint --> UC9
     UC3 -. includes .-> UC4
-    UC5 -. updates .-> UC1
 ```
 
-## Class diagram (planned design)
+## Class diagram (as built)
 
-This is the planned structure. Update it if the final code differs.
+Boxes marked `module` are Python modules with functions, not classes; `NaiveBayes` and `ScoringModel` are real classes. The API receives the scoring model as a parameter (`create_app(db_path, model)`). The console never imports the model: it reads the database read-only and talks to the API over HTTP. Only `metrics.py` may read label counts (two columns of `fraud_labels`).
 
 ```mermaid
 classDiagram
-    class Sampler {
-        +build_sample(df, n_legit, test_fraction, seed)
-        +stratified_split(df, test_fraction, seed)
-        +undersample(pool, n_legit, seed)
-    }
-    class Cleaner {
+    direction TB
+    class Cleaning {
+        <<module cleaning.py>>
         +clean(df) DataFrame
     }
-    class DatabaseLoader {
-        +load_csv(csv_path, db_path)
-        +create_database(db_path)
+    class Sampling {
+        <<module sampling.py>>
+        +stratified_split(df, test_fraction, seed)
+        +undersample(pool, n_legit, seed)
+        +build_sample(df, n_legit, test_fraction, seed)
     }
-    class Repository {
-        +fraud_rate_by_type()
-        +top_alerts(limit)
-        +log_prediction(result)
-        +save_decision(prediction_id, decision)
+    class DatabaseLoader {
+        <<module db/load.py>>
+        +create_database(db_path)
+        +load_csv(csv_path, db_path)
     }
     class NaiveBayes {
         +model_version
+        +threshold
+        +feature_set
         +fit(X, y)
         +predict_proba(X)
         +predict(X, threshold)
+        +log_likelihood_ratios(row)
         +save(path)
         +load(path)
     }
-    class RuleEngine {
-        +check(transaction) list
+    class Rules {
+        <<module ai/rules.py>>
+        +rule_hits(transaction)
+        +apply_rules(transaction)
     }
-    class Scorer {
-        +score(transaction) ScoreResult
+    class FeatureSets {
+        <<module ai/feature_sets.py>>
+        +extractor_for(model)
+        +extract_features(tx) v1
+        +extract_features_v2(tx) v2
     }
-    class ScoreResult {
-        +probability
-        +verdict
-        +reasons
+    class Explain {
+        <<module ai/explain.py>>
+        +explain_reasons(model, row)
+    }
+    class ScoringModel {
         +model_version
+        +threshold
+        +score_transaction(tx)
     }
-    class FlaskApp {
-        +dashboard()
-        +try_ai()
-        +statistics()
-        +about()
-        +score_api()
+    class ScoringApi {
+        <<Flask app web/app.py>>
+        +GET /health
+        +POST /score
+        +POST /decisions
+        +validate(body)
+        +save_prediction(...)
+        +save_decision(...)
     }
-    Cleaner --> Sampler : cleaned data
-    Sampler --> DatabaseLoader : sample CSV
-    DatabaseLoader --> Repository : fills tables
-    Scorer --> NaiveBayes : uses
-    Scorer --> RuleEngine : uses
-    Scorer --> ScoreResult : returns
-    FlaskApp --> Scorer : calls
-    FlaskApp --> Repository : reads and writes
+    class ConsoleApp {
+        <<Flask app console/app.py>>
+        +/login /logout
+        +/queue
+        +/alerts/id
+        +/live.json
+        +decision()
+    }
+    class PageModules {
+        <<console pages>>
+        +/dashboard (analysis page)
+        +/threshold
+        +/statistics
+        +/try
+        +/about
+    }
+    class Queries {
+        <<console/queries.py, read-only>>
+        +alerts(db_path, version)
+        +probability_histogram(...)
+    }
+    class Metrics {
+        <<console/metrics.py>>
+        +counts(db_path, version, thresholds)
+        +type_counts(db_path, version)
+    }
+    class SQLiteDatabase {
+        <<5 tables, 3NF>>
+        transaction_types
+        accounts
+        transactions
+        fraud_labels
+        predictions_log
+    }
+    Cleaning --> Sampling : clean.csv
+    Sampling --> DatabaseLoader : sample CSV
+    DatabaseLoader --> SQLiteDatabase : fills
+    ScoringModel --> NaiveBayes : uses
+    ScoringModel --> Rules : uses
+    ScoringModel --> FeatureSets : uses
+    ScoringModel --> Explain : uses
+    ScoringApi --> ScoringModel : receives as a parameter
+    ScoringApi --> SQLiteDatabase : writes predictions and decisions
+    ConsoleApp --> PageModules : registers
+    ConsoleApp --> Queries : reads
+    PageModules --> Metrics : label counts
+    Queries --> SQLiteDatabase : read-only
+    Metrics --> SQLiteDatabase : read-only, two columns
+    ConsoleApp ..> ScoringApi : HTTP only (POST /decisions)
+    PageModules ..> ScoringApi : HTTP only (POST /score from Try the AI)
 ```
 
 ## How the parts connect
 
-1. `Cleaner` and `Sampler` prepare the data (CSV files, not committed).
-2. `DatabaseLoader` fills the SQLite tables from the sample.
-3. `NaiveBayes` is trained on the training sample and saved; `RuleEngine` holds the rules.
-4. `Scorer` combines the model and the rules and returns a `ScoreResult` (probability, verdict, reasons, model version).
-5. `FlaskApp` shows the pages and calls `Scorer`; `Repository` reads and writes the database, including the prediction log and the analyst decisions.
+1. `cleaning.py` and `sampling.py` prepare the data (CSV files, not committed): the clean file, the natural-rate test set (cut first) and the training sample.
+2. `db/load.py` fills the SQLite tables from a CSV; it never overwrites an existing database.
+3. `NaiveBayes` is trained on the training sample (`ai/train.py`) and saved as JSON together with its feature set and threshold; `ai/rules.py` holds the three rules.
+4. `ScoringModel` (`web/scorer.py`) combines the model, the rules and the plain-words reasons and returns the probability and the reasons for one transaction; the API turns the probability into a verdict with the model's threshold.
+5. The scoring API (`web/app.py`) validates the request, calls the `ScoringModel` it was given, and writes the prediction log and the analyst decisions to the database.
+6. The console (`console/`) shows the pages. It reads the database read-only and saves a decision, or scores a typed transaction, only by calling the API.

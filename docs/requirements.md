@@ -28,7 +28,7 @@ PaySim (Kaggle `ealaxi/paysim1`): about 6.36 million simulated mobile-money tran
 | FR3 | The system trains a Naive Bayes model written from scratch and can save it to a file and load it again |
 | FR4 | The system applies explicit rules (for example: TRANSFER or CASH_OUT that empties the sender's balance) and returns the reason for each rule that fired |
 | FR5 | The system returns, for a transaction, a fraud probability, a verdict and a list of reasons |
-| FR6 | Dashboard page: charts of fraud rate by transaction type and of the model's performance (precision, recall, F1) compared with the baselines, read from the database |
+| FR6 | Dashboard page: charts of fraud rate by transaction type and of the model's performance (precision, recall, F1) compared with the baselines. The fraud rate and the histogram of the logged probabilities are read from the database (console range, steps 1 to 250); the performance numbers are read from the logged final test results (`experiments/runs.jsonl`), not recomputed by the page. Each chart has a table with the same numbers |
 | FR7 | "Try the AI" page: a non-technical user enters a transaction and sees the verdict, the probability and the reasons |
 | FR8 | Alert queue: transactions ranked by risk, each with its reasons |
 | FR9 | The analyst can record a decision (fraud or legitimate) for an alert, and it is saved with the model version |
@@ -48,7 +48,7 @@ FR8 to FR10 are the "triage" features. FR6, FR7, FR11 and FR12 are the four page
 | NFR3 | At least 10 automated tests (pytest) pass; the CI workflow runs them on every pull request |
 | NFR4 | Scoring one transaction takes under one second on a normal laptop |
 | NFR5 | Code is organized in modules, with docstrings and PEP 8 style |
-| NFR6 | The model code can be swapped for another model without changing the web app (same methods: `fit`, `predict_proba`, `predict`, `save`, `load`) |
+| NFR6 | The model code can be swapped for another model without changing the web app (same methods: `fit`, `predict_proba`, `predict`, `save`, `load`; the API itself only needs an object with `score_transaction`, `model_name`, `model_version` and `threshold`, see `docs/traceability.md`) |
 | NFR7 | No real personal data is used; account names in PaySim are anonymous |
 | NFR8 | A Dockerfile that builds and runs the app is a bonus, not a requirement |
 
@@ -56,7 +56,7 @@ FR8 to FR10 are the "triage" features. FR6, FR7, FR11 and FR12 are the four page
 
 | ID | Use case | Main flow |
 | --- | --- | --- |
-| UC1 | View dashboard | The analyst opens the dashboard and sees charts that are read from the database |
+| UC1 | View dashboard | The analyst opens the dashboard and sees charts that are read from the database, and from the logged final test results |
 | UC2 | Try the AI on a transaction | The user enters type, amount and balances; the system returns the verdict, probability and reasons, and logs the prediction |
 | UC3 | Review alert queue | The analyst opens the queue, sees the highest-risk transactions first, and reads the reasons |
 | UC4 | Record decision | From an alert, the analyst chooses fraud or legitimate; the system saves it with the model version |

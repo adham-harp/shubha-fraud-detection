@@ -27,3 +27,6 @@ data/processed/*
 data/console.db
 data/processed/console_range.csv
 build/
+# filled peer evaluations are confidential and must never be committed (docs/peer_evaluation_template.md)
+docs/peer_evaluation_*filled*
+docs/peer_evaluation_*.private.*

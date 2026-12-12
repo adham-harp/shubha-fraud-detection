@@ -11,8 +11,23 @@ requires-python = ">=3.12"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js"]
+"shubha.console" = ["templates/*.html", "static/*.css", "static/*.js", "static/fonts/*", "data/*.json"]
+"shubha.db" = ["schema.sql"]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "src"]   # "." lets tests import helpers as tests.test_console, also with a bare `pytest` (CI)
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["data", "notebooks"]   # notebooks keep the output they were saved with
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "D100", "D101", "D102", "D103"]   # style, unused names, import order, docstrings of public code
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]   # test names are the documentation
+"tests/test_scenarios_final_*.py" = ["D", "F811"]   # pytest fixtures are imported from the helper file by name
+
+[tool.ruff.lint.isort]
+known-first-party = ["shubha", "tests"]

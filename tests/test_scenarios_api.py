@@ -365,7 +365,8 @@ def random_decision_body(rng, known_ids):
     for _ in range(rng.choice([0, 1, 1, 2, 3])):
         mutation = rng.random()
         if mutation < 0.6:
-            body[rng.choice(["prediction_id", "decision"])] = rng.choice(JUNK + ["Fraud", "FRAUD", "fraud ", "LEGITIMATE"])
+            body[rng.choice(["prediction_id", "decision"])] = rng.choice(JUNK + ["Fraud", "FRAUD", "fraud ",
+                "LEGITIMATE"])
         elif mutation < 0.8:
             body.pop(rng.choice(["prediction_id", "decision"]), None)
         else:
@@ -502,7 +503,8 @@ def test_json_with_duplicate_keys_uses_the_last_value_and_is_still_validated(pla
 
 def test_wrong_content_types_are_answered_cleanly(plain):
     env, client = plain
-    for content_type in ("text/plain", "application/x-www-form-urlencoded", "multipart/form-data", "", "application/xml"):
+    for content_type in ("text/plain", "application/x-www-form-urlencoded", "multipart/form-data", "",
+                         "application/xml"):
         response = client.post("/score", data=json.dumps(valid_body()), headers={**AUTH, "Content-Type": content_type})
         assert response.status_code == 400
         assert_clean_error(response)
@@ -648,7 +650,8 @@ def test_a_rejected_second_decision_keeps_the_first_time_and_value(plain):
         response = post(client, "/decisions", {"prediction_id": pid, "decision": decision})
         assert response.status_code == 409
         assert_clean_error(response)
-    assert sql(env, "SELECT analyst_decision, reviewed_at FROM predictions_log") == stored == [("fraud", first["reviewed_at"])]
+    assert sql(env, "SELECT analyst_decision, reviewed_at FROM predictions_log") == stored == [("fraud",
+        first["reviewed_at"])]
 
 
 def test_the_decision_answer_uses_the_model_version_stored_with_the_prediction(env, client, model_name):
@@ -656,7 +659,8 @@ def test_the_decision_answer_uses_the_model_version_stored_with_the_prediction(e
     with closing(sqlite3.connect(db_of(env))) as conn:
         with conn:
             conn.execute("UPDATE predictions_log SET model_version = 'older-model' WHERE prediction_id = ?", (pid,))
-    assert post(client, "/decisions", {"prediction_id": pid, "decision": "fraud"}).get_json()["model_version"] == "older-model"
+    assert post(client, "/decisions", {"prediction_id": pid,
+                                       "decision": "fraud"}).get_json()["model_version"] == "older-model"
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -793,7 +797,8 @@ def settings_options(tmp_path):
     return {
         "SHUBHA_MODEL": {"unset": None, "blank": "  ", "missing": str(tmp_path / "gone.json"),
                          "folder": str(tmp_path / "folder"), "garbage": write_garbage(tmp_path / "bad.json"),
-                         "v1": str(write_v1_model(tmp_path / "nb_v1.json", version="nb-v1")),  # old format: no saved threshold
+                         # old format: no saved threshold
+                         "v1": str(write_v1_model(tmp_path / "nb_v1.json", version="nb-v1")),
                          "v2": str(old_style_model(tmp_path)),    # old format: threshold 0.5 saved inside
                          "v3": str(MODELS / "nb_v3.json")},
         "SHUBHA_THRESHOLD": {"unset": None, "blank": " ", "word": "abc", "comma": "0,5", "nan": "nan", "inf": "inf",

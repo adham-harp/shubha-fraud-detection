@@ -21,7 +21,8 @@ SYSTEM = "Naive Bayes"
 def final_evaluation(test_path, models, runs_path=DEFAULT_PATH, chunksize: int = 50_000,
                      allow_repeat: bool = False) -> list:
     """models: list of (model_path, threshold or None for the threshold saved in the file).
-    A threshold may be given only for a file that has none saved (old files such as the retired nb-v1: 0.5); it is refused otherwise.
+    A threshold may be given only for a file that has none saved (old files such as the retired nb-v1: 0.5);
+    it is refused otherwise.
     Returns one row per (model, range) with the Naive Bayes and rules-only metrics.
 
     The test set is for ONE final look per model. If the log already holds a final-test run of the same
@@ -30,7 +31,8 @@ def final_evaluation(test_path, models, runs_path=DEFAULT_PATH, chunksize: int =
     test_file = str(Path(test_path).resolve())
     done = {(run["model_version"], str(Path(run["params"]["test_path"]).resolve()))
             for run in load_runs(runs_path)
-            if run["name"].startswith("final-test-") and run["params"].get("test_path")} if runs_path is not None else set()
+            if run["name"].startswith("final-test-")
+            and run["params"].get("test_path")} if runs_path is not None else set()
     loaded, versions = [], set()
     for path, threshold in models:  # check every model before the slow part
         model = NaiveBayes.load(path)
@@ -78,11 +80,12 @@ def parse_model_arg(text: str):
 
 
 def main() -> None:
+    """Command line entry point: score the saved models on the natural-rate test set once and log the result."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--test", required=True, help="natural-rate test CSV")
     parser.add_argument("--model", action="append", required=True, type=parse_model_arg,
-                        help="model JSON; path:threshold only for a file with no saved threshold, e.g. old_model.json:0.5 "
-                             "(repeat for each model)")
+                        help="model JSON; path:threshold only for a file with no saved threshold, "
+                             "e.g. old_model.json:0.5 (repeat for each model)")
     parser.add_argument("--runs", default=str(DEFAULT_PATH))
     parser.add_argument("--allow-repeat", action="store_true",
                         help="score a model that already has a final-test run (only on purpose)")

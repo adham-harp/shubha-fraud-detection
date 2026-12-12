@@ -15,6 +15,7 @@ MODEL_PREFIX = "Model: "
 
 
 class ScoringModel:
+    """Adapts a classifier to the API: scores one transaction and applies the threshold, rules and reasons."""
     def __init__(self, classifier, threshold, model_name="naive_bayes", true_prior=None):
         """threshold is on the model's own scale; with true_prior both the probabilities and the
         threshold are moved to that fraud rate (see shubha.ai.calibration), so alerts do not change."""
@@ -36,6 +37,7 @@ class ScoringModel:
 
     @property
     def model_version(self):
+        """The version name recorded inside the classifier."""
         return self.classifier.model_version
 
     def score_transaction(self, tx):

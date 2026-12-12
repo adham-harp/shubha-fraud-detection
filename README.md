@@ -24,8 +24,8 @@ Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mam
 | [Design diagrams](docs/design.md) | Use-case diagram and class diagram |
 | [ER diagram](docs/er_diagram.mmd) and [3NF explanation](docs/3nf_explanation.md) | The 5 database tables and why they are in third normal form |
 | [Fraud rules](docs/rules.md) | The 3 explainable rules and their numbers on the train pool |
-| [Features](docs/features.md) | The 4 categorical features used by Naive Bayes |
-| [Statistics](docs/statistics.md) | Hypothesis tests and effect sizes (notebook: [`notebooks/02_statistics.ipynb`](notebooks/02_statistics.ipynb)) |
+| [Features](docs/features.md) | The 4 categorical features of the first feature set (the 3-feature set of the kept model `nb_v3` is in [`docs/feature_search.md`](docs/feature_search.md)) |
+| [Statistics](docs/statistics.md) | Hypothesis tests, effect sizes, distribution fit, correlation and logistic regression (notebook: [`notebooks/02_statistics.ipynb`](notebooks/02_statistics.ipynb); generated tables: [`docs/statistics_tables.md`](docs/statistics_tables.md)) |
 | [Model results](docs/results.md) | Never-fraud vs rules vs Naive Bayes on the held-out test set |
 | [Test-set split](docs/data_split.md) | Which test rows the console shows (steps 1 to 250) and which are kept for the final evaluation (steps 251 to 743) |
 | [Extra modules](docs/extras.md) | Balancing, SMOTE, experiment tracking, thresholds, replay |
@@ -34,6 +34,9 @@ Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mam
 | [Data dictionary](data/README.md) | The 11 PaySim variables and the data source |
 | [Progress log](docs/progress_log.md) | Weekly progress |
 | [AI-use statement](docs/ai_use_statement.md) | Which AI tools we used and how we checked the output |
+| [Final report](docs/final_report.md) | The final report (course Appendix D structure); build the PDF with the commands in the "Final report" section below |
+| [Traceability](docs/traceability.md) and [number audit](docs/number_audit.md) | Requirement to code to test table; where every number of the report comes from |
+| [Testing](docs/testing.md) | The three test levels and the review agents |
 
 ## Data
 
@@ -43,7 +46,7 @@ Reference: E. A. Lopez-Rojas, A. Elmir and S. Axelsson, "PaySim: A financial mob
 
 ## Requirements
 
-Python 3.12 or later (the tests pass on 3.12, 3.13 and 3.14).
+Python 3.12 or later (the tests pass on 3.12, 3.13 and 3.14). (`requirements.txt` is the development set; the Docker image installs only `requirements-runtime.txt`, see "Docker".)
 
 ## Installation
 
@@ -107,9 +110,19 @@ python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:50
 
 1. `shubha.console_range` reads `data/processed/test_natural.csv`, keeps only steps 1 to 250 and writes a new CSV. It refuses an input named `train_sample.csv` or `clean.csv` (also through a link), an existing output file and an output folder that does not exist, and a bad output never gets the final file name.
 2. `data/console.db` is a separate database from `data/shubha.db` (the training sample): the transaction ids differ, so never point one tool at the other file. The loader only creates a new database. `--rebuild` deletes the whole file, including `predictions_log` and every analyst decision stored in it, so do not use it on a console database that analysts have already worked on.
-3. `shubha.replay_score` sends each stored transaction to `POST /score` with its `transaction_id`, so every prediction is saved linked to its row. Start the API first, with `SHUBHA_DB` set to the same `data/console.db`, and with `SHUBHA_API_KEY` set in both terminals (the tool reads the key only from that variable and never prints it). `--model-version` must be the version the API runs; rows that already have a prediction of that version are skipped, so a stopped run can simply be started again. Run one copy at a time: nothing in the database stops two parallel runs from logging the same transaction twice. The tool does not use a proxy, does not follow redirects, and refuses plain `http` to a non-local host unless you add `--allow-remote`. At the end it prints how many rows were scored, how many alerts (`FRAUD`) it raised and how many fraud labels the scored rows hold; with very few fraud labels, the threshold-slider numbers from that slice are unreliable.
+3. `shubha.replay_score` sends each stored transaction to `POST /score` with its `transaction_id`, so every prediction is saved linked to its row. Start the API first, with `SHUBHA_DB` set to the same `data/console.db`, and with `SHUBHA_API_KEY` set in both terminals (the tool reads the key only from that variable and never prints it). `--model-version` must be the version the API runs; rows that already have a prediction of that version are skipped, so a stopped run can simply be started again. Run one copy at a time: nothing in the database stops two parallel runs from logging the same transaction twice. The tool does not use a proxy, does not follow redirects, and refuses plain `http` to a non-local host unless you add `--allow-remote`. `--pace SECONDS` (0 to 5, default 0) waits that long after each scored transaction, for a live demo (see "Live demo" below); any other value is refused. At the end it prints how many rows were scored, how many alerts (`FRAUD`) it raised and how many fraud labels the scored rows hold; with very few fraud labels, the threshold-slider numbers from that slice are unreliable.
 
 Limits to keep in mind when you read the console: PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud.
+
+## Error analysis
+
+An offline script looks at where the model and the rules go wrong, on the validation split of the training sample only (never the test set, never the held-out range):
+
+```bash
+python -m shubha.ai.error_analysis --train data/processed/train_sample.csv --out docs/error_analysis_tables.md --features v2
+```
+
+It reproduces the training validation split (stratified 80/20, seed 42), picks the strategy and threshold on that split as `shubha.ai.train` does, and writes markdown tables only: the confusion matrix, errors and precision / recall / F1 (with Wilson intervals) per transaction type, amount band, sender-account state and rule, the cases where the model and the rules disagree, and the plain-words reasons shown on the false positives. It never writes a row, an amount or an account name, refuses a file named `test_natural`, `console_range` or `clean`, and never overwrites `--out`. PaySim has no demographic attributes, so only these slices can be checked, not fairness across people.
 
 ## Analyst console
 
@@ -122,13 +135,31 @@ $env:SHUBHA_CONSOLE_INSECURE_COOKIE="1"   # only for http on this computer; leav
 flask --app shubha.console.wsgi run --port 5001
 ```
 
-Open `http://127.0.0.1:5001`. The console refuses to start with a missing or weak setting (key 16+, secret 32+, password 12+ characters, all three different, an existing database that has the tables it needs); it never creates a database. It also refuses an `http` API address that is not on this computer unless `SHUBHA_CONSOLE_ALLOW_REMOTE_API=1`. Do not use it with an API started with `SHUBHA_ALLOW_NO_AUTH=1`: decisions would still be saved, but so could anyone who reaches that API. If the API is not running, the console still shows the queue and says that a decision could not be saved.
+Open `http://127.0.0.1:5001`. After the login you land on the **Overview** (`/overview`): the pulse strip (one bar per scored transaction of the newest model version, the newest on the right; an alert is a tall bar with a cap), four counts (scored, alerts raised, alerts decided, and the share that needed a person with its formula), the Score / Triage / Learn sequence and the decisions collected so far. It reads only `predictions_log` and `transactions`, only steps 1 to 250, and never the labels; its counts are cached for 3 seconds. A thin copy of the strip (the last 60 scored transactions of the page's `?version=`, else of the newest version) sits in the sidebar of every page; strip, sparkline and counts all use the latest prediction of each transaction. The Overview also moves while rows are being scored (see "Live demo" in the Docker section): `static/live.js` asks `GET /live.json` every 4 seconds (paused while the tab is hidden; a failed poll backs off to 8, 16 and at most 30 seconds and keeps trying; a refusal or an ended login stops it with a fixed sentence) and updates the four figures and appends bars to the strip. The decisions block shows the command `python -m shubha.export_decisions --db ... --model-version ... --out ...`, an offline tool that writes the analyst decisions of one model version to a new CSV (`transaction_id,decision`; it opens the database read-only, never overwrites a file and never reads the label table). Those decisions are made on rows of the test split (the console range, steps 1 to 250 of `test_natural`): if they are used for training, those rows are no longer unseen, so use a fresh split or keep them out of any later final evaluation (the tool prints this note, and `docs/data_split.md` has the rule). The Overview and the Alerts page also work before anything is scored: they wait, and reload themselves once the first rows arrive. The sidebar groups the pages: Work (Overview, Alerts), Analysis (Performance, What-if, Evidence), Learn (Try it, How it works); below 56rem it becomes a top bar with a menu (a `details` element, no script). The page headings stay as they were (Alert queue, Dashboard, Threshold explorer, Statistics, Try the AI, About Shubha); the browser tab title starts with the menu label (for example "Alerts - Shubha console"). The fonts (Bricolage Grotesque and Public Sans, SIL Open Font License, texts next to them) are served from `static/fonts`; there is no external request. The console refuses to start with a missing or weak setting (key 16+, secret 32+, password 12+ characters, all three different, an existing database that has the tables it needs); it never creates a database. It also refuses an `http` API address that is not on this computer unless `SHUBHA_CONSOLE_ALLOW_REMOTE_API=1`. Do not use it with an API started with `SHUBHA_ALLOW_NO_AUTH=1`: decisions would still be saved, but so could anyone who reaches that API. If the API is not running, the console still shows the queue and says that a decision could not be saved.
 
-What the queue shows: predictions with verdict `FRAUD` that have no decision yet, linked to a stored transaction (predictions typed by hand have none and are not queued), the newest prediction of each transaction only, for the model version of the latest prediction in the log (or `?version=`), highest probability first, the first 50 and the total. The queue and the decision buttons never read the fraud labels, so the analyst decides without the answer key.
+What the queue shows: each alert is a card with the type and amount, the fraud probability as a percentage with a thin bar (values are almost all near 100% on PaySim, so it is not drawn as a gauge), sender and receiver with their balances before and after, the reasons in separate lists (a `Rule:` reason and a `Model:` reason have different markers; the text keeps its prefix), the two decision buttons and an "Open case file" link. `?sort=new` shows the newest prediction first instead of the highest probability (any other `sort` value, or two of them, gives the default order). While you read, a "N new alerts" link appears when the scoring goes on. Predictions with verdict `FRAUD` that have no decision yet, linked to a stored transaction (predictions typed by hand have none and are not queued), the newest prediction of each transaction only, for the model version of the latest prediction in the log (or `?version=`), highest probability first, the first 50 and the total. The queue and the decision buttons never read the fraud labels, so the analyst decides without the answer key.
 
-The **Threshold** page (`/threshold`) is the one place where the console reads the labels, and only counts of them (`metrics.py`, a separate read-only connection that may read just `fraud_labels.transaction_id` and `is_fraud`). A slider (0.00 to 1.00, steps of 0.01) shows, for the scored transactions of one model version, how many alerts a threshold gives, how many are real fraud, how many fraud cases are missed, precision, recall, F1 and (with at least 24 steps of data) alerts per day, plus the same numbers for five common thresholds and for the verdicts the API stored. The server does the counting; the only script is `static/slider.js`, which sends the form when the slider is released. This slice is part of the test set and the model's own threshold was chosen on the training validation split, so the page is for exploring, not for choosing a new threshold; per-client and cost-based thresholds are not covered. Because the queue shows every alert's probability, comparing two neighbouring thresholds can reveal the true label of single alerts, so an analyst who has looked at this page no longer decides blind: decisions made after viewing it must not be used as independent training labels.
+The **case file** (`/alerts/<prediction_id>?version=`) opens from a card: the whole transaction, the reasons, the balances before and after as a pair of bars for each side, and the **history of the receiver** and of the sender. Each of the two accounts is shown in both roles ("As receiver" and "As sender": how many other transactions it has in the database, the total, the first and last step, and the 10 latest with their own verdict). It leads with the receiver because in PaySim most sending accounts appear once, while receiving accounts repeat much more often (the measurements are in `docs/number_audit.md`). The sentence "This account has no other transactions in the data." is printed only when an account has none in either role; if only one role is empty the page says which ("No other transactions as sender."). It opens only for an open alert of the model version in the address (decided, typed, held-out, other-version or superseded predictions get the same fixed 404 page), counts only steps 1 to 250, reads no labels, and has the same decision form as the card.
 
-Limits: one shared password and no analyst name (the API stores no analyst identity yet); a wrong password waits one second, but there is no rate limit and no lock-out, so parallel guesses are not slowed; a session ends 8 hours after the last page request and is a signed cookie (logging out removes the cookie in that browser, it cannot cancel a copy); a model version with a space or other unusual character in its name is skipped when the console picks the default version and cannot be opened with `?version=` (use names like `nb-v4`); a typed prediction of another model version becomes the default queue, so use `?version=` (a version picker comes with the next page); there is no HTTPS in the app, put a reverse proxy in front of it. PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud. "Try the AI", the dashboard, the statistics page and the about page are the next tasks. The threshold page counts only steps 1 to 250 (the console range), whatever the database holds.
+The **Threshold** page (`/threshold`) and the fraud-rate chart of the **Dashboard** (below) are the only places where the console reads the labels, and only counts of them (`metrics.py`, a separate read-only connection that may read just `fraud_labels.transaction_id` and `is_fraud`). A slider (0.00 to 1.00, steps of 0.01) shows, for the scored transactions of one model version, how many alerts a threshold gives, how many are real fraud, how many fraud cases are missed, precision, recall, F1 and (with at least 24 steps of data) alerts per day, plus the same numbers for five common thresholds and for the verdicts the API stored. The server does the counting; the only script of that page is `static/slider.js`, which sends the form when the slider is released (the only other script of the console is `static/live.js`, on the Overview and Alerts). This slice is part of the test set and the model's own threshold was chosen on the training validation split, so the page is for exploring, not for choosing a new threshold; per-client and cost-based thresholds are not covered. Because the queue shows every alert's probability, comparing two neighbouring thresholds can reveal the true label of single alerts, so an analyst who has looked at this page no longer decides blind: decisions made after viewing it must not be used as independent training labels.
+
+The **Dashboard** page (`/dashboard`, FR6, menu label Performance) is an analysis page: a sentence at the top states the finding (scored, alerts, decided, confirmed, and the logged held-out precision and recall), then five panels, each drawn on the server as inline SVG with a table of the same numbers and an aria label. (a) The workload funnel: transactions scored, alerts, alerts decided by an analyst and decisions that confirmed fraud, with the share of the step before (these are analyst decisions, never labels). (b) Precision, recall and F1 of "never fraud", "rules only" and nb-v3 on the held-out range as grouped horizontal bars, read from the `final-test-nb-v3` runs in `experiments/runs.jsonl` (set another file with the optional `SHUBHA_RUNS_LOG`; a missing or damaged file only gives an explanation on the page, it does not stop the console). That chart is not recomputed: the page shows the date of the logged run and repeats the limits (synthetic data, the held-out range was scored three times, precision 100% on synthetic data does not mean the system is perfect). "Never fraud" is not logged, so it is derived from the logged fraud count, and its precision is shown as n/a. (c) Scored transactions and alerts per step of the console range as two aligned bar charts (one prediction per transaction; joined to `transactions`, steps 1 to 250 only, cached for 3 seconds like the Overview; no labels). (d) Fraud rate by transaction type with 95% Wilson intervals as a dot-and-whisker chart; this chart uses label counts (`metrics.type_counts`), so the page says that decisions made after reading it are not independent of the labels. (e) A histogram of the logged fraud probabilities of that version (20 bins; counted in SQL through the connection that cannot read the labels; a transaction scored twice counts once, damaged probability cells are left out), with the sentence that on PaySim the model is almost binary when the counts say so. A tab strip "Performance / What-if threshold" links the dashboard and the threshold page (it is a plain group, not a navigation landmark). On a narrow screen a chart keeps its readable text and scrolls sideways; its table has every number.
+
+The **Statistics** page (`/statistics`, menu label Evidence) now opens with "What the data says": four plain-language cards (fraud amounts larger and by how much, the emptied sender account, the size of the correlation, whether the straight-line assumption holds) and a forest plot of the odds ratios with their 95% intervals on a logarithmic axis. Both are built only from the saved `statistics.json`; a value that is missing or not finite is shown as n/a and gets no mark. All existing tables and texts follow below it. The **About** page (`/about`, How it works) starts with a pipeline diagram (raw CSV, clean, split, model and rules, API, console, analyst decision, next model version) with a text alternative.
+
+The **Try the AI** page (`/try`) is for learning how the model behaves, not for real cases. A plain-words form (transaction type, amount, the sender's balance before, the receiver's balance before) is sent to the API's `POST /score` with fixed placeholder values for the step and the account names; the sender's balance after is worked out as `max(before - amount, 0)`. The receiver's balance is asked for because one screening rule reads it; the model does not use it. The page sends no `transaction_id`, so the API logs the check with `transaction_id` NULL: it is never queued and never counted on the threshold page (it is still a row in `predictions_log`, and as the newest prediction it can decide which model version the queue shows by default). Numbers must be plain digits (up to 2 decimals, at most 10,000,000,000); anything else gets a fixed sentence and nothing is sent. The result (verdict, probability with the "inflated" note, the reasons in plain sentences, the model version) is kept in the signed session for one page view, so a refresh never sends the form again. Two links, `?example=normal` and `?example=emptying`, only fill the form in. Every problem with the API (wrong key, rejected input, failure, no answer, unusable answer) shows one fixed sentence, never the API's own text. The **About** page (`/about`) is fixed text: what Shubha does, how the model and the rules work, and what not to trust (synthetic PaySim data, inflated probabilities, fraud that almost always empties the sender, flags only and never blocks, nothing about real customers). It shows no numbers.
+
+The **Statistics** page (`/statistics`, FR11) shows the distribution fit of the amounts, confidence intervals (Wilson intervals by type, the interval of the amount difference, the correlation and the odds ratios), the three tests (Welch and Mann-Whitney on the amounts, chi-square on the type) with the assumptions checked, a correlation of the amount with the fraud flag and a logistic regression, each with a plain-words reading, and the limits (rows are not independent, synthetic data, huge samples, quasi-separation). The page computes nothing: it reads a file that one command writes from the full cleaned data, and it shows "Not generated yet" with that command until the file exists. From the project root (needs `data/processed/clean.csv` from the cleaning step and a few minutes; it reads only five columns with compact types):
+
+```powershell
+python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json --markdown docs/statistics_tables.md
+python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json --markdown docs/statistics_tables.md --check   # recompute; exit 1 if a stored number differs
+```
+
+The file holds only aggregates plus a `meta` block (input file name, row count, sha256 of the input, date, git commit, versions). Writing to the shipped path needs an input of at least 1,000,000 rows (`--allow-small` is for test runs only), and the tool refuses `train_sample.csv`, `test_natural.csv` and `console_range.csv`. The method and the limits are in [`docs/statistics.md`](docs/statistics.md), Section 5. Do not commit a `statistics.json` made from a small or synthetic file.
+
+Limits: one shared password and no analyst name (the API stores no analyst identity yet); a wrong password waits one second, but there is no rate limit and no lock-out, so parallel guesses are not slowed; a session ends 8 hours after the last page request and is a signed cookie (logging out removes the cookie in that browser, it cannot cancel a copy); a model version with a space or other unusual character in its name is skipped when the console picks the default version and cannot be opened with `?version=` (use names like `nb-v4`); a typed prediction of another model version becomes the default queue, so use `?version=` (there is no version picker); there is no HTTPS in the app, put a reverse proxy in front of it. PaySim is synthetic, its fraud almost always empties the sender's account, and the probabilities are inflated because the model was trained on a sample with 6.2% fraud. The threshold page counts only steps 1 to 250 (the console range), whatever the database holds.
+
 
 ## Web API (scoring)
 
@@ -260,18 +291,119 @@ pytest tests/test_web.py tests/test_web_scorer.py
 
 To check a running API end to end, start it and run `python -m shubha.web.smoke --url http://127.0.0.1:5000 --db data/shubha.db` with the same `SHUBHA_API_KEY`. It prints PASS or FAIL for each scenario. [`docs/testing.md`](docs/testing.md) lists every scenario, how to test by hand and how each task is reviewed.
 
+## Docker
+
+A reproducible local demo of the whole stack (API, scoring, analyst console) in containers. Needs Docker with the Compose plugin (`docker compose version`). Nothing from your Python installation or your `data/` folder is used: the image is built from `Dockerfile`, installs the exact versions in `requirements-runtime.txt` + `constraints.txt` (the runtime packages only: no pytest, notebooks or plotting libraries), installs `shubha` as a normal package (not editable), contains `models/nb_v3.json` and `experiments/runs.jsonl`, and makes its own DEMO data while it is built.
+
+**Local demo only.** The demo data is invented (`python -m shubha.demo_data`, 5,000 rows, steps 1 to 250, seed 7): it has the same columns as PaySim but is NOT PaySim, its fraud is a made-up 3% of the rows, and nothing shown by the demo console may be quoted as a result of this project. The console shows the banner "DEMO DATA - not PaySim" on every page. There is no HTTPS, the console has one shared password, and the login cookie is allowed over plain http (`SHUBHA_CONSOLE_INSECURE_COOKIE=1`, local use only). Do not put this on a server.
+
+### Start (Linux, macOS, Windows PowerShell: the Docker commands are the same)
+
+1. Make the settings file and put three different random secrets into it:
+   ```bash
+   cp .env.example .env            # PowerShell: Copy-Item .env.example .env
+   ```
+   Open `.env` and replace the three `REPLACE_ME` values (`SHUBHA_API_KEY` 16+ characters, `SHUBHA_CONSOLE_SECRET` 32+, `SHUBHA_CONSOLE_PASSWORD` 12+, all different; `.env.example` shows ways to make them). The placeholders are too short on purpose: nothing starts until you replace them. `.env` is ignored by git and by the image build.
+2. Build the image (the first build downloads the base image and the packages):
+   ```bash
+   docker compose build
+   ```
+3. Build the database once, in the named volume `shubha_db`, from the DEMO data inside the image. It refuses to run again on an existing database, so analyst decisions are never overwritten:
+   ```bash
+   docker compose run --rm build-db
+   ```
+4. Start the API, score the first 100 steps through it and start the console, and wait until everything is healthy:
+   ```bash
+   docker compose up --wait
+   ```
+5. Open http://127.0.0.1:5001 and log in with the value of `SHUBHA_CONSOLE_PASSWORD` from your `.env`. The API answers on http://127.0.0.1:5000 (`GET /health` needs no key; `POST /score` needs `Authorization: Bearer <SHUBHA_API_KEY>`). Logs: `docker compose logs -f api console`; what the scorer did: `docker compose logs scorer`.
+
+Running `docker compose up --wait` again keeps the database and the decisions; the scorer skips rows that already have a prediction.
+
+### Live demo (optional)
+
+To watch the console fill while rows are being scored, start the stack as above, open the Overview (`/overview`) and the Alerts page in a browser, and then, in a second terminal:
+
+```bash
+docker compose run --rm scorer-live
+```
+
+`scorer-live` is the same read-only scorer as `scorer`, but it scores steps 101 to 250 and waits 0.2 seconds after each row (`--pace 0.2`). It belongs to the compose profile `live`, so the plain `docker compose up --wait` and `docker compose config` never include it. The Overview figures and the pulse strip then move every 4 seconds, and the Alerts page shows a "N new alerts" link. Without Docker, the same thing in a second terminal (the API must run on the same database, `SHUBHA_API_KEY` set):
+
+```bash
+python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 --model-version nb-v3 --steps 101-250 --pace 0.2
+```
+
+Stop it with Ctrl+C; run it again later and it skips the rows that already have a prediction.
+
+On the real console database, steps 101 to 250 hold a very large number of rows, so at 0.2 seconds per row this run takes hours. For a demo, limit it (for example `--steps 101-110`) or stop it when you have seen enough.
+
+### Stop and clean up
+
+```bash
+docker compose down        # stops and removes the containers; the database volume (and every decision) stays
+docker compose down -v     # also deletes the database volume: the next start needs `run --rm build-db` again
+docker image rm shubha:local
+```
+
+### Use your own CSV instead of the DEMO data
+
+Only the console range is allowed (steps 1 to 250 of the natural-rate test set, made by `python -m shubha.console_range`, see "Console data"; `replay_score` refuses a database with other steps). The CSV file is mounted read-only at `/input/console_range.csv`; use the second compose file on every command, and start from an empty volume (`docker compose down -v` first if you already ran the demo):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.real-data.yml run --rm build-db
+docker compose -f docker-compose.yml -f docker-compose.real-data.yml up --wait
+```
+
+By default it reads `./data/processed/console_range.csv`; set `SHUBHA_INPUT_FILE` in `.env` for another file (only that one file is mounted, read-only, so the held-out test set in the same folder is never visible to the container). The banner is off in this mode. Real data stays on your computer: `.dockerignore` keeps `data/`, `*.csv` and `*.db` out of the image.
+
+### Ports, settings and mounts
+
+| What | Value |
+| --- | --- |
+| API | `127.0.0.1:5000` on your computer (change with `SHUBHA_API_PORT`); not reachable from other computers |
+| Console | `127.0.0.1:5001` (change with `SHUBHA_CONSOLE_PORT`); not reachable from other computers |
+| `SHUBHA_API_KEY` (required) | API key, 16+ characters; the console and the scorer send it to the API |
+| `SHUBHA_CONSOLE_SECRET` (required) | signs the console session cookie, 32+ characters |
+| `SHUBHA_CONSOLE_PASSWORD` (required) | the analysts' shared password, 12+ characters |
+| `SHUBHA_REPLAY_STEPS` | steps the scorer sends through the API, default `1-100` (1 to 250) |
+| `SHUBHA_CONSOLE_INSECURE_COOKIE` | default `1` (plain http on this computer). Set `0` only behind an https proxy |
+| Set by the compose file, not by you | `SHUBHA_DB=/data/shubha.db`, `SHUBHA_MODEL=/app/models/nb_v3.json`, `SHUBHA_API_URL=http://api:5000` with `SHUBHA_CONSOLE_ALLOW_REMOTE_API=1` (plain http on the private compose network), `SHUBHA_DEMO=1`, `SHUBHA_RUNS_LOG=/app/experiments/runs.jsonl` (the experiment log inside the image, for the dashboard page) |
+| Volume `shubha_db` at `/data` | the SQLite file; read-write for `build-db` and the API, read-only for the scorer and the console. A named volume on purpose: do not bind-mount the database from a Windows or network folder (SQLite locking) |
+| `/demo/demo.csv` | the DEMO data inside the image (read-only) |
+| `${SHUBHA_INPUT_FILE}` (default `./data/processed/console_range.csv`) at `/input/console_range.csv` | only with `docker-compose.real-data.yml`; one file, read-only, used by `build-db` only |
+
+The containers run as a non-root user with a read-only file system, no extra Linux capabilities and no new privileges. The API and the console each run one gunicorn worker with four threads (SQLite allows one writer at a time). Secrets are visible to anyone who can run `docker inspect` on your machine. `requirements-runtime.txt` lists what the image installs (the app's imports only); `requirements.txt` is the development set.
+
+CI is configured to build the image and start this stack with random secrets on every pull request (`docker` job in `.github/workflows/python-app.yml`). So far the image was built and run only with a stand-in base image, not with the real `python:3.12-slim` and not on a CI runner (see the final report, Appendix C).
+
+## Final report
+
+The final report is `docs/final_report.md` (the structure of the course guidelines, Appendix D; the main text is sections 1 to 11, the appendices follow). The PDF is not committed (`build/` is git-ignored). To build it, install `pandoc` and `wkhtmltopdf`, then from the project root:
+
+```bash
+mkdir -p build
+pandoc docs/final_report.md -f markdown -t html5 --standalone --embed-resources --resource-path=docs -c docs/report.css --metadata pagetitle="Shubha final report" -o build/final_report.html
+wkhtmltopdf --quiet --enable-local-file-access -s A4 -T 20mm -B 20mm -L 20mm -R 20mm --disable-smart-shrinking build/final_report.html build/final_report.pdf
+pdfinfo build/final_report.pdf | grep Pages
+```
+
+`docs/report.css` sets the 11 pt text size (it scales the page because the unpatched `wkhtmltopdf` build ignores `--zoom`). `docs/traceability.md` maps every requirement to its code and tests, and `docs/number_audit.md` says where each number of the report comes from. The screenshots in `docs/figures/` were made with the invented demo data set (not PaySim), except that the Statistics page reads the real-data file; each caption says so.
+
 ## Repository layout
 
 ```
 README.md          Installation and execution instructions
 CONTRIBUTING.md    Team rules: Git, pull requests, code review
 ROADMAP.md         What is built now and what comes next
-requirements.txt   Python dependencies
+requirements.txt   Python dependencies (development)
+requirements-runtime.txt, constraints.txt   What the Docker image installs, with exact versions
+Dockerfile, docker-compose*.yml, .env.example, .dockerignore   Docker demo (see "Docker")
 pyproject.toml     Package metadata (pip install -e .)
 .github/workflows/ CI: runs the tests on every push and pull request
 data/              Raw and cleaned data + data dictionary
 notebooks/         EDA and statistical analysis
-src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay, console data (console_range.py, replay_score.py), statistics (stats.py), scoring API (web/), analyst console (console/)
+src/shubha/        Python package: cleaning, sampling, database loader, AI component (features, rules, Naive Bayes, evaluation), experiment tracking, replay, console data (console_range.py, replay_score.py), statistics (stats.py, stats_report.py), scoring API (web/), analyst console (console/)
 tests/             Automated tests (pytest)
 docs/              Requirements, diagrams, proposal, reports, rules, features, statistics, results, AI-use statement, progress log, extra modules (extras.md)
 models/            Saved model files (small JSON)

@@ -8,6 +8,7 @@ DEFAULT_SET = "v1"
 
 
 def get_extractor(name: str):
+    """Return the feature extractor recorded for a feature-set name (raises ValueError for an unknown name)."""
     try:
         return FEATURE_SETS[name]
     except KeyError:

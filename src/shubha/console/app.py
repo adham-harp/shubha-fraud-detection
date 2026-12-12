@@ -1,8 +1,9 @@
 """The analyst console app: login, the alert queue and the analyst's decision.
 
 Layers: the console reads the database read-only (queries.py) and saves a decision only by calling the API's
-POST /decisions. The queue and the decision never read the fraud labels; only the threshold page shows label
-counts (metrics.py). The API key and the console secret stay on the server. The console never imports the model.
+POST /decisions. The queue and the decision never read the fraud labels; only the threshold page and the
+dashboard's fraud-rate chart show label counts (metrics.py). The API key and the console secret stay on the
+server. The console never imports the model.
 Every message shown to the analyst is a fixed sentence: nothing from the API, the database or an exception
 is ever put into a page.
 """
@@ -14,8 +15,20 @@ from datetime import timedelta
 
 from flask import Flask, abort, flash, get_flashed_messages, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
+from werkzeug.routing import IntegerConverter
 
-from shubha.console import queries, threshold
+from shubha.console import (
+    about,
+    casefile,
+    dashboard,
+    live,
+    overview,
+    queries,
+    results,
+    statistics_page,
+    threshold,
+    try_ai,
+)
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, make_opener, request_json
 
 MAX_BODY_BYTES = 8 * 1024
@@ -29,19 +42,30 @@ MESSAGES = {
     409: ("bad", "Someone else already decided this alert."),
 }
 SAVE_FAILED = ("bad", "The decision could not be saved. Try again in a moment.")
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; "
-       "frame-ancestors 'none'; base-uri 'none'")
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+       "connect-src 'self'; "
+       "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+
+
+class AsciiIntConverter(IntegerConverter):
+    """Like werkzeug's int converter, but only the digits 0 to 9: Arabic-Indic or full-width digits are a plain 404."""
+    regex = r"[0-9]+"
 
 
 def create_console(db_path, api_url, api_key, secret_key, password, *, opener=None, secure_cookie=True,
-                   login_delay=1.0):
-    """opener is for tests; the default never uses a proxy and never follows a redirect (the key must not leave)."""
+                   login_delay=1.0, runs_log=None, demo=False):
+    """opener is for tests; the default never uses a proxy and never follows a redirect (the key must not leave).
+
+    runs_log is the experiment log file the dashboard reads (default experiments/runs.jsonl); it may be missing.
+    demo=True puts the banner "DEMO DATA - not PaySim" on every page (the Docker demo database is invented).
+    """
     for name, value in (("api_url", api_url), ("api_key", api_key), ("secret_key", secret_key),
                         ("password", password)):
         if not isinstance(value, str) or not value:
             raise ValueError(f"{name} must be a non-empty text")
     opener = opener or make_opener()
     app = Flask(__name__)
+    app.url_map.converters["ascii_int"] = AsciiIntConverter
     app.config.update(
         SECRET_KEY=secret_key,
         MAX_CONTENT_LENGTH=MAX_BODY_BYTES,
@@ -53,7 +77,11 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     )
 
     def error_page(status, text):
-        return render_template("error.html", status=status, text=text), status
+        try:
+            return render_template("error.html", status=status, text=text), status
+        except Exception:   # for example a Host header Flask cannot build URLs for: answer in plain text instead
+            app.logger.warning("The error page could not be rendered (status %s)", status)
+            return f"{status} {text}", status, {"Content-Type": "text/plain; charset=utf-8"}
 
     @app.errorhandler(HTTPException)
     def http_error(error):
@@ -92,6 +120,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         return bool(saved) and hmac.compare_digest(sent.encode("utf-8"), saved.encode("utf-8"))
 
     app.jinja_env.globals["csrf_token"] = csrf_token
+    app.jinja_env.globals["demo_mode"] = bool(demo)
 
     def needs_login(view):
         def wrapped(*args, **kwargs):
@@ -110,12 +139,12 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
                 session["user"] = True
                 session.permanent = True
                 csrf_token()
-                return redirect(url_for("queue"))
+                return redirect(url_for("overview"))
             time.sleep(login_delay)                  # slows guessing without locking real analysts out
             flash("Wrong password.")
             return render_template("login.html", messages=get_flashed_messages()), 401
         if logged_in():
-            return redirect(url_for("queue"))
+            return redirect(url_for("overview"))
         return render_template("login.html", messages=get_flashed_messages())
 
     @app.route("/logout", methods=["POST"])
@@ -127,7 +156,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     @app.route("/")
     @needs_login
     def home():
-        return redirect(url_for("queue"))
+        return redirect(url_for("overview"))
 
     def read_version():
         """The ?version= value: valid text, or the newest model version, or None when nothing is logged yet."""
@@ -142,13 +171,21 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     @needs_login
     def queue():
         version = read_version()
-        rows, total = queries.alerts(db_path, version) if version else ([], 0)
+        newest = request.args.getlist("sort") == ["new"]     # one sort value, exactly "new"; anything else = default
+        rows, total = queries.alerts(db_path, version, newest=newest) if version else ([], 0)
         return render_template("queue.html", version=version, alerts=rows, total=total, limit=queries.QUEUE_LIMIT,
-                               messages=get_flashed_messages(with_categories=True))
+                               newest=newest, messages=get_flashed_messages(with_categories=True))
 
+    overview.register(app, db_path, needs_login)
+    live.register(app, db_path, needs_login)
     threshold.register(app, db_path, needs_login, read_version)
+    try_ai.register(app, api_url, api_key, opener, needs_login, csrf_ok)
+    about.register(app, needs_login)
+    dashboard.register(app, db_path, needs_login, read_version, runs_log or results.DEFAULT_RUNS_LOG)
+    statistics_page.register(app, needs_login)
+    casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
 
-    @app.route("/queue/<int:prediction_id>/decision", methods=["POST"])
+    @app.route("/queue/<ascii_int:prediction_id>/decision", methods=["POST"])
     @needs_login
     def decide(prediction_id):
         if not csrf_ok():
@@ -165,7 +202,10 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         except (ApiAnswerError, ValueError) + CONNECTION_ERRORS:
             status = None
         category, text = MESSAGES.get(status, SAVE_FAILED)
+        overview.clear_cache()                       # the counts on the Overview must show this decision at once
         flash(text, category)
+        if request.form.get("sort") == "new":        # keep the order the analyst was working in (only this one value)
+            return redirect(url_for("queue", version=version, sort="new"))
         return redirect(url_for("queue", version=version))
 
     return app

@@ -9,7 +9,6 @@ import pytest
 
 from shubha.ai.features import extract_features
 from shubha.ai.features_v2 import extract_features_v2
-from shubha.ai.naive_bayes import NaiveBayes
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("feature_search_run", ROOT / "experiments" / "feature_search" / "run.py")
@@ -33,7 +32,8 @@ def test_the_base_and_orig_state_features_come_from_the_project_code():
 
 
 @pytest.mark.parametrize("amount, expected", [(0.5, "0"), (100, "0"), (100.01, "1"), (1000, "1"), (1000.01, "2"),
-                                              (10_000, "2"), (31_622.7, "3"), (31_622.8, "4"), (100_000, "4"), (1_000_000, "6"),
+                                              (10_000, "2"), (31_622.7, "3"), (31_622.8, "4"), (100_000, "4"),
+                                              (1_000_000, "6"),
                                               (10_000_000, "8"), (1e8, "9")])
 def test_amount_fine_uses_the_search_bins(amount, expected):
     assert run.row_features(row(amount=amount))["amount_fine"] == expected
@@ -46,9 +46,11 @@ def test_hour_is_the_six_hour_block_of_the_day(step, expected):
 
 def test_destination_and_origin_consistency_features():
     ok = run.row_features(row(oldbalanceDest=50.0, newbalanceDest=150.0, newbalanceOrig=0.0))
-    assert (ok["dest_consistent"], ok["orig_consistent"], ok["dest_new_zero"], ok["dest_kind"]) == ("yes", "yes", "no", "C")
+    assert (ok["dest_consistent"], ok["orig_consistent"], ok["dest_new_zero"], ok["dest_kind"]) == ("yes", "yes", "no",
+        "C")
     off = run.row_features(row(nameDest="M7", oldbalanceDest=50.0, newbalanceDest=0.0, newbalanceOrig=20.0))
-    assert (off["dest_consistent"], off["orig_consistent"], off["dest_new_zero"], off["dest_kind"]) == ("no", "no", "yes", "M")
+    assert (off["dest_consistent"], off["orig_consistent"], off["dest_new_zero"], off["dest_kind"]) == ("no", "no",
+        "yes", "M")
 
 
 def _toy_frame(n, seed):

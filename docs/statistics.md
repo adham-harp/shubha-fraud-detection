@@ -3,7 +3,7 @@
 This document reports the statistical evaluation of the two core research questions proposed in Milestone 1 (M1) for the **Shubha Fraud Detection** project.
 
 - **Data Used**: The analysis was conducted on the full PaySim dataset (`data/processed/clean.csv`, 6,362,620 rows). These tests describe the overall underlying distribution of transactions; they are not used to tune or evaluate model decision thresholds (thresholds are chosen on a validation split taken from the training data only; the test set is never used for tuning).
-- **Multiple Testing Note**: We test exactly two pre-specified primary research questions from our M1 proposal; therefore, no family-wise error rate or multiple testing correction (e.g., Bonferroni) is required.
+- **Multiple Testing Note**: There are two pre-specified primary research questions from our M1 proposal: Question 1 (amounts, Section 2) and Question 2 (type, Section 3). Welch's $t$-test and the Mann-Whitney $U$ test answer the same Question 1 (the second is a robustness check of the first, not a second chance to find a result), and the chi-square test answers Question 2. Each primary question is read from its effect size and confidence interval first. No correction for several tests is applied, and none would change a conclusion: even a Bonferroni correction for the two primary questions (dividing the significance level by two) leaves both $p$-values far below the cut-off (Sections 2 and 3). The distribution fits (Section 4) and the correlation and regression (Section 5) are descriptive, secondary analyses: they report estimates and intervals, they decide nothing, and they need no correction.
 
 ---
 
@@ -135,3 +135,67 @@ The normal fit's mean and spread are the sample mean and standard deviation, and
 1. With $n$ in the millions, every $p$-value rejects the fit. Neither candidate is the "true" distribution; $D$ tells how good the approximation is.
 2. Only two simple candidates were compared. A mixture of normals would follow the legitimate peaks better, but it would be harder to explain.
 3. Rows are not independent (paired transfer and cash-out fraud), so the $p$-values are optimistic.
+
+---
+
+## 5. Correlation and Regression (FR11)
+
+The course requires "a correlation or regression analysis". This section adds both, and states what each one can and cannot say. **The numbers are filled in by running `python -m shubha.stats_report` on `clean.csv`** (see "How the numbers are produced" below); nothing in this section is estimated by hand, and no number is written here until that command has been run. The Statistics page of the analyst console shows the same numbers, read from the file the command writes.
+
+### 5.1 Correlation of $\log_{10}(\text{amount})$ with the fraud flag
+
+- **Which coefficient.** The fraud flag is binary and the logarithm of the amount is numeric, so the right Pearson-type coefficient is the **point-biserial correlation**: Pearson's $r$ computed with one binary variable. It is a re-scaling of the pooled-variance $t$-statistic ($r = t / \sqrt{t^2 + df}$), so it measures the same group difference as Section 2, on a scale from $-1$ to $1$. The **Spearman** rank correlation is reported next to it because it does not need a straight-line link and is not affected by the long right tail of the raw amounts.
+- **Population.** The rows with amount above zero (the same rows as Section 2).
+- **Interval.** A 95% confidence interval from the Fisher $z$ transformation ($z = \operatorname{arctanh}(r)$, standard error $1/\sqrt{n-3}$, then transformed back). For Spearman's $\rho$ the same transformation is only an **approximation** (the Bonett-Wright standard error is used); it is labelled as approximate wherever it is shown.
+- **How to read it.** A binary outcome that is rare (fraud is about 0.13% of rows) cannot correlate strongly with anything, so a small $r$ does not mean that amount is unimportant; Section 2's effect sizes are the better summary of the group difference. $r^2$ is the share of the variation of the flag that the amount accounts for.
+
+### 5.2 Logistic regression of fraud on amount and on "account emptied"
+
+Model: $\operatorname{logit} P(\text{fraud}) = b_0 + b_1 \log_{10}(\text{amount}) + b_2\,\text{emptied}$, where *emptied* is 1 when `oldbalanceOrg > 0` and `newbalanceOrig == 0` (the sender's account was emptied), else 0. The odds ratio for the amount is per **tenfold** larger amount; the odds ratio for *emptied* compares emptied with not emptied, holding the amount fixed. Intervals are Wald intervals.
+
+- **Rows used.** Only `TRANSFER` and `CASH_OUT`. The other three types have no fraud at all, which is complete separation by type: maximum likelihood would not converge. Rows with `amount == 0` (16 in PaySim, Section 1) are dropped because the logarithm of zero is undefined. The counts of dropped rows are part of the output.
+- **Quasi-separation (rule 10 of `CLAUDE.md`: PaySim fraud almost always empties the sender's account).** If the table of *emptied* against fraud has an empty cell, or an estimate or standard error is huge or not finite, maximum likelihood has no finite answer and its odds ratios would be meaningless. The code then returns a status (`quasi_separation`, `perfect_separation`, `not_converged`, `singular_design`, `too_few_rows`, `single_class`) instead of numbers or a crash, and the page says so. In that case the output also holds (a) a **penalised (Firth) fit**, which keeps the estimates finite (for one yes-or-no predictor it equals adding one half to each cell of the table) with *approximate* Wald intervals, and (b) a fit of the amount alone **among the rows where the account was emptied**, the one subgroup where the amount effect can be estimated cleanly. On the real data the status is `ok` (see Section 5.4), so the penalised fit was not computed and the file holds none.
+- **Assumption checks (all in the output).** *Overlap of the predictors:* variance inflation factor (VIF) of the two predictors; a value near 1 is fine, above 5 is a warning. *Linearity of the log-odds in $\log_{10}(\text{amount})$:* the rows are cut into ten groups of about equal size; the observed log-odds of each group are compared with a straight line (R-squared and the largest gap are reported). This check is marginal: it ignores the other predictor. *Independence:* **not met**. Accounts repeat across rows and PaySim fraud comes as a transfer followed by a cash-out, so the standard errors are too small and the intervals too narrow. No correction is made (a cluster-robust standard error would need the account names, which this analysis does not read).
+- **Status of this analysis.** It is a descriptive, secondary analysis (see the multiple-testing note at the top): odds ratios describe association in a simulator, not cause, and no decision depends on them.
+
+### 5.3 How the numbers are produced
+
+```
+python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json --markdown docs/statistics_tables.md
+python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json --markdown docs/statistics_tables.md --check
+```
+
+The first command computes every number of the Statistics page from one CSV (it reads only five columns, with compact types, because `clean.csv` has 6.36 million rows) and writes (a) the JSON file the page reads, with a `meta` block (input file name, row count, sha256 of the input, date, git commit when the run is inside a git checkout (it is null in the shipped file), Python and package versions) and nothing but aggregates, and (b) the same numbers as tables in `docs/statistics_tables.md`. The second recomputes everything and fails (exit code 1) when a stored number differs. Writing to the shipped `statistics.json` needs an input of exactly 6,362,620 rows, the size of PaySim (`--allow-small` lifts this check and the 1,000,000-row minimum, for a test run only), so numbers from a small or synthetic file cannot end up in it. The tool refuses `train_sample.csv` (fraud is over-sampled there), `test_natural.csv` and `console_range.csv`.
+
+### 5.4 Results (from `python -m shubha.stats_report` on the full `clean.csv`, run on 2026-12-11)
+
+Input: `clean.csv`, 6,362,620 rows, sha256 `6f4328676fd2220080bef852de478b62cced4235f7710b483dd06939566bfc8e`. The full tables are in `docs/statistics_tables.md` and the numbers on the console's Statistics page come from the same file.
+
+| Quantity | Value |
+| --- | --- |
+| Point-biserial $r$ [95% CI] (6,362,604 rows with amount above zero) | 0.0411 [0.0403, 0.0419] |
+| Spearman $\rho$ [approximate 95% CI] | 0.0362 [0.0354, 0.0370] |
+| Regression status (maximum likelihood) | `ok` (converged, no empty cell) |
+| Rows in the regression | 2,770,393 (8,197 fraud); 16 rows with amount zero dropped |
+| Odds ratio per tenfold amount [95% CI] | 4.53 [4.34, 4.73] |
+| Odds ratio for "account emptied" [95% CI] | 48.67 [42.06, 56.31] |
+| Odds ratio per tenfold amount among rows that emptied the account [95% CI] | 4.06 [3.88, 4.25] |
+| VIF of the two predictors | 1.04 and 1.04 |
+| Linearity check: R-squared of the group log-odds; largest gap | 0.561; 1.15 |
+
+The table of *emptied* against fraud has no empty cell (8,012 fraud and 1,180,062 legitimate rows with the account emptied; 185 fraud and 1,582,134 legitimate rows without), so maximum likelihood is finite and its status is `ok`.
+
+**Plain-words answer.**
+
+- The correlation of the amount with the fraud flag is real but small: $r = 0.04$, so the amount accounts for well under one percent of the variation of the flag. This is expected for a flag that is set on only about 0.13% of the rows; Section 2 (fraud amounts about 8 times larger, Cohen's $d$ = 1.15) is the better summary of how different the groups are.
+- A tenfold larger amount multiplies the odds of fraud by about 4.5, holding *emptied* fixed, and an emptied sender account multiplies them by about 49, holding the amount fixed. Both effects are large and the intervals are narrow, but the intervals are too narrow (rows are not independent), and the *emptied* effect is a property of how PaySim generates fraud (rule 10 of `CLAUDE.md`).
+- The two predictors overlap very little (VIF 1.04), so each odds ratio can be read on its own.
+- **The straight-line assumption is not well met.** The group log-odds fall from the smallest amounts to the middle amounts and then rise steeply in the top group, a curve and not a line (R-squared 0.56 on the ten groups; the largest gap between the observed and the straight-line log-odds is 1.15). The amount odds ratio is therefore a rough average slope, not a constant effect. The group of the smallest amounts also has a higher fraud rate than the groups just above it.
+
+### 5.5 Limitations
+
+1. Rows are not independent, so intervals are too narrow and $p$-values too small (Sections 2 and 3 have the same limit).
+2. PaySim is synthetic. Its fraud follows simulator rules, in particular that it almost always empties the sender's account, so the odds ratio of *emptied* is a property of the simulator.
+3. With millions of rows every $p$-value is tiny; read the coefficients, odds ratios and intervals, not the $p$-values.
+4. The penalised intervals are approximate Wald intervals; under separation, profile-likelihood intervals would be better and are not computed.
+5. The linearity check is marginal and uses ten groups; a curved pattern means the straight-line term is only a rough summary.

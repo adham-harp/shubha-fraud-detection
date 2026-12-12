@@ -10,8 +10,8 @@ import http.client
 import http.cookiejar
 import io
 import json
-import os
 import logging
+import os
 import re
 import sqlite3
 import threading
@@ -29,8 +29,8 @@ import itsdangerous.timed
 import pytest
 from werkzeug.serving import make_server
 
-from shubha.console import queries
 from shubha.console import app as console_app
+from shubha.console import queries
 from shubha.console.app import create_console
 from shubha.console.settings import ConfigError, app_from_env, load_settings
 from shubha.replay_score import make_opener, request_json
@@ -86,7 +86,8 @@ def build(path, rows):
                     (r.get("step", 1), r.get("type", "TRANSFER"), r.get("amount", 100.0), sender, receiver, *bal))
                 tid = cur.lastrowid
                 conn.execute("INSERT INTO fraud_labels (transaction_id, is_fraud) VALUES (?, 1)", (tid,))
-            reasons = r["reasons_raw"] if "reasons_raw" in r else json.dumps(r.get("reasons", ["Rule: account emptied"]))
+            reasons = r["reasons_raw"] if "reasons_raw" in r else json.dumps(r.get("reasons",
+                ["Rule: account emptied"]))
             conn.execute(
                 "INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, verdict, "
                 "reasons, analyst_decision) VALUES (?, 'fake', ?, ?, ?, ?, ?)",
@@ -164,7 +165,8 @@ def open_count(html):
 
 def rows(db):
     with closing(sqlite3.connect(db)) as conn:
-        return conn.execute("SELECT prediction_id, analyst_decision, reviewed_at FROM predictions_log ORDER BY 1").fetchall()
+        return conn.execute(
+            "SELECT prediction_id, analyst_decision, reviewed_at FROM predictions_log ORDER BY 1").fetchall()
 
 
 def decisions(db):
@@ -495,7 +497,8 @@ def test_scoring_through_the_real_api_then_working_the_queue(tmp_path):
     kinds = ["PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "DEBIT", "TRANSFER"]
     build(path, [{"p": 0.0, "verdict": "NOT_FRAUD", "version": "seed", "amount": a, "type": k, "sender": f"S{n}",
                   "receiver": f"R{n}"} for n, (a, k) in enumerate(zip(amounts, kinds), 1)])
-    with closing(sqlite3.connect(path)) as conn:                         # drop the seed predictions, keep the transactions
+    # drop the seed predictions, keep the transactions
+    with closing(sqlite3.connect(path)) as conn:
         conn.execute("DELETE FROM predictions_log")
         conn.execute("DELETE FROM sqlite_sequence WHERE name = 'predictions_log'")
         conn.commit()
@@ -518,7 +521,8 @@ def test_scoring_through_the_real_api_then_working_the_queue(tmp_path):
         for pid in (4, 3, 6, 2):
             assert decide(client, pid, "fraud", version="nb-amt").status_code == 302
         assert "The queue is empty" in page(client)
-        assert decide(client, 1, "fraud", version="nb-amt").status_code == 404      # below the threshold: never an alert
+        # below the threshold: never an alert
+        assert decide(client, 1, "fraud", version="nb-amt").status_code == 404
     assert decisions(path) == [None, "fraud", "fraud", "fraud", None, "fraud"]
 
 
@@ -529,7 +533,9 @@ def test_a_full_session_over_real_http_with_a_cookie_jar(db):
         assert "Log in" in opener.open(console.url + "/login", timeout=5).read().decode()
         answer = opener.open(console.url + "/login", urllib.parse.urlencode({"password": PASSWORD}).encode(), timeout=5)
         html = answer.read().decode()
-        assert answer.geturl().endswith("/queue") and "6 open alerts" in html
+        assert answer.geturl().endswith("/overview")
+        html = opener.open(console.url + "/queue", timeout=5).read().decode()
+        assert "6 open alerts" in html
         assert [c.name for c in jar] == [COOKIE] and next(iter(jar)).has_nonstandard_attr("HttpOnly")
         tok = re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
         data = urllib.parse.urlencode({"decision": "legitimate", "version": "nb-t1", "csrf_token": tok}).encode()
@@ -561,7 +567,8 @@ def test_probability_exactly_one_and_exactly_zero(tmp_path):
     client = make_console(path)
     login(client)
     html = page(client)
-    assert alert_ids(html) == [2, 3, 5, 4, 1]                            # 1.0 before 0.9999999 although both print 100.0
+    # 1.0 before 0.9999999 although both print 100.0
+    assert alert_ids(html) == [2, 3, 5, 4, 1]
     assert percents(html) == ["100.0", "100.0", "50.0", "0.0", "0.0"]
 
 
@@ -613,7 +620,8 @@ def test_nan_cannot_be_stored_in_the_database_so_the_queue_never_sees_it(tmp_pat
     path = tmp_path / "n.db"
     build(path, [{"p": 0.9}])
     with closing(sqlite3.connect(path)) as conn:
-        with pytest.raises(sqlite3.IntegrityError):                      # sqlite turns NaN into NULL: NOT NULL refuses it
+        # sqlite turns NaN into NULL: NOT NULL refuses it
+        with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE transactions SET amount = ? WHERE transaction_id = 1", (float("nan"),))
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE predictions_log SET fraud_probability = ?", (float("nan"),))
@@ -640,8 +648,10 @@ def test_one_corrupt_numeric_cell_does_not_take_the_whole_queue_down(tmp_path):
 
 @pytest.mark.parametrize("raw,expected", [
     (None, []), ("", []), ("not json", []), ("{\"a\": 1}", []), ('"a text"', []), ("5", []), ("null", []),
-    ("[]", []), ('["Rule: a", "Model: b"]', ["Rule: a", "Model: b"]), ('[1, null, ["x"], "ok", {"a": "b"}, true]', ["ok"]),
-    ("\ufeff[\"bom\"]", []), ('["unicode \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \U0001F600"]', ["unicode \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \U0001F600"]),
+    ("[]", []), ('["Rule: a", "Model: b"]', ["Rule: a", "Model: b"]), ('[1, null, ["x"], "ok", {"a": "b"}, true]',
+    ["ok"]),
+    ("\ufeff[\"bom\"]", []), ('["unicode \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \U0001F600"]',
+                              ["unicode \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \U0001F600"]),
     ("[" * 50000, []), ('["' + "x" * 200000 + '"]', ["x" * 200000]), (b"\xff\xfe\x00", []), (5, []), (1.5, []),
     ('["a",]', []), ("['single']", []), ("[NaN]", []),
 ])
@@ -681,11 +691,13 @@ def test_a_thousand_reasons_all_render_and_stay_escaped(tmp_path):
     client = make_console(path)
     login(client)
     html = page(client)
-    assert html.count("<li>") == 1000 and "<b>" not in html and "&lt;b&gt;999&lt;/b&gt;" in html
+    assert html.count("<li>") == 1000 + 7                                # the navigation has 7 items (one per page)
+    assert "<b>" not in html and "&lt;b&gt;999&lt;/b&gt;" in html
 
 
 def test_unicode_names_and_markup_lookalikes_are_shown_as_text(tmp_path):
-    names = ["\u0623\u062d\u0645\u062f", "C\u202eevil", "\U0001F4B0 wallet", "x\u0000y", "<img src=x onerror=1>", "a&b", "'; DROP TABLE accounts;--"]
+    names = ["\u0623\u062d\u0645\u062f", "C\u202eevil", "\U0001F4B0 wallet", "x\u0000y", "<img src=x onerror=1>", "a&b",
+             "'; DROP TABLE accounts;--"]
     path = tmp_path / "u.db"
     build(path, [{"sender": n, "receiver": n + "-r", "p": 0.9 - i / 100, "reasons": [n]} for i, n in enumerate(names)])
     client = make_console(path)
@@ -737,7 +749,8 @@ def test_one_open_alert_is_singular_and_none_is_plural(tmp_path):
 
 def test_verdict_and_decision_filters_are_exact(tmp_path):
     path = tmp_path / "v.db"
-    build(path, [{"verdict": "fraud"}, {"verdict": "FRAUD "}, {"verdict": "NOT_FRAUD"}, {"decision": "legitimate"}, {"p": 0.1}])
+    build(path, [{"verdict": "fraud"}, {"verdict": "FRAUD "}, {"verdict": "NOT_FRAUD"}, {"decision": "legitimate"},
+                 {"p": 0.1}])
     client = make_console(path)
     login(client)
     assert alert_ids(page(client)) == [5]
@@ -758,7 +771,8 @@ def test_the_count_matches_the_alerts_that_can_be_shown(tmp_path):
     assert gone.status_code == 404 and "This alert is not in the queue any more." in gone.get_data(as_text=True)
 
 
-@pytest.mark.xfail(strict=True, reason="KNOWN LIMIT: a model_version outside [A-Za-z0-9._-]{1,100} (the API accepts any) is "
+@pytest.mark.xfail(strict=True,
+                   reason="KNOWN LIMIT: a model_version outside [A-Za-z0-9._-]{1,100} (the API accepts any) is "
                                       "skipped when the default version is chosen and cannot be opened, so its alerts "
                                       "are never shown or decided (fix: train.py refuses such names)")
 def test_an_alert_of_the_default_version_can_always_be_decided(tmp_path):
@@ -789,7 +803,8 @@ def test_the_first_of_two_version_parameters_wins(tmp_path):
     login(client)
     html = page(client, "/queue?version=nb-a&version=nb-b")
     assert "SA" in html and "SB" not in html
-    assert "SB" in page(client, "/queue?version[]=nb-a")           # an unknown parameter name is ignored: default version
+    # an unknown parameter name is ignored: default version
+    assert "SB" in page(client, "/queue?version[]=nb-a")
 
 
 @pytest.mark.parametrize("version", ["nb-t1\n", "nb-t1 ", " nb-t1", "nb\u2011t1", "\uff4eb-t1", "nb-t1%00", "nb/t1",
@@ -889,7 +904,8 @@ def test_latin1_declared_charset_with_a_non_ascii_password_is_a_clean_401(tmp_pa
     assert client.post("/login", data={"password": password}).status_code == 302   # utf-8 text works
 
 
-@pytest.mark.parametrize("password", ["\u0627\u0644\u0639\u0631\u0628\u064a\u0629-123", "\U0001F600" * 12, "e\u0301" * 12,
+@pytest.mark.parametrize("password", ["\u0627\u0644\u0639\u0631\u0628\u064a\u0629-123", "\U0001F600" * 12,
+                                      "e\u0301" * 12,
                                       "\u00e9" * 12, "p\u00e4ssword-\u00fcber-1"])
 def test_unicode_passwords_work_and_a_lookalike_does_not(tmp_path, password):
     path = tmp_path / "p.db"
@@ -927,7 +943,8 @@ def test_decide_with_a_duplicated_decision_uses_the_first_value_and_calls_the_ap
     spy = Scripted()
     client = make_console(db, opener=spy)
     login(client)
-    response = client.post("/queue/2/decision", data={"decision": ["legitimate", "fraud"], "version": ["nb-t1", "nb-old"],
+    response = client.post("/queue/2/decision", data={"decision": ["legitimate", "fraud"], "version": ["nb-t1",
+        "nb-old"],
                                                       "csrf_token": [token(client), "junk"], "extra": "1"})
     assert response.status_code == 302 and spy.calls == [("http://127.0.0.1:1/decisions",
                                                           {"prediction_id": 2, "decision": "legitimate"})]
@@ -937,11 +954,14 @@ def test_decide_with_a_bad_first_value_is_refused_even_if_a_later_one_is_good(db
     client = make_console(db, opener=Forbidden())
     login(client)
     tok = token(client)
-    assert client.post("/queue/2/decision", data={"decision": ["maybe", "fraud"], "version": "nb-t1", "csrf_token": tok}).status_code == 400
-    assert client.post("/queue/2/decision", data={"decision": "fraud", "version": "nb-t1", "csrf_token": ["bad", tok]}).status_code == 400
+    assert client.post("/queue/2/decision", data={"decision": ["maybe", "fraud"], "version": "nb-t1",
+                                                  "csrf_token": tok}).status_code == 400
+    assert client.post("/queue/2/decision", data={"decision": "fraud", "version": "nb-t1", "csrf_token": ["bad",
+        tok]}).status_code == 400
 
 
-@pytest.mark.parametrize("decision", ["Fraud", "FRAUD", " fraud", "fraud ", "fraud\n", "fraud\x00", "fr\u0430ud", "fraud;legitimate",
+@pytest.mark.parametrize("decision", ["Fraud", "FRAUD", " fraud", "fraud ", "fraud\n", "fraud\x00", "fr\u0430ud",
+                                      "fraud;legitimate",
                                       "legitimate,fraud", "NOT_FRAUD", "0", "true", "\u0641\u064a\u0631"])
 def test_decision_values_must_match_exactly(db, decision):
     client = make_console(db, opener=Forbidden())
@@ -949,7 +969,8 @@ def test_decision_values_must_match_exactly(db, decision):
     assert decide(client, 2, decision).status_code == 400
 
 
-@pytest.mark.parametrize("content_type", ["application/json", "text/plain", "application/xml", "application/octet-stream"])
+@pytest.mark.parametrize("content_type", ["application/json", "text/plain", "application/xml",
+                                          "application/octet-stream"])
 def test_decision_with_a_non_form_body_is_a_400_and_never_reaches_the_api(db, content_type):
     client = make_console(db, opener=Forbidden())
     login(client)
@@ -976,7 +997,8 @@ def test_query_string_values_are_not_taken_as_form_values(db):
 def test_unicode_and_long_csrf_tokens_are_a_400_not_a_500(db):
     client = make_console(db, opener=Forbidden())
     login(client)
-    for tok in ("\u0627" * 50, "\U0001F600", "a" * 7000, "a\x00b", "\ud800".encode("utf-8", "surrogatepass").decode("latin-1")):
+    for tok in ("\u0627" * 50, "\U0001F600", "a" * 7000, "a\x00b", "\ud800".encode("utf-8",
+        "surrogatepass").decode("latin-1")):
         assert decide(client, 2, tok=tok).status_code == 400
     response = client.post("/queue/2/decision", data=b"decision=fraud&version=nb-t1&csrf_token=%ff%fe",
                            content_type="application/x-www-form-urlencoded")
@@ -986,7 +1008,8 @@ def test_unicode_and_long_csrf_tokens_are_a_400_not_a_500(db):
 def test_decision_body_over_the_limit_is_a_413_and_nothing_is_sent(db):
     client = make_console(db, opener=Forbidden())
     login(client)
-    response = client.post("/queue/2/decision", data={"decision": "fraud", "version": "nb-t1", "csrf_token": "x" * 9000})
+    response = client.post("/queue/2/decision", data={"decision": "fraud", "version": "nb-t1",
+                                                      "csrf_token": "x" * 9000})
     assert response.status_code == 413 and "Traceback" not in response.get_data(as_text=True)
     assert rows(db)[1][1] is None
 
@@ -1023,9 +1046,11 @@ def test_head_returns_headers_and_no_body_and_options_lists_the_methods(db):
 
 
 @pytest.mark.parametrize("path", [
-    "/queue/", "/queue//", "//queue", "/queue/2/decision/", "/queue/2//decision", "/queue/2/Decision", "/QUEUE", "/Login",
+    "/queue/", "/queue//", "//queue", "/queue/2/decision/", "/queue/2//decision", "/queue/2/Decision", "/QUEUE",
+    "/Login",
     "/queue/2.0/decision", "/queue/2e0/decision", "/queue/0x2/decision", "/queue/+2/decision", "/queue/ 2/decision",
-    "/queue/%202/decision", "/queue/2%00/decision", "/queue/%00/decision", "/queue/2%2Fdecision", "/queue/..%2Fqueue/decision",
+    "/queue/%202/decision", "/queue/2%00/decision", "/queue/%00/decision", "/queue/2%2Fdecision",
+    "/queue/..%2Fqueue/decision",
     "/static/", "/static", "/static/nothing.css", "/static/%2e%2e/app.py", "/static/..%2fapp.py",
     "/static/console.css%00", "/%2e%2e/%2e%2e/etc/passwd", "/favicon.ico", "/robots.txt", "/.git/config",
     "/queue/" + "9" * 5000 + "/decision", "/" + "a" * 5000, "/queue/\u0663/decision/x",
@@ -1034,7 +1059,8 @@ def test_odd_paths_are_404_or_a_login_redirect_never_a_500(db, path):
     client = make_console(db, opener=Forbidden())
     login(client)
     before = db.read_bytes()
-    for response in (client.get(path), client.post(path, data={"decision": "fraud", "version": "nb-t1", "csrf_token": "x"})):
+    for response in (client.get(path), client.post(path, data={"decision": "fraud", "version": "nb-t1",
+                                                               "csrf_token": "x"})):
         assert response.status_code in (301, 302, 308, 400, 404, 405), (path, response.status_code)
         assert b"Traceback" not in response.data and b"create_console" not in response.data
     assert db.read_bytes() == before
@@ -1043,7 +1069,8 @@ def test_odd_paths_are_404_or_a_login_redirect_never_a_500(db, path):
 def test_a_unicode_digit_in_the_alert_number_is_never_a_server_error(db):
     client = make_console(db, opener=Scripted())
     login(client)
-    response = client.post("/queue/\u0662/decision", data={"decision": "fraud", "version": "nb-t1", "csrf_token": token(client)})
+    response = client.post("/queue/\u0662/decision", data={"decision": "fraud", "version": "nb-t1",
+                                                           "csrf_token": token(client)})
     assert response.status_code in (302, 404)
 
 
@@ -1095,7 +1122,8 @@ def test_real_http_very_long_request_line_and_header_do_not_crash_the_server(db)
 def test_hostile_host_header_does_not_leak_into_redirects_with_the_test_client(db):
     client = make_console(db, opener=Scripted())
     login(client)
-    response = client.post("/queue/2/decision", base_url="http://evil.example", headers={"X-Forwarded-Host": "evil.example"},
+    response = client.post("/queue/2/decision", base_url="http://evil.example",
+                           headers={"X-Forwarded-Host": "evil.example"},
                            data={"decision": "fraud", "version": "nb-t1", "csrf_token": token(client)})
     assert response.status_code in (302, 400) and "evil.example" not in response.headers.get("Location", "")
 
@@ -1105,7 +1133,8 @@ def test_security_headers_on_every_kind_of_error_answer(db):
     login(client)
     answers = [client.get("/queue?version=bad%20v"), client.get("/nope"), client.put("/queue"),
                client.post("/login", data="x" * 9000), client.post("/queue/2/decision", data={}),
-               client.post("/queue/999/decision", data={"decision": "fraud", "version": "nb-t1", "csrf_token": token(client)})]
+               client.post("/queue/999/decision", data={"decision": "fraud", "version": "nb-t1",
+                                                        "csrf_token": token(client)})]
     assert sorted({a.status_code for a in answers}) == [400, 404, 405, 413]
     for response in answers:
         h = response.headers
@@ -1190,7 +1219,8 @@ def test_negative_session_lifetime_expires_every_cookie_at_once(db):
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(seconds=-5)
     client = app.test_client()
     login(client)
-    assert client.get("/queue").status_code == 302                      # the cookie is already too old when it comes back
+    # the cookie is already too old when it comes back
+    assert client.get("/queue").status_code == 302
 
 
 def test_the_cookie_lifetime_in_the_header_is_about_eight_hours(db):
@@ -1207,11 +1237,15 @@ def test_a_tampered_cookie_is_ignored_and_means_logged_out(db, how):
     app = console_app_for(db)
     good = forge(app, {"user": True, "csrf": "abc"})
     payload, stamp, signature = good.split(".")
-    flip = lambda s: s[:-3] + ("A" if s[-3] != "A" else "B") + s[-2:]  # not the last character: it holds unused padding bits
+    # not the last character: it holds unused padding bits
+    def flip(s):
+        return s[:-3] + ("A" if s[-3] != "A" else "B") + s[-2:]
+
     value = {
         "flip_signature": f"{payload}.{stamp}.{flip(signature)}",
         "flip_payload": f"{flip(payload)}.{stamp}.{signature}",
-        "truncate": good[:-10], "empty": "", "garbage": "x" * 50, "dots": "...", "unicode": "\u0627\u0644.\u0639.\u0631",
+        "truncate": good[:-10], "empty": "", "garbage": "x" * 50, "dots": "...",
+        "unicode": "\u0627\u0644.\u0639.\u0631",
         "swap_parts": f"{signature}.{stamp}.{payload}", "double": good + "." + good, "huge": good + "A" * 2500,
     }[how]
     client = app.test_client()
@@ -1266,8 +1300,9 @@ def test_a_cookie_from_before_logout_but_with_a_new_login_is_replaced(db):
     assert current_cookie(client) != first
 
 
-@pytest.mark.xfail(strict=True, reason="BUG (design limit): the session is a signed client-side cookie, so a copy of the "
-                                      "cookie taken before logout still logs in for up to 8 hours after the analyst logs out")
+@pytest.mark.xfail(strict=True,
+                   reason="BUG (design limit): the session is a signed client-side cookie, so a copy of the "
+                          "cookie taken before logout still logs in for up to 8 hours after the analyst logs out")
 def test_a_copied_cookie_stops_working_after_the_analyst_logs_out(db):
     client = make_console(db)
     login(client)
@@ -1314,7 +1349,8 @@ def env_for(db, **change):
     ("a" * 11, False), ("a" * 12, True), ("a" * 13, True), ("", False), (" " * 20, False), (None, False),
     (" " + "a" * 11 + " ", False), ("  " + "a" * 12 + "\t", True), ("\n" + "a" * 11 + "\n", False),
     ("a" * 5 + " " + "a" * 6, True), ("\u00e9" * 11, False), ("\u00e9" * 12, True), ("\u0627" * 12, True),
-    ("\U0001F600" * 11, False), ("\U0001F600" * 12, True), ("\u00a0" + "a" * 11, False), ("\u3000" + "a" * 12 + "\u3000", True),
+    ("\U0001F600" * 11, False), ("\U0001F600" * 12, True), ("\u00a0" + "a" * 11, False),
+    ("\u3000" + "a" * 12 + "\u3000", True),
 ])
 def test_password_length_boundary_counts_characters_after_trimming(db, value, ok):
     env = env_for(db, SHUBHA_CONSOLE_PASSWORD=value)
@@ -1325,7 +1361,8 @@ def test_password_length_boundary_counts_characters_after_trimming(db, value, ok
             load_settings(env)
 
 
-@pytest.mark.parametrize("value,ok", [("k" * 15, False), ("k" * 16, True), (" " + "k" * 15 + " ", False), (" " + "k" * 16 + " ", True),
+@pytest.mark.parametrize("value,ok", [("k" * 15, False), ("k" * 16, True), (" " + "k" * 15 + " ", False),
+                                      (" " + "k" * 16 + " ", True),
                                       ("\u00e9" * 15, False), ("\u00e9" * 16, True), ("k" * 8 + " " + "k" * 7, True)])
 def test_api_key_length_boundary(db, value, ok):
     env = env_for(db, SHUBHA_API_KEY=value)
@@ -1336,7 +1373,8 @@ def test_api_key_length_boundary(db, value, ok):
             load_settings(env)
 
 
-@pytest.mark.parametrize("value,ok", [("s" * 31, False), ("s" * 32, True), ("s" * 33, True), (" " + "s" * 31 + " ", False),
+@pytest.mark.parametrize("value,ok", [("s" * 31, False), ("s" * 32, True), ("s" * 33, True), (" " + "s" * 31 + " ",
+    False),
                                       ("\t" + "s" * 32 + "\n", True), ("\u00e9" * 31, False), ("\u00e9" * 32, True),
                                       ("s" * 16 + " " + "s" * 15, True), ("s" * 16 + " " + "s" * 14, False)])
 def test_console_secret_length_boundary(db, value, ok):
@@ -1357,7 +1395,8 @@ def test_settings_with_whitespace_around_every_value_are_trimmed_and_the_console
     assert s["api_key"] == KEY and s["secret_key"] == SECRET and s["password"] == PASSWORD
     assert s["api_url"] == "http://127.0.0.1:5000" and s["db_path"] == path
     client = create_console(**{**s, "secure_cookie": False, "login_delay": 0}).test_client()
-    assert client.post("/login", data={"password": f"  {PASSWORD}  "}).status_code == 401    # the typed text is not trimmed
+    # the typed text is not trimmed
+    assert client.post("/login", data={"password": f"  {PASSWORD}  "}).status_code == 401
     assert client.post("/login", data={"password": PASSWORD}).status_code == 302
 
 
@@ -1370,7 +1409,8 @@ def test_a_password_made_only_of_the_trimmed_text_logs_in_with_unicode_edges(tmp
     assert client.post("/login", data={"password": "\u0627\u0644\u0645\u0631\u0648\u0631-123456"}).status_code == 302
 
 
-@pytest.mark.parametrize("a,b", [("SHUBHA_API_KEY", "SHUBHA_CONSOLE_SECRET"), ("SHUBHA_API_KEY", "SHUBHA_CONSOLE_PASSWORD"),
+@pytest.mark.parametrize("a,b", [("SHUBHA_API_KEY", "SHUBHA_CONSOLE_SECRET"), ("SHUBHA_API_KEY",
+    "SHUBHA_CONSOLE_PASSWORD"),
                                  ("SHUBHA_CONSOLE_SECRET", "SHUBHA_CONSOLE_PASSWORD")])
 @pytest.mark.parametrize("pad", ["", " ", "\n\t"])
 def test_two_settings_with_the_same_text_are_refused_even_with_different_padding(db, a, b, pad):
@@ -1413,7 +1453,8 @@ def test_database_that_is_a_directory_or_has_only_some_tables_is_refused_with_na
         conn.commit()
     with pytest.raises(ConfigError) as error:
         load_settings(env_for(partial))
-    assert "transactions" in str(error.value) and "transaction_types" in str(error.value) and "accounts" not in str(error.value)
+    assert ("transactions" in str(error.value) and "transaction_types" in str(error.value)
+            and "accounts" not in str(error.value))
     assert partial.read_bytes()[:6] == b"SQLite"
 
 
@@ -1442,14 +1483,17 @@ def test_api_url_forms_that_are_accepted(db, url, expected):
 @pytest.mark.parametrize("url", [
     "http://127.0.0.1:99999", "http://127.0.0.1:abc", "127.0.0.1:5000", "//127.0.0.1:5000", "http://", "http:///x",
     "http://0.0.0.0:5000", "http://localhost.evil.com:5000", "http://127.0.0.1.evil.com", "http://127.0.0.1:5000/?a=b",
-    "http://127.0.0.1:5000#frag", "http://127.0.0.1:5000/x;p=1", "http://user@127.0.0.1:5000", "http://:pw@127.0.0.1:5000",
-    "javascript:alert(1)", "file:///etc/passwd", "gopher://127.0.0.1", "http://[::1", "http://exa mple.com", "http://example.com:80",
+    "http://127.0.0.1:5000#frag", "http://127.0.0.1:5000/x;p=1", "http://user@127.0.0.1:5000",
+    "http://:pw@127.0.0.1:5000",
+    "javascript:alert(1)", "file:///etc/passwd", "gopher://127.0.0.1", "http://[::1", "http://exa mple.com",
+    "http://example.com:80",
     "http://10.0.0.5:5000", "http://169.254.169.254/latest",
 ])
 def test_api_url_forms_that_are_refused_and_no_secret_is_in_the_message(db, url):
     with pytest.raises(ConfigError) as error:
         load_settings(env_for(db, SHUBHA_API_URL=url))
-    assert str(error.value).startswith("SHUBHA_API_URL") and KEY not in str(error.value) and SECRET not in str(error.value)
+    assert (str(error.value).startswith("SHUBHA_API_URL") and KEY not in str(error.value)
+            and SECRET not in str(error.value))
 
 
 def test_a_password_inside_the_api_url_is_not_repeated_in_the_error(db):
@@ -1515,7 +1559,8 @@ def test_create_console_refuses_non_text_or_empty_values(db, name, bad):
 def test_secure_cookie_flag_follows_the_argument_and_false_like_values(db):
     for value, secure in ((True, True), (False, False), (1, True), (0, False), ("", False), ("x", True), (None, False)):
         app = create_console(db, "http://127.0.0.1:1", KEY, SECRET, PASSWORD, secure_cookie=value, login_delay=0)
-        header = app.test_client().post("/login", data={"password": PASSWORD}, base_url="https://localhost").headers["Set-Cookie"]
+        header = app.test_client().post("/login", data={"password": PASSWORD},
+                                        base_url="https://localhost").headers["Set-Cookie"]
         assert ("Secure" in header) is secure
 
 

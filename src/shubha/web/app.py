@@ -108,7 +108,8 @@ def validate(body):
 
     if "transaction_id" in body:  # optional: the id of a stored transaction this request is about
         transaction_id = body["transaction_id"]
-        if not isinstance(transaction_id, int) or isinstance(transaction_id, bool) or not 1 <= transaction_id <= 2**63 - 1:
+        if not isinstance(transaction_id, int) or isinstance(transaction_id,
+                                                             bool) or not 1 <= transaction_id <= 2**63 - 1:
             return None, "Field 'transaction_id' must be a whole number that is 1 or more."
         tx["transaction_id"] = transaction_id
 

@@ -160,7 +160,8 @@ def test_body_without_json_content_type_returns_400(client):
 
 # ---- verdict and threshold ----
 
-@pytest.mark.parametrize("probability, verdict", [(0.5, "FRAUD"), (0.4999, "NOT_FRAUD"), (1, "FRAUD"), (0, "NOT_FRAUD")])
+@pytest.mark.parametrize("probability, verdict", [(0.5, "FRAUD"), (0.4999, "NOT_FRAUD"), (1, "FRAUD"), (0,
+    "NOT_FRAUD")])
 def test_verdict_follows_the_model_threshold(db_path, probability, verdict):
     response = make_client(db_path, FakeModel(probability=probability)).post("/score", json=VALID)
     assert response.status_code == 200
@@ -355,13 +356,16 @@ def test_a_database_without_the_transactions_table_gives_a_safe_500(tmp_path):
     with closing(sqlite3.connect(path)) as conn:
         conn.executescript(
             "CREATE TABLE predictions_log (prediction_id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INTEGER, "
-            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, model_name TEXT NOT NULL, model_version TEXT NOT NULL, "
-            "fraud_probability REAL NOT NULL, verdict TEXT NOT NULL, reasons TEXT, analyst_decision TEXT, reviewed_at TEXT);"
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, model_name TEXT NOT NULL, "
+            "model_version TEXT NOT NULL, "
+            "fraud_probability REAL NOT NULL, verdict TEXT NOT NULL, reasons TEXT, analyst_decision TEXT, "
+            "reviewed_at TEXT);"
         )
     response = make_client(path).post("/score", json={**VALID, "transaction_id": 1})
     assert response.status_code == 500
     assert response.get_json() == {"error": "The transaction could not be looked up."}
-    assert "sqlite" not in response.get_data(as_text=True).lower() and "no such table" not in response.get_data(as_text=True)
+    assert ("sqlite" not in response.get_data(as_text=True).lower()
+            and "no such table" not in response.get_data(as_text=True))
 
 
 def test_deleting_the_transaction_later_keeps_the_prediction_and_clears_the_link(db_path, client):
@@ -532,7 +536,8 @@ def test_score_then_decide_stores_the_decision(client, db_path):
     parsed = datetime.strptime(data["reviewed_at"], "%Y-%m-%d %H:%M:%S")  # same format as created_at (UTC)
     with closing(sqlite3.connect(db_path)) as conn:
         created_at, same_or_later = conn.execute(
-            "SELECT created_at, reviewed_at >= created_at FROM predictions_log WHERE prediction_id = ?", (prediction_id,)
+            "SELECT created_at, reviewed_at >= created_at FROM predictions_log WHERE prediction_id = ?", (prediction_id,
+            )
         ).fetchone()
     assert abs((parsed - datetime.strptime(created_at, "%Y-%m-%d %H:%M:%S")).total_seconds()) < 60
     assert same_or_later == 1  # text comparison works because both columns use one format
@@ -588,8 +593,10 @@ def test_bad_decision_bodies_are_400_and_write_nothing(client, db_path, body):
 
 def test_error_sentences_name_the_field(client):
     prediction_id = score_id(client)
-    assert "prediction_id" in client.post("/decisions", json={"prediction_id": 0, "decision": "fraud"}).get_json()["error"]
-    assert "decision" in client.post("/decisions", json={"prediction_id": prediction_id, "decision": "x"}).get_json()["error"]
+    assert "prediction_id" in client.post("/decisions", json={"prediction_id": 0,
+                                                              "decision": "fraud"}).get_json()["error"]
+    assert "decision" in client.post("/decisions", json={"prediction_id": prediction_id,
+                                                         "decision": "x"}).get_json()["error"]
     assert "prediction_id" in client.post("/decisions", json={"decision": "fraud"}).get_json()["error"]
     assert "decision" in client.post("/decisions", json={"prediction_id": prediction_id}).get_json()["error"]
 
