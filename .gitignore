@@ -30,3 +30,6 @@ build/
 # filled peer evaluations are confidential and must never be committed (docs/peer_evaluation_template.md)
 docs/peer_evaluation_*filled*
 docs/peer_evaluation_*.private.*
+# real-data models and reports are produced on the user's own machine and are never committed (docs/real_data.md)
+models/gbm_*.json
+models/*.report.json

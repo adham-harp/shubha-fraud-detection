@@ -13,6 +13,7 @@ The API refuses to start with a clear message instead of failing later:
                     from the training fraud rate to this one (shubha.ai.calibration). Alerts do not change.
 """
 
+import json
 import math
 import sqlite3
 from contextlib import closing
@@ -42,11 +43,25 @@ def _required(env, name: str) -> str:
     return value
 
 
+def _declares_other_model_type(model_path: Path) -> bool:
+    """True when the file is a small JSON object whose model_type is something other than naive_bayes."""
+    try:
+        with open(model_path, "rb") as fh:
+            raw = fh.read(64 * 1024 * 1024)       # the largest gradient boosting file the loader accepts
+        data = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return False
+    return isinstance(data, dict) and "model_type" in data and data["model_type"] != "naive_bayes"
+
+
 def _load_model(model_path: Path) -> NaiveBayes:
-    """Load the saved model or raise ConfigError naming SHUBHA_MODEL."""
+    """Load the saved model or raise ConfigError naming SHUBHA_MODEL. Only NaiveBayes files can be served."""
+    if _declares_other_model_type(model_path):
+        raise ConfigError(f"SHUBHA_MODEL: {model_path} is not a NaiveBayes model; this API serves NaiveBayes models "
+                          "only (other model types are for offline evaluation).")
     try:
         model = NaiveBayes.load(model_path)
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         raise ConfigError(f"SHUBHA_MODEL: {model_path} is not a valid saved NaiveBayes model.") from None
     try:  # the model's feature set must exist and build as many values as the model was trained on
         width = len(extractor_for(model)(PROBE_TRANSACTION))

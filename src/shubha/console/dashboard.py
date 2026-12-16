@@ -18,7 +18,7 @@ from contextlib import closing
 
 from flask import abort, current_app, render_template, request
 
-from shubha.console import metrics, performance, queries, results
+from shubha.console import metrics, performance, queries, real_results, results
 from shubha.console.charts import nice_count_max, nice_rate_max, num, percent, short, unit
 
 _Z95 = 1.959963984540054  # the 97.5th percentile of the normal curve; the console does not import scipy
@@ -201,4 +201,6 @@ def register(app, db_path, needs_login, read_version, runs_log):
             time_finding=performance.timeline_finding(timeline) if timeline else None,
             rate_finding=rate_finding(rates), final_finding=systems_finding(final),
             date=found["date"] if found else None, model_label=results.MODEL_LABEL,
+            real=real_results.load_real_results(runs_log), real_not_run=real_results.NOT_RUN,
+            real_several=real_results.SEVERAL,
             first_step=metrics.CONSOLE_STEPS[0], last_step=metrics.CONSOLE_STEPS[1])

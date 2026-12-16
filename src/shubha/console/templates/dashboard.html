@@ -109,6 +109,28 @@ Every chart has a table with the same numbers.</p>
   {% endif %}
 </section>
 
+<section class="panel" id="real-data">
+  <h2>Real data check</h2>
+  <p class="note">A separate check on IEEE-CIS, a real but anonymised e-commerce data set from one payment processor. It is a different data set and a different kind of model from the PaySim panel above, so the two are never drawn together and their numbers must not be compared. It was run offline, on a single time-ordered split, and was not tuned on the test slice.</p>
+  {% if not real %}
+  <p class="finding">{{ real_not_run }}</p>
+  {% else %}
+  <p class="note">Test slice, the last part in time: {{ real.test_rows }} transactions, {{ real.test_fraud }} of them fraud. Logged by train_real, not recomputed by this page. A value that cannot be worked out is shown as not available. PR-AUC is average precision; the top one percent columns are for the one percent of transactions with the highest scores.</p>
+  {% if real.several %}<p class="note">{{ real_several }}</p>{% endif %}
+  <div class="scroll" tabindex="0" role="region" aria-label="Real data check table">
+  <table>
+    <caption>IEEE-CIS test slice, one row per system (a table only, no chart)</caption>
+    <thead><tr><th>System</th><th>Fraud rate</th><th>PR-AUC</th><th>ROC-AUC</th><th>Precision at threshold</th><th>Recall at threshold</th><th>F1</th><th>Alerts</th><th>Top one percent precision</th><th>Top one percent recall</th></tr></thead>
+    <tbody>
+    {% for row in real.rows %}
+    <tr><td>{{ row.name }}</td><td>{{ row.fraud_rate }}</td><td>{{ row.cells[0] }}</td><td>{{ row.cells[1] }}</td><td>{{ row.cells[2] }}</td><td>{{ row.cells[3] }}</td><td>{{ row.cells[4] }}</td><td>{{ row.alerts }}</td><td>{{ row.cells[5] }}</td><td>{{ row.cells[6] }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+
 <section class="panel">
   <h2>When do the alerts happen?</h2>
   {% if not version %}

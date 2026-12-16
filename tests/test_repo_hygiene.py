@@ -1,5 +1,6 @@
 """CLAUDE.md rule 1: data, databases and pickles must never be committed. .gitignore has to cover them."""
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -94,3 +95,14 @@ def test_the_test_scoring_flag_is_documented_where_people_will_look():
                    and "evaluate_csv(test_path" in "".join(c["source"]))
     # the guard comes before the scoring
     assert "SHUBHA_ALLOW_TEST_SCORING" in scoring.split("evaluate_csv(test_path")[0]
+
+
+def test_real_data_models_and_reports_are_ignored_and_not_tracked():
+    """Models trained on the user's real IEEE-CIS files stay on the user's computer (docs/real_data.md)."""
+    import subprocess
+    root = Path(__file__).resolve().parents[1]
+    for name in ("models/gbm_ieee_v1.json", "models/gbm_ieee_v1.report.json", "models/anything.report.json"):
+        ignored = subprocess.run(["git", "check-ignore", "-q", name], cwd=root).returncode
+        assert ignored == 0, name
+    tracked = subprocess.run(["git", "ls-files", "models"], cwd=root, capture_output=True, text=True).stdout.split()
+    assert tracked and all(re.fullmatch(r"models/nb_[A-Za-z0-9_]+\.json", name) for name in tracked), tracked

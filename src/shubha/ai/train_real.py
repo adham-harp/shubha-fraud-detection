@@ -1,0 +1,53 @@
+"""Train and evaluate the IEEE-CIS models (offline). One model per dataset; nothing here touches the API.
+
+    python -m shubha.ai.train_real --dataset ieee-cis --transaction PATH --identity PATH \
+        --out models/gbm_ieee_v1.json --version gbm-ieee-v1
+
+It writes the gradient boosting model, a report next to it (models/gbm_ieee_v1.report.json) and three lines in
+experiments/runs.jsonl (names real-ieee-never, real-ieee-nb, real-ieee-gbm). It refuses to overwrite a model, to write
+inside data/, to read PaySim files, and to score the same model version on the same file twice (--allow-repeat).
+"""
+import argparse
+import sys
+
+from shubha.ai import real_data
+from shubha.tracking import DEFAULT_PATH
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command-line options."""
+    p = argparse.ArgumentParser(description="Train Naive Bayes and gradient boosting on the IEEE-CIS tables.")
+    p.add_argument("--dataset", required=True, choices=["ieee-cis"])
+    p.add_argument("--transaction", required=True, help="path to train_transaction.csv")
+    p.add_argument("--identity", required=True, help="path to train_identity.csv")
+    p.add_argument("--out", required=True, help="model file to create, for example models/gbm_ieee_v1.json")
+    p.add_argument("--version", required=True, help="model version name, for example gbm-ieee-v1")
+    p.add_argument("--runs", default=str(DEFAULT_PATH), help="experiment log (default experiments/runs.jsonl)")
+    p.add_argument("--allow-repeat", action="store_true", help="score the test slice again for a version already run")
+    p.add_argument("--n-trees", type=int, default=400)
+    p.add_argument("--max-depth", type=int, default=6)
+    return p
+
+
+def main(argv=None) -> int:
+    """Run the command; returns 0 on success and 2 with a one-line message on a refusal."""
+    args = build_parser().parse_args(argv)
+    if not 1 <= args.n_trees <= 3000 or not 1 <= args.max_depth <= 6:
+        print("Refused: --n-trees must be 1 to 3000 and --max-depth 1 to 6.", file=sys.stderr)
+        return 2
+    params = {"n_trees": args.n_trees, "max_depth": args.max_depth}
+    try:
+        report = real_data.run(args.transaction, args.identity, args.out, args.version, runs_path=args.runs,
+                               allow_repeat=args.allow_repeat, gbm_params=params,
+                               progress=lambda msg: print(msg, flush=True))
+    except (real_data.DataError, FileExistsError, ValueError) as exc:
+        print(f"Refused: {exc}", file=sys.stderr)
+        return 2
+    test = report["results"]["gbm"]["test"]
+    print("Done. Test slice, gradient boosting: PR-AUC "
+          f"{test['pr_auc']}, ROC-AUC {test['roc_auc']}. Details: {args.out} and its .report.json file.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

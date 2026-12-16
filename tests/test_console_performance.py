@@ -495,7 +495,7 @@ def test_panels_come_in_the_planned_order_under_one_h1(tmp_path, runs):
     levels = [int(n) for n in re.findall(r"<h([1-6])[ >]", page)]
     assert levels[0] == 1 and levels.count(1) == 1 and all(b - a <= 1 for a, b in zip(levels, levels[1:]))
     assert re.findall(r"<h2>([^<]+)</h2>", page) == [
-        "How many transactions need a person?", "How does the model compare with the simple rules?",
+        "How many transactions need a person?", "How does the model compare with the simple rules?", "Real data check",
         "When do the alerts happen?", "Which transaction types are fraud?", "What probabilities does the model give?"]
 
 
