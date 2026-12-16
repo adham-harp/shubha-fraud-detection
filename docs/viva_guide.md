@@ -100,6 +100,7 @@ Can you explain this in plain words?
 - [ ] What happens, step by step, when an analyst clicks "Confirm fraud" in the console.
 - [ ] Every environment variable and what the program does when one is missing or weak (`settings.py` in both apps).
 - [ ] What the console reads from the database and what it is not allowed to read.
+- [ ] How Review mode knows which alert to show (the position `i` is in the address, the server keeps no state), where the CSRF token is checked (the shared `save_decision` helper, before any validation or API call) and why the redirect after a decision cannot be sent to another site (it is built with `url_for` from a version that matched the pattern and a position that is at most six ASCII digits).
 
 Questions:
 

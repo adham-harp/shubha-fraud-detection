@@ -94,14 +94,14 @@ def test_the_pale_bars_stay_visible_even_if_they_are_below_3_to_1(theme, foregro
 
 def test_every_token_of_the_brief_is_defined_in_both_themes():
     expected = {
-        "light": {"ground": "#e9eff4", "surface": "#fbfcfd", "ink": "#0e1a2b", "muted": "#546478", "line": "#cfd9e3",
-                  "brand": "#0b6e6e", "safe": "#1f8a70", "watch": "#d99a1e", "alert": "#b3203f",
-                  "alert-deep": "#7c1229", "ramp-0": "#a9bfcc", "ramp-1": "#d99a1e", "ramp-2": "#b3203f",
-                  "ramp-3": "#7c1229"},
-        "dark": {"ground": "#0a1220", "surface": "#111c2e", "ink": "#e7eef6", "muted": "#92a3b6", "line": "#22324a",
-                 "brand": "#35b5b0", "safe": "#43c09f", "watch": "#f0b84a", "alert": "#f0627f",
-                 "alert-deep": "#ff8fa5", "ramp-0": "#4f6b80", "ramp-1": "#f0b84a", "ramp-2": "#f0627f",
-                 "ramp-3": "#ff8fa5"},
+        "light": {"ground": "#eef0f4", "surface": "#ffffff", "ink": "#121826", "muted": "#5b6475", "line": "#d8dce4",
+                  "brand": "#3340c8", "safe": "#17795a", "watch": "#b97800", "alert": "#c8233b",
+                  "alert-deep": "#8e1428", "ramp-0": "#b8bfcf", "ramp-1": "#b97800", "ramp-2": "#c8233b",
+                  "ramp-3": "#8e1428"},
+        "dark": {"ground": "#0d111b", "surface": "#151b29", "ink": "#e8ebf2", "muted": "#9aa3b7", "line": "#2a3246",
+                 "brand": "#8d98ff", "safe": "#4cc79e", "watch": "#e2a63c", "alert": "#ff6b81",
+                 "alert-deep": "#ff9aaa", "ramp-0": "#4a566e", "ramp-1": "#e2a63c", "ramp-2": "#ff6b81",
+                 "ramp-3": "#ff9aaa"},
     }
     found = themes()
     for theme, colors in expected.items():

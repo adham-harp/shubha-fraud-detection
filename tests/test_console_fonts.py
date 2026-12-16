@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
 FONTS = CONSOLE / "static" / "fonts"
 CSS = (CONSOLE / "static" / "console.css").read_text(encoding="utf-8")
-WOFF2 = ("bricolage-grotesque-latin-wght-normal.woff2", "public-sans-latin-wght-normal.woff2")
-LICENCES = ("OFL-bricolage-grotesque.txt", "OFL-public-sans.txt")
+WOFF2 = ("schibsted-grotesk-latin-wght-normal.woff2", "figtree-latin-wght-normal.woff2")
+LICENCES = ("OFL-schibsted-grotesk.txt", "OFL-figtree.txt")
 
 
 @pytest.fixture
@@ -39,10 +39,10 @@ def test_each_font_has_its_licence_text_next_to_it(name):
 def test_the_css_declares_both_families_with_swap_and_a_system_fallback():
     faces = re.findall(r"@font-face \{(.*?)\}", CSS, re.S)
     assert len(faces) == 2
-    for face, family, name in zip(faces, ("Bricolage Grotesque", "Public Sans"), WOFF2):
+    for face, family, name in zip(faces, ("Schibsted Grotesk", "Figtree"), WOFF2):
         assert f'font-family: "{family}"' in face and "font-display: swap" in face and f"url(fonts/{name})" in face
-    assert re.search(r'--display: "Bricolage Grotesque",[^;]*sans-serif;', CSS)
-    assert re.search(r'--body: "Public Sans",[^;]*sans-serif;', CSS)
+    assert re.search(r'--display: "Schibsted Grotesk",[^;]*sans-serif;', CSS)
+    assert re.search(r'--body: "Figtree",[^;]*sans-serif;', CSS)
     assert not re.search(r"fonts\.(googleapis|gstatic)|@import", CSS)
 
 

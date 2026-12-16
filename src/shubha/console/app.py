@@ -26,6 +26,7 @@ from shubha.console import (
     overview,
     queries,
     results,
+    review,
     statistics_page,
     threshold,
     try_ai,
@@ -190,9 +191,9 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     statistics_page.register(app, needs_login)
     casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
 
-    @app.route("/queue/<ascii_int:prediction_id>/decision", methods=["POST"])
-    @needs_login
-    def decide(prediction_id):
+    def save_decision(prediction_id):
+        """Check and save one decision through the API; flash a fixed sentence. Returns (version, None) when it
+        went through the checks (saved or not), or (None, response) when the request is refused (404 page)."""
         if not csrf_ok():
             abort(400)
         decision = request.form.get("decision", "")
@@ -200,7 +201,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         if decision not in DECISIONS or not VERSION_PATTERN.fullmatch(version):
             abort(400)
         if not 1 <= prediction_id <= MAX_ID or not queries.is_open_alert(db_path, prediction_id, version):
-            return error_page(404, MESSAGES[404][1])  # also stops a decision on a typed, decided or other-version row
+            return None, error_page(404, MESSAGES[404][1])  # also stops a decision on a typed, decided or other row
         try:
             status, _ = request_json(opener, "POST", api_url + "/decisions", api_key,
                                     {"prediction_id": prediction_id, "decision": decision})
@@ -209,8 +210,18 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         category, text = MESSAGES.get(status, SAVE_FAILED)
         overview.clear_cache()                       # the counts on the Overview must show this decision at once
         flash(text, category)
+        return version, None
+
+    @app.route("/queue/<ascii_int:prediction_id>/decision", methods=["POST"])
+    @needs_login
+    def decide(prediction_id):
+        version, refused = save_decision(prediction_id)
+        if refused is not None:
+            return refused
         if request.form.get("sort") == "new":        # keep the order the analyst was working in (only this one value)
             return redirect(url_for("queue", version=version, sort="new"))
         return redirect(url_for("queue", version=version))
+
+    review.register(app, db_path, needs_login, read_version, error_page, save_decision)
 
     return app

@@ -45,8 +45,8 @@ ALERT_SELECT = (
     "r.account_name, t.old_balance_dest, t.new_balance_dest "
     + ALERT_FROM + "WHERE " + ALERT_FILTER
 )
-ALERT_SQL = ALERT_SELECT + " ORDER BY p.fraud_probability DESC, p.prediction_id LIMIT ?"
-ALERT_SQL_NEWEST = ALERT_SELECT + " ORDER BY p.prediction_id DESC LIMIT ?"   # ?sort=new: the newest prediction first
+ALERT_SQL = ALERT_SELECT + " ORDER BY p.fraud_probability DESC, p.prediction_id LIMIT ? OFFSET ?"
+ALERT_SQL_NEWEST = ALERT_SELECT + " ORDER BY p.prediction_id DESC LIMIT ? OFFSET ?"   # ?sort=new: newest first
 COUNT_SQL = "SELECT COUNT(*) " + ALERT_FROM + "WHERE " + ALERT_FILTER
 OPEN_ALERT_SQL = "SELECT 1 " + ALERT_FROM + "WHERE p.prediction_id = ? AND " + ALERT_FILTER
 LATEST_TYPED_SQL = ("SELECT model_version FROM predictions_log GROUP BY model_version "
@@ -167,22 +167,29 @@ def group_reasons(reasons):
     return groups
 
 
-def alerts(db_path, version, limit=QUEUE_LIMIT, newest=False):
+def alerts(db_path, version, limit=QUEUE_LIMIT, newest=False, offset=0):
     """(list of alert dicts, total number of open alerts) for one model version.
 
     Highest probability first (then prediction_id), or the newest prediction first when newest is True.
+    offset skips that many open alerts first (review mode reads one alert at a position); it is a plain integer.
     """
     with closing(connect(db_path)) as conn:
-        rows = conn.execute(ALERT_SQL_NEWEST if newest else ALERT_SQL,
-                            (version, version, *CONSOLE_STEPS, limit)).fetchall()
+        result = alerts_on(conn, version, limit, newest, offset)
         total = conn.execute(COUNT_SQL, (version, version, *CONSOLE_STEPS)).fetchone()[0]
+    return result, total
+
+
+def alerts_on(conn, version, limit=QUEUE_LIMIT, newest=False, offset=0):
+    """The alert dicts of alerts(), read on a connection the caller already holds."""
+    rows = conn.execute(ALERT_SQL_NEWEST if newest else ALERT_SQL,
+                        (version, version, *CONSOLE_STEPS, limit, offset)).fetchall()
     result = []
     for row in rows:
         alert = dict(zip(ALERT_FIELDS, row))
         alert["reasons"] = parse_reasons(alert["reasons"])
         alert["reason_groups"] = group_reasons(alert["reasons"])
         result.append(alert)
-    return result, total
+    return result
 
 
 def is_open_alert(db_path, prediction_id, version):
