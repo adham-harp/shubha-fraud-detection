@@ -29,7 +29,7 @@ Supervisors: Dr. Ghada Khoriba (CO 208), Dr. Amal Foad (AI 306), Dr. Abdulla Mam
 | [Model results](docs/results.md) | Never-fraud vs rules vs Naive Bayes on the held-out test set |
 | [Test-set split](docs/data_split.md) | Which test rows the console shows (steps 1 to 250) and which are kept for the final evaluation (steps 251 to 743) |
 | [Extra modules](docs/extras.md) | Balancing, SMOTE, experiment tracking, thresholds, replay |
-| [Real data check](docs/real_data.md) | The second dataset (IEEE-CIS): gradient boosting from scratch, time split, how to run it on your own computer; not run yet, so it holds no IEEE-CIS number |
+| [Real data check](docs/real_data.md) | The second dataset (IEEE-CIS): gradient boosting from scratch, time split, how to run it on your own computer; first run result: test PR-AUC 0.5283 against 0.1286 for Naive Bayes |
 | [Roadmap](ROADMAP.md) | What we build now and what comes next |
 | [Contributing guide](CONTRIBUTING.md) | Git workflow, pull requests and code review rules |
 | [Data dictionary](data/README.md) | The 11 PaySim variables and the data source |
@@ -380,7 +380,7 @@ CI is configured to build the image and start this stack with random secrets on 
 
 ## Real data check (IEEE-CIS)
 
-Shubha has one model per dataset. Besides PaySim (Naive Bayes `nb-v3`, served by the API and the console) there is an offline check on the real IEEE-CIS tables with a gradient boosting model written from scratch (`src/shubha/ai/gbm.py`). It is trained with `python -m shubha.ai.train_real` on files you download yourself; the trained model and its report are not committed. The API still serves Naive Bayes only. It has not been run yet, so no IEEE-CIS number is written anywhere; see [`docs/real_data.md`](docs/real_data.md), section "How to run". The model registry (`ai/registry.py`) loads a saved file of either kind.
+Shubha has one model per dataset. Besides PaySim (Naive Bayes `nb-v3`, served by the API and the console) there is an offline check on the real IEEE-CIS tables with a gradient boosting model written from scratch (`src/shubha/ai/gbm.py`). It is trained with `python -m shubha.ai.train_real` on files you download yourself; the trained model and its report are not committed. The API still serves Naive Bayes only. It was run once on the full tables; the results are in [`docs/real_data.md`](docs/real_data.md), section "How to run". The model registry (`ai/registry.py`) loads a saved file of either kind.
 
 ## Final report
 
