@@ -121,12 +121,13 @@ def test_navigation_lists_every_page_and_ends_with_the_try_and_about_links(clien
     html = client.get("/queue").get_data(as_text=True)
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", html, re.S).group(1)
     labels = re.findall(r"<span>([^<]+)</span></a>", nav)
-    assert labels == ["Overview", "Alerts", "Performance", "What-if", "Evidence", "Try it", "How it works"]
+    assert labels == ["Review", "Alerts", "Overview", "Performance", "What-if", "Evidence", "Try it", "How it works"]
     assert 'href="/try"' in nav and 'href="/about"' in nav
 
 
 @pytest.mark.parametrize("path, label", [("/queue", "Alerts"), ("/threshold", "What-if"), ("/try", "Try it"),
-                                         ("/about", "How it works")])
+                                         ("/about", "How it works"), ("/review", "Review"),
+                                         ("/overview", "Overview")])
 def test_the_current_page_is_marked_in_the_navigation(client, path, label):
     html = client.get(path).get_data(as_text=True)
     marked = re.findall(r'<a [^>]*aria-current="page"[^>]*>(?:<svg\b.*?</svg>)?<span>([^<]+)</span></a>', html, re.S)

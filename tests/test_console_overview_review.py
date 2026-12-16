@@ -16,8 +16,9 @@ from tests.test_console_overview import bars, figures
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
 CSS = (CONSOLE / "static" / "console.css").read_text(encoding="utf-8")
-PAGES = ["/overview", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about"]
-NAV_LABELS = {"/overview": "Overview", "/queue": "Alerts", "/dashboard": "Performance", "/threshold": "What-if",
+PAGES = ["/review", "/overview", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about"]
+NAV_LABELS = {"/review": "Review", "/overview": "Overview", "/queue": "Alerts", "/dashboard": "Performance",
+              "/threshold": "What-if",
               "/statistics": "Evidence", "/try": "Try it", "/about": "How it works"}
 
 
