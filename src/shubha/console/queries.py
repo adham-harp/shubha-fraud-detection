@@ -174,16 +174,22 @@ def alerts(db_path, version, limit=QUEUE_LIMIT, newest=False, offset=0):
     offset skips that many open alerts first (review mode reads one alert at a position); it is a plain integer.
     """
     with closing(connect(db_path)) as conn:
-        rows = conn.execute(ALERT_SQL_NEWEST if newest else ALERT_SQL,
-                            (version, version, *CONSOLE_STEPS, limit, offset)).fetchall()
+        result = alerts_on(conn, version, limit, newest, offset)
         total = conn.execute(COUNT_SQL, (version, version, *CONSOLE_STEPS)).fetchone()[0]
+    return result, total
+
+
+def alerts_on(conn, version, limit=QUEUE_LIMIT, newest=False, offset=0):
+    """The alert dicts of alerts(), read on a connection the caller already holds."""
+    rows = conn.execute(ALERT_SQL_NEWEST if newest else ALERT_SQL,
+                        (version, version, *CONSOLE_STEPS, limit, offset)).fetchall()
     result = []
     for row in rows:
         alert = dict(zip(ALERT_FIELDS, row))
         alert["reasons"] = parse_reasons(alert["reasons"])
         alert["reason_groups"] = group_reasons(alert["reasons"])
         result.append(alert)
-    return result, total
+    return result
 
 
 def is_open_alert(db_path, prediction_id, version):

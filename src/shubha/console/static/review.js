@@ -12,6 +12,11 @@
       for (var i = 0; i < buttons.length; i += 1) { buttons[i].disabled = true; }
     }, 0);
   });
+  window.addEventListener("pageshow", function () {
+    // a back navigation may restore the page from the cache with the buttons still disabled
+    var buttons = form.querySelectorAll("button");
+    for (var i = 0; i < buttons.length; i += 1) { buttons[i].disabled = false; }
+  });
   document.addEventListener("keydown", function (event) {
     if (event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) { return; }
     var t = event.target;

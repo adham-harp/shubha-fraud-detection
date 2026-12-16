@@ -29,8 +29,6 @@
     <div><dt>Receiver</dt><dd>{{ alert.receiver }}: {{ '{:,.2f}'.format(alert.old_receiver) }} to {{ '{:,.2f}'.format(alert.new_receiver) }}</dd></div>
   </dl>
   {% if receiver_empty %}<p class="review-note">The receiver balances are 0 before and after. PaySim often records a receiver like this, so it is not proof of anything.</p>{% endif %}
-  {% for kind, items in alert.reason_groups %}<ul class="reasons {{ kind }}">{% for reason in items %}<li>{{ reason }}</li>{% endfor %}</ul>{% endfor %}
-  <p class="review-meta">Alert {{ alert.prediction_id }}, transaction {{ alert.transaction_id }}, step {{ alert.step }}. <a href="{{ url_for('casefile', prediction_id=alert.prediction_id, version=version) }}" id="review-case">Open the case file (O)</a></p>
   <form class="review-actions" method="post" action="{{ url_for('review_decision', prediction_id=alert.prediction_id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="version" value="{{ version }}">
@@ -39,6 +37,8 @@
     <button class="legit" id="review-legit" type="submit" name="decision" value="legitimate">Mark legitimate <kbd>L</kbd></button>
     <a class="button" id="review-skip" href="{{ url_for('review', version=version, i=next_position) }}">Skip <kbd>S</kbd></a>
   </form>
+  {% for kind, items in alert.reason_groups %}<ul class="reasons {{ kind }}">{% for reason in items %}<li>{{ reason }}</li>{% endfor %}</ul>{% endfor %}
+  <p class="review-meta">Alert {{ alert.prediction_id }}, transaction {{ alert.transaction_id }}, step {{ alert.step }}. <a href="{{ url_for('casefile', prediction_id=alert.prediction_id, version=version) }}" id="review-case">Open the case file (O)</a></p>
 </article>
 {% endif %}
 {% endblock %}

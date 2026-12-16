@@ -222,6 +222,6 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
             return redirect(url_for("queue", version=version, sort="new"))
         return redirect(url_for("queue", version=version))
 
-    review.register(app, db_path, needs_login, read_version, csrf_ok, error_page, save_decision)
+    review.register(app, db_path, needs_login, read_version, error_page, save_decision)
 
     return app

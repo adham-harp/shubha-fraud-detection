@@ -528,11 +528,10 @@ svg.chart .arrow-fill { fill: var(--ink); }
 .review-progress { margin: 0 0 1rem; color: var(--muted); max-width: 44rem; }
 .review-progress strong { color: var(--ink); }
 .review-card {
-  max-width: 44rem; margin: 0 auto 2rem 0; background: var(--surface); border: 1px solid var(--line);
+  max-width: 44rem; margin: 0 0 2rem 0; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius-card); padding: 1.5rem clamp(1rem, 4vw, 2rem) 1.75rem;
   box-shadow: 0 1px 2px rgba(18, 24, 38, .08), 0 12px 28px -14px rgba(18, 24, 38, .28);
 }
-@media (min-width: 56.01rem) { .review-card { margin-inline: auto; } .review-progress { margin-inline: auto; } }
 .review-kind { margin: 0; font: 600 1rem/1.3 var(--body); color: var(--muted); }
 .review-amount { margin: .1rem 0 .4rem; font: 800 2.99rem/1.05 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; }
 .review-prob { margin: 0; color: var(--muted); font-size: .9rem; max-width: 60ch; }
@@ -547,8 +546,8 @@ svg.chart .arrow-fill { fill: var(--ink); }
 .review-parties dt { color: var(--muted); }
 .review-parties dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .review-note { margin: .25rem 0 1rem; color: var(--muted); font-size: .9rem; max-width: 60ch; }
-.review-meta { margin: 1.25rem 0 1.25rem; color: var(--muted); font-size: .9rem; max-width: 60ch; }
-.review-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0; }
+.review-meta { margin: 1rem 0 0; color: var(--muted); font-size: .9rem; max-width: 60ch; }
+.review-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.25rem 0 0; }
 .review-actions button, .review-actions .button { flex: 1 1 9rem; }
 .review-actions button:disabled { opacity: .55; cursor: progress; }
 kbd { font: 700 .8125rem/1 var(--body); padding: .2rem .4rem; border: 1px solid currentColor; border-radius: var(--radius-control); opacity: .85; }

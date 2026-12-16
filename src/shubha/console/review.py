@@ -9,6 +9,7 @@ predictions log only).
 """
 import math
 import re
+from contextlib import closing
 
 from flask import get_flashed_messages, redirect, render_template, request, url_for
 
@@ -35,19 +36,20 @@ def drain_view(old, new):
 
 
 def alert_at(db_path, version, position):
-    """(alert dict or None, resolved position, number of open alerts). A position past the end wraps to 0."""
-    total = overview.totals(db_path, version)
-    open_count = max(total["alerts"] - total["decided"], 0)
-    if position >= 1 and position >= open_count:
-        position = 0
-    found, _ = queries.alerts(db_path, version, limit=1, offset=position)
-    if not found and position:
-        position = 0
-        found, _ = queries.alerts(db_path, version, limit=1, offset=0)
+    """(alert dict or None, resolved position, counts). A position past the end wraps to 0.
+
+    The counts and the alert row are read inside one read transaction, so they agree with each other."""
+    with closing(queries.connect(db_path)) as conn:
+        conn.execute("BEGIN")
+        total = overview.totals(db_path, version, conn=conn)
+        open_count = max(total["alerts"] - total["decided"], 0)
+        if position >= 1 and position >= open_count:
+            position = 0
+        found = queries.alerts_on(conn, version, limit=1, offset=position)
     return (found[0] if found else None), position, total
 
 
-def register(app, db_path, needs_login, read_version, csrf_ok, error_page, save_decision):
+def register(app, db_path, needs_login, read_version, error_page, save_decision):
     """Add GET /review and POST /review/<prediction_id>/decision (login required)."""
 
     @app.route("/review")
