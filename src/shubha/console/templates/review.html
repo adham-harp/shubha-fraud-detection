@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Review - Shubha console{% endblock %}
+{% block body %}
+<h1>Review</h1>
+{% for category, text in messages %}<p class="msg {{ category }}" role="status" aria-live="polite">{{ text }}</p>{% endfor %}
+{% if alert is none %}
+<div class="empty" id="review-empty">
+  <p>There is no open alert to review.</p>
+  <p class="links"><a class="button solid" href="{{ url_for('overview') }}">Overview</a><a class="button" href="{{ url_for('queue') }}">Alerts</a></p>
+</div>
+{% else %}
+<p class="review-progress" id="review-progress">Alerts decided: <strong>{{ counts.decided }}</strong> of {{ counts.alerts }}. Open: <strong>{{ open_count }}</strong>.</p>
+<article class="review-card" aria-labelledby="review-title">
+  <header>
+    <p class="review-kind" id="review-title">{{ alert.type }}</p>
+    <p class="review-amount">{{ '{:,.2f}'.format(alert.amount) }}</p>
+    <p class="review-prob">{{ '{:.1f}'.format(alert.probability * 100) }}% fraud probability. It is inflated because the model was trained on a sample with 6.2% fraud, and PaySim is synthetic.</p>
+  </header>
+  {% if drained is not none %}
+  <figure class="drain-strip">
+    <svg viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="Share of the sender balance that left: {{ drained }}%"><rect class="track" width="100" height="10"/><rect class="gone" width="{{ drained }}" height="10"/></svg>
+    <figcaption><strong>{{ drained }}%</strong> of the sender's balance left: {{ '{:,.2f}'.format(alert.old_sender) }} to {{ '{:,.2f}'.format(alert.new_sender) }}.</figcaption>
+  </figure>
+  {% else %}
+  <p class="review-note">The sender had no balance before, so no share can be drawn.</p>
+  {% endif %}
+  <dl class="review-parties">
+    <div><dt>Sender</dt><dd>{{ alert.sender }}</dd></div>
+    <div><dt>Receiver</dt><dd>{{ alert.receiver }}: {{ '{:,.2f}'.format(alert.old_receiver) }} to {{ '{:,.2f}'.format(alert.new_receiver) }}</dd></div>
+  </dl>
+  {% if receiver_empty %}<p class="review-note">The receiver balances are 0 before and after. PaySim often records a receiver like this, so it is not proof of anything.</p>{% endif %}
+  {% for kind, items in alert.reason_groups %}<ul class="reasons {{ kind }}">{% for reason in items %}<li>{{ reason }}</li>{% endfor %}</ul>{% endfor %}
+  <p class="review-meta">Alert {{ alert.prediction_id }}, transaction {{ alert.transaction_id }}, step {{ alert.step }}. <a href="{{ url_for('casefile', prediction_id=alert.prediction_id, version=version) }}" id="review-case">Open the case file (O)</a></p>
+  <form class="review-actions" method="post" action="{{ url_for('review_decision', prediction_id=alert.prediction_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="version" value="{{ version }}">
+    <input type="hidden" name="i" value="{{ position }}">
+    <button class="fraud" id="review-fraud" type="submit" name="decision" value="fraud">Confirm fraud <kbd>F</kbd></button>
+    <button class="legit" id="review-legit" type="submit" name="decision" value="legitimate">Mark legitimate <kbd>L</kbd></button>
+    <a class="button" id="review-skip" href="{{ url_for('review', version=version, i=next_position) }}">Skip <kbd>S</kbd></a>
+  </form>
+</article>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='review.js') }}" defer></script>{% endblock %}
