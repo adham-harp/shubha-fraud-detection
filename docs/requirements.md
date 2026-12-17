@@ -36,6 +36,7 @@ PaySim (Kaggle `ealaxi/paysim1`): about 6.36 million simulated mobile-money tran
 | FR11 | Statistics page: distribution fit, confidence intervals and hypothesis test results with their interpretation |
 | FR12 | About page: how the model works, its limits, and the fact that the data is synthetic. Shortened on 2026-12-17 to three paragraphs without numbers or a diagram |
 | FR13 | Every prediction is logged with the model name and version |
+| FR14 | Investigation page (a decision aid, opened from the case file): for one open alert it shows numbered evidence from the console range only (stored reasons, sender and receiver history, earlier alerts on the accounts, share of the balance that left, similar earlier transactions, the stored probability), a points tally and a suggestion (fraud, legitimate or needs a person) with a stated confidence. It writes nothing; the analyst decides in the queue. The points are design choices, not validated, and no accuracy is claimed |
 
 FR8 to FR10 are the "triage" features. FR6, FR7, FR11 and FR12 are the four pages required by the course.
 

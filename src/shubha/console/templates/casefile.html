@@ -54,6 +54,8 @@
 <p class="lead">{{ view.type }} of {{ '{:,.2f}'.format(view.amount) }} from {{ view.sender.name }} to {{ view.receiver.name }}, scored {{ view.percent }}% likely to be fraud by model version {{ view.version }}.</p>
 <p class="note">Only steps {{ first_step }} to {{ last_step }} of the database are counted below. PaySim is synthetic: in it most sending accounts appear once, while receiving accounts repeat much more often. The probability is inflated because the model was trained on a sample with 6.2% fraud.</p>
 
+<p class="links"><a class="button solid" href="{{ url_for('investigation', prediction_id=view.prediction_id, version=view.version) }}">Investigate this alert</a></p>
+
 <section class="case-summary" aria-labelledby="tx-title">
   <h2 id="tx-title">The transaction</h2>
   <dl class="facts-grid">
