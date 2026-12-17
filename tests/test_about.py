@@ -121,7 +121,8 @@ def test_navigation_lists_every_page_and_ends_with_the_try_and_about_links(clien
     html = client.get("/queue").get_data(as_text=True)
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", html, re.S).group(1)
     labels = re.findall(r"<span>([^<]+)</span></a>", nav)
-    assert labels == ["Review", "Alerts", "Overview", "Performance", "What-if", "Evidence", "Try it", "How it works"]
+    assert labels == ["Review", "Alerts", "Overview", "Performance", "What-if", "Real data", "Evidence", "Try it",
+                      "How it works"]
     assert 'href="/try"' in nav and 'href="/about"' in nav
 
 

@@ -16,10 +16,10 @@ from tests.test_console_overview import bars, figures
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
 CSS = (CONSOLE / "static" / "console.css").read_text(encoding="utf-8")
-PAGES = ["/review", "/overview", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about"]
+PAGES = ["/review", "/overview", "/queue", "/dashboard", "/threshold", "/real-data", "/statistics", "/try", "/about"]
 NAV_LABELS = {"/review": "Review", "/overview": "Overview", "/queue": "Alerts", "/dashboard": "Performance",
               "/threshold": "What-if",
-              "/statistics": "Evidence", "/try": "Try it", "/about": "How it works"}
+              "/real-data": "Real data", "/statistics": "Evidence", "/try": "Try it", "/about": "How it works"}
 
 
 @pytest.fixture(autouse=True)

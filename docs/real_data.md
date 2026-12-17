@@ -4,17 +4,18 @@ Shubha is one system with one model per dataset. PaySim has the Naive Bayes mode
 
 ## Status
 
-**The real-data check was run once on the full IEEE-CIS training tables.** Results, all read from `experiments/runs.jsonl`:
+**Main result: the real-data check.** Results, all read from `experiments/runs.jsonl`:
 
 | Method | PR-AUC | ROC-AUC | Precision | Recall | F1 |
 |---|---|---|---|---|---|
 | Never fraud | 0.0348 | 0.5000 | none | 0.00% | 0.00% |
 | Naive Bayes (readable features) | 0.1286 | 0.7445 | 16.23% | 36.43% | 22.45% |
-| Gradient boosting (from scratch) | 0.5283 | 0.9067 | 49.45% | 49.95% | 49.70% |
+| Gradient boosting gbm-ieee-v1, 400 trees | 0.5283 | 0.9067 | 49.45% | 49.95% | 49.70% |
+| Gradient boosting gbm-ieee-v2, 732 trees (main) | 0.5355 | 0.9050 | 54.54% | 49.08% | 51.66% |
 
-The split is by time, 70/15/15: 413,378 training, 88,581 validation and 88,581 test rows. The test slice holds 3,083 fraud rows (3.48%). Gradient boosting (400 trees, depth 6; thresholds chosen on validation only, 0.1623) raised 1,540 true alarms and 1,574 false alarms, and missed 1,543 frauds. Looking only at the 1% of transactions with the highest scores, 86.91% of the alerts are fraud, and they cover 24.98% of all fraud. Naive Bayes on the same tables reaches a PR-AUC of 0.1286, so the stronger model, not the data, explains most of the gain over it. The test slice was scored once per method (`experiments/runs.jsonl`, lines `real-ieee-never`, `real-ieee-nb`, `real-ieee-gbm`).
+The split is by time, 70/15/15: 413,378 training, 88,581 validation and 88,581 test rows (590,540 in all). The test slice holds 3,083 fraud rows (3.48%). The main model (gbm-ieee-v2) was chosen by its validation PR-AUC (0.5946), never by the test result; its threshold (0.1823) also comes from validation data. On the test slice it raised 1,513 true alarms and 1,261 false alarms and missed 1,570 frauds. Looking only at the 1% of transactions with the highest scores, 87.47% of the alerts are fraud and they cover 25.14% of all fraud. Naive Bayes on the same tables reaches a PR-AUC of 0.1286, so the stronger model, not the data, explains most of the gain over it. The test slice was scored twice (one scoring per trained model version, `experiments/runs.jsonl`, lines `real-ieee-never`, `real-ieee-nb`, `real-ieee-gbm`).
 
-These numbers are far below the 99% recall seen on PaySim: PaySim is synthetic and its fraud is easy to see. They come from one data set (one processor, one period), one time split and one run, and they are not a promise for another bank. Because a throw-away script saw the same test slice before this pipeline was written, the result is not a fully clean test. The dashboard block "Real data check" shows the same lines from the log.
+These numbers are far below the 99% recall seen on PaySim: PaySim is synthetic and its fraud is easy to see. They come from one data set (one processor, one period) and one time split, and they are not a promise for another bank. A throw-away script saw the same test slice before this pipeline was written, and the slice was scored twice here (once per model version, the later versions only after changing the number of trees), so the result is not a fully clean test. The dashboard block "Real data check" shows the same lines from the log.
 
 ## What was built
 
@@ -67,3 +68,14 @@ python -m shubha.ai.train_real --dataset ieee-cis `
 It prints progress (every 10 trees) and then one line with the test PR-AUC and ROC-AUC. It writes `models\gbm_ieee_v1.json`, `models\gbm_ieee_v1.report.json` and three lines in `experiments\runs.jsonl` (`real-ieee-never`, `real-ieee-nb`, `real-ieee-gbm`). It refuses, with one sentence and without writing anything, when the model or report file already exists, when `--out` is inside `data\`, when an input is under `data\raw` or `data\processed` (PaySim files), when `--out` is not named `gbm_*.json`, when a required column (`TransactionID`, `TransactionDT`, `isFraud`) is missing or `TransactionID` repeats, and when the same `--version` was already scored on the same file (choose a new `--version`, or add `--allow-repeat` on purpose).
 
 Then start the console as usual and open **Performance**: the block "Real data check" shows the table. Runtime and memory have **not been measured on the real files**. After your run, please note how long it took and how much memory it used (Task Manager, Details tab) and tell the team. A `--allow-repeat` run is recorded as a repeat (`repeat: true`, not a first look), and the dashboard then shows a note that more than one set of runs is logged.
+
+## Data analysis page
+
+The console page **Real data** (`/real-data`, menu group Analysis) describes the IEEE-CIS tables: key figures, fraud rate by product type, card type, card network, device and e-mail domain, by hour and by day, by amount range, and the emptiest columns. It draws only a summary file that the project's own code writes:
+
+```
+python -m shubha.ai.real_analysis --transactions C:\ieee\train_transaction.csv --identity C:\ieee\train_identity.csv --out data\processed\real_analysis.json
+```
+
+The command reads the tables in chunks, refuses to overwrite an existing output file and describes only the first 85% of the time line (training and validation), so the test slice labels are not studied. The summary holds derived counts and rates, is not committed (it sits under `data/processed`) and is read by the console from `data/processed/real_analysis.json`. Without that file the page shows the command to run. Every number on the page comes from this file; the page recomputes nothing. The hour and day axes are relative because the origin of `TransactionDT` is unknown.
+

@@ -1,4 +1,4 @@
-# Presentation outline (demo day, Wed 23 Dec 2026)
+# Presentation outline (demo day, Mon 21 Dec 2026)
 
 Date: 2026-12-11. Status: draft for the team to discuss and edit.
 
