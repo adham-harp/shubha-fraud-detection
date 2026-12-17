@@ -1,265 +1,165 @@
 {% extends "base.html" %}
-{% from "_tabs.html" import perf_tabs %}
-{% block title %}Performance - Shubha console{% endblock %}
+{% block title %}Dashboard - Shubha console{% endblock %}
+{% macro hbars(c, label, desc) %}
+<div class="chart-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+<svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}">
+  <title>{{ label }}</title><desc>{{ desc }}</desc>
+  {% for t in c.ticks %}<line class="grid" x1="{{ t.x }}" x2="{{ t.x }}" y1="{{ c.top_y }}" y2="{{ c.axis_y }}"/>
+  <text class="tick" x="{{ t.x }}" y="{{ c.tick_y }}" text-anchor="middle">{{ t.text }}</text>{% endfor %}
+  {% for r in c.rows %}
+  <text class="label" x="{{ c.label_x }}" y="{{ r.text_y }}" text-anchor="end">{{ r.label }}</text>
+  <rect class="bar {{ r.cls }}" x="{{ c.left }}" y="{{ r.y }}" width="{{ r.width }}" height="{{ c.bar_h }}"><title>{{ r.label }}: {{ r.text }}{% if r.extra %} ({{ r.extra }}){% endif %}</title></rect>
+  <text class="value" x="{{ r.value_x }}" y="{{ r.text_y }}">{{ r.text }}</text>
+  {% endfor %}
+  {% if c.ref %}<line class="refline" x1="{{ c.ref.x }}" x2="{{ c.ref.x }}" y1="{{ c.top_y }}" y2="{{ c.axis_y }}"/>
+  <text class="tick" x="{{ c.ref.text_x }}" y="10" text-anchor="{{ c.ref.anchor }}">{{ c.ref.text }}</text>{% endif %}
+  <line class="axis" x1="{{ c.left }}" x2="{{ c.left }}" y1="{{ c.top_y }}" y2="{{ c.axis_y }}"/>
+</svg>
+</div>
+{% endmacro %}
+{% macro vbars(c, label, desc) %}
+<div class="chart-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+<svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}">
+  <title>{{ label }}</title><desc>{{ desc }}</desc>
+  <line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="10" y2="10"/>
+  <text class="tick" x="{{ c.left - 6 }}" y="14" text-anchor="end">{{ c.top_text }}</text>
+  <text class="tick" x="{{ c.left - 6 }}" y="{{ c.bottom }}" text-anchor="end">0%</text>
+  {% for b in c.bars %}<rect class="bar s1" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"><title>{{ b.label }}: {{ b.text }}</title></rect>{% endfor %}
+  {% if c.ref %}<line class="refline" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.ref.y }}" y2="{{ c.ref.y }}"/>
+  <text class="tick" x="{{ c.right }}" y="{{ c.ref.y }}" text-anchor="end" dy="-4">{{ c.ref.text }}</text>{% endif %}
+  <line class="axis" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.bottom }}" y2="{{ c.bottom }}"/>
+  <text class="tick" x="{{ c.left }}" y="{{ c.bottom + 16 }}">{{ c.first }}</text>
+  <text class="tick" x="{{ c.right }}" y="{{ c.bottom + 16 }}" text-anchor="end">{{ c.last }}</text>
+</svg>
+</div>
+{% endmacro %}
+{% macro numbers(caption, heads, rows, label) %}
+<details><summary>Show the numbers</summary>
+<div class="scroll" tabindex="0" role="region" aria-label="{{ label }}">
+<table><caption>{{ caption }}</caption><thead><tr>{% for h in heads %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+<tbody>{% for r in rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+</div>
+</details>
+{% endmacro %}
 {% block body %}
 <h1>Dashboard</h1>
-{{ perf_tabs('performance', version) }}
-<p class="lead">{{ lead }}</p>
-<p class="note">This page shows label counts: decisions you make after reading it are not independent of the labels and should not be used as training labels.
-The fraud rate chart counts real fraud per transaction type, so it uses the answer key; the other charts do not.
-The data is PaySim, which is synthetic, and the fraud in it almost always empties the sender's account.
-The funnel, the alerts over time, the fraud rates and the probabilities count only steps {{ first_step }} to {{ last_step }} of the database (the console range) and one model version{% if version %}: {{ version }}{% endif %}.
-Every chart has a table with the same numbers.</p>
+{% if view is none %}
+<section class="alert">
+  <h2>Not generated yet</h2>
+  <p>{{ empty_text }}</p>
+  <p>This page shows the real IEEE-CIS data and the models trained on it. The numbers are computed once by the project's own code and saved in a file the console reads. Create it from the project root with:</p>
+  <p><code>{{ command }}</code></p>
+  <p class="note">The command needs the saved model report and the data analysis (see docs/real_data.md). Reload this page afterwards.</p>
+</section>
+{% else %}
+<p class="lead">{{ d.headline }}</p>
+<section class="kpis" aria-label="Key figures">
+  {% for title, figure, sub in d.tiles %}
+  <div class="kpi"><p class="kpi-title">{{ title }}</p><p class="figure">{{ figure }}</p><p class="note">{{ sub }}</p></div>
+  {% endfor %}
+</section>
 
-<section class="panel">
-  <h2>How many transactions need a person?</h2>
-  {% if not version %}
-  <p>No predictions have been logged yet. Score some transactions first (see the README, "Console data").</p>
-  {% elif not funnel %}
-  <p>Model version {{ version }} has no scored transactions in steps {{ first_step }} to {{ last_step }} of this database yet.</p>
+<div class="dash-grid">
+<section class="chart-card" id="models">
+  <h2>Models compared</h2>
+  <p class="note">PR-AUC on the {{ d.shown }} slice. It runs from 0 (useless) to 1 (perfect); a system that never flags fraud scores about the fraud rate. Test slice scored: {{ 'yes' if d.scored else 'no' }}.</p>
+  {{ hbars(d.pr_bars, 'PR-AUC of each model on the ' ~ d.shown ~ ' slice', 'Horizontal bars from 0 to 1, one for each model; the table below has the same numbers.') }}
+  <div class="scroll" tabindex="0" role="region" aria-label="Models compared (same numbers as the chart)">
+  <table><caption>Models on the {{ d.shown }} slice</caption><thead><tr><th scope="col">Model</th><th scope="col">PR-AUC</th><th scope="col">ROC-AUC</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th><th scope="col">Alerts</th></tr></thead>
+  <tbody>{% for r in d.model_rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+  </div>
+  <p class="note">Model {{ d.main.version }}, feature set {{ d.main.feature_set }}, {{ d.main.features }} features. Rows: {{ d.rows_text.train }} train, {{ d.rows_text.validation }} validation, {{ d.rows_text.test }} test{% if d.test_fraud_text %} ({{ d.test_fraud_text }} fraud){% endif %}.</p>
+</section>
+
+<section class="chart-card" id="what-if">
+  <h2>What-if threshold</h2>
+  <p class="note">Move the threshold and see what the model would do on the {{ d.slice_name }} slice: a lower threshold raises more alerts and misses less fraud; a higher one raises fewer alerts and wastes less analyst time. The numbers are saved in the file, not recalculated.</p>
+  {% if d.pr is none %}
+  <p class="msg">No threshold curve is saved in the file.</p>
   {% else %}
-  <p class="swipe">Swipe sideways to see the whole chart; the table has every number.</p>
-  <div class="chart-scroll" tabindex="0" role="region" aria-label="Workload funnel chart">
-  <svg class="chart" viewBox="0 0 {{ funnel.width }} {{ funnel.height }}" role="img" aria-labelledby="c4-title c4-desc">
-    <title id="c4-title">Workload funnel, model version {{ version }}</title>
-    <desc id="c4-desc">Horizontal bars on one scale from zero: {{ funnel.summary }}.</desc>
-    <line class="axis" x1="{{ funnel.left }}" x2="{{ funnel.left }}" y1="0" y2="{{ funnel.base_y }}"/>
-    {% for r in funnel.rows %}
-    <text class="label" x="{{ funnel.label_x }}" y="{{ r.label_y }}" text-anchor="end">{{ r.label }}</text>
-    <rect class="bar {{ r.cls }}" x="{{ funnel.left }}" y="{{ r.y }}" width="{{ r.width }}" height="{{ r.height }}"/>
-    <text class="value" x="{{ funnel.value_x }}" y="{{ r.count_y }}">{{ r.count_text }}</text>
-    <text class="tick" x="{{ funnel.value_x }}" y="{{ r.ratio_y }}">{{ r.ratio }}</text>
-    {% endfor %}
+  <form method="get" action="{{ url_for('dashboard') }}#what-if" class="whatif">
+    <input type="hidden" name="slice" value="{{ d.slice_name }}">
+    <label for="whatif-i">Threshold position (0 = lowest, {{ d.last_index }} = highest): <strong>{{ d.chosen.threshold }}</strong></label>
+    <input id="whatif-i" type="range" name="i" min="0" max="{{ d.last_index }}" step="1" value="{{ d.index }}">
+    <button type="submit">Show</button>
+  </form>
+  <p class="tabs-line">Slice:
+    {% if d.slice_name == 'validation' %}<strong>validation</strong>{% else %}<a href="{{ url_for('dashboard', slice='validation', i=d.index, _anchor='what-if') }}">validation</a>{% endif %}
+    {% if d.has_test %} | {% if d.slice_name == 'test' %}<strong>test</strong>{% else %}<a href="{{ url_for('dashboard', slice='test', i=d.index, _anchor='what-if') }}">test</a>{% endif %}{% endif %}
+  </p>
+  <dl class="figures-row">
+    <div><dt>Alerts</dt><dd>{{ d.chosen.alerts }}</dd></div>
+    <div><dt>True alarms</dt><dd>{{ d.chosen.tp }}</dd></div>
+    <div><dt>False alarms</dt><dd>{{ d.chosen.fp }}</dd></div>
+    <div><dt>Missed fraud</dt><dd>{{ d.chosen.fn }}</dd></div>
+    <div><dt>Precision</dt><dd>{{ d.chosen.precision }}</dd></div>
+    <div><dt>Recall</dt><dd>{{ d.chosen.recall }}</dd></div>
+    <div><dt>F1</dt><dd>{{ d.chosen.f1 }}</dd></div>
+  </dl>
+  {% set c = d.pr %}
+  <div class="chart-scroll" tabindex="0" role="region" aria-label="Precision against recall, {{ d.slice_name }} slice">
+  <svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="Precision against recall, {{ d.slice_name }} slice">
+    <title>Precision against recall, {{ d.slice_name }} slice</title><desc>A line through every saved threshold; the chosen threshold is marked. The table below has the same numbers.</desc>
+    {% for t in c.ticks %}<line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+    <text class="tick" x="{{ c.left - 6 }}" y="{{ t.y }}" text-anchor="end" dy="4">{{ t.v }}</text>
+    <text class="tick" x="{{ t.x }}" y="{{ c.bottom + 16 }}" text-anchor="middle">{{ t.v }}</text>{% endfor %}
+    <line class="axis" x1="{{ c.left }}" x2="{{ c.left }}" y1="{{ c.top }}" y2="{{ c.bottom }}"/>
+    <line class="axis" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.bottom }}" y2="{{ c.bottom }}"/>
+    <text class="tick" x="{{ c.x_title_x }}" y="{{ c.x_title_y }}" text-anchor="middle">Recall (share of fraud found)</text>
+    <text class="tick" x="14" y="{{ c.y_title_y }}" text-anchor="middle" transform="rotate(-90 14 {{ c.y_title_y }})">Precision (share of alerts that are fraud)</text>
+    {% if c.line %}<polyline class="prline" points="{{ c.line }}"/>{% endif %}
+    {% for p in c.points %}<circle class="pt" cx="{{ p.x }}" cy="{{ p.y }}" r="2.5"><title>{{ p.title }}</title></circle>{% endfor %}
+    {% if c.mark %}<circle class="mark" cx="{{ c.mark.x }}" cy="{{ c.mark.y }}" r="6"><title>{{ c.mark.title }}</title></circle>
+    <text class="value" x="{{ c.mark.text_x }}" y="{{ c.mark.text_y }}" text-anchor="{{ c.mark.anchor }}">{{ c.mark.text }}</text>{% endif %}
   </svg>
   </div>
-  <p class="note">All bars share one linear scale that starts at zero, so a small step is a thin bar: read its count at the right.
-  Confirmed fraud means the analyst chose "Confirm fraud"; it is not the answer key.</p>
-  <div class="scroll" tabindex="0" role="region" aria-label="Workload funnel (same numbers as the chart)">
-  <table>
-    <caption>Workload funnel (same numbers as the chart)</caption>
-    <thead><tr><th>Step</th><th>Count</th><th>Share of the step before</th><th>Share of scored</th></tr></thead>
-    <tbody>
-    {% for r in funnel.rows %}
-    <tr><td>{{ r.long }}</td><td>{{ r.count_text }}</td><td>{{ r.of_previous }}</td><td>{{ r.of_scored }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
+  {% if not c.mark %}<p class="note">At this threshold there is no alert, so precision is not defined and no point is drawn.</p>{% endif %}
+  {{ numbers('Every saved threshold, ' ~ d.slice_name ~ ' slice', ['Threshold', 'Alerts', 'True alarms', 'False alarms', 'Missed fraud', 'Precision', 'Recall', 'F1'], d.curve_table, 'Threshold table (same numbers as the chart)') }}
   {% endif %}
 </section>
+</div>
 
-<section class="panel">
-  <h2>How does the model compare with the simple rules?</h2>
-  {% if not final %}
-  <p>No usable final test result for {{ model_label }} is logged. This chart reads the held-out run named final-test-nb-v3 from the experiment log
-  (experiments/runs.jsonl, or the file set in SHUBHA_RUNS_LOG); that file is missing, empty or has no valid run of that name and range.
-  The page never recomputes it.</p>
-  {% else %}
-  {% if demo_mode %}<p class="note">Demo mode: the panel "How does the model compare with the simple rules?" shows the logged results of the real PaySim evaluation, not results on the invented demo data.</p>{% endif %}
-  <p class="finding">{{ final_finding }}</p>
-  <p class="note">Held-out range (steps 251 to 743), {{ final.positives }} fraud cases. "Never fraud" is a baseline that raises no alert.
-  It is derived from the logged fraud count (no alert: no true positive, no false alarm, recall 0, F1 0); its precision is undefined (n/a), not 0.</p>
-  <p class="swipe">Swipe sideways to see the whole chart; the table has every number.</p>
-  <div class="chart-scroll" tabindex="0" role="region" aria-label="Precision, recall and F1 chart">
-  <svg class="chart" viewBox="0 0 {{ final.width }} {{ final.height }}" role="img" aria-labelledby="c3-title c3-desc">
-    <title id="c3-title">Precision, recall and F1 of {{ final.names | join(', ') }} on the held-out range</title>
-    <desc id="c3-desc">Grouped horizontal bars from 0% to 100%:
-      {% for row in final.table %}{{ row.name }}: precision {{ row.cells[0] }}, recall {{ row.cells[1] }}, F1 {{ row.cells[2] }}{% if not loop.last %}; {% endif %}{% endfor %}.</desc>
-    {% for t in final.ticks %}<line class="grid" x1="{{ t.x }}" x2="{{ t.x }}" y1="0" y2="{{ final.axis_y }}"/>
-    <text class="tick" x="{{ t.x }}" y="{{ final.label_y }}" text-anchor="middle">{{ t.text }}</text>{% endfor %}
-    {% for g in final.groups %}
-    <text class="label group" x="0" y="{{ g.y }}">{{ g.label }}</text>
-    {% for b in g.bars %}<text class="label" x="{{ final.label_x }}" y="{{ b.name_y }}" text-anchor="end">{{ b.name }}</text>
-    {% if b.draw %}<rect class="bar {{ b.cls }}" x="{{ final.left }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% endif %}
-    <text class="value" x="{{ b.text_x }}" y="{{ b.name_y }}">{{ b.text }}</text>
-    {% endfor %}
-    {% endfor %}
-    <line class="axis" x1="{{ final.left }}" x2="{{ final.left }}" y1="0" y2="{{ final.axis_y }}"/>
-  </svg>
-  </div>
-  <div class="scroll" tabindex="0" role="region" aria-label="Data table">
-  <table>
-    <caption>{{ model_label }} against the baselines, held-out range (same numbers as the chart)</caption>
-    <thead><tr><th>System</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
-    <tbody>
-    {% for row in final.table %}
-    <tr><td>{{ row.name }}</td><td>{{ row.cells[0] }}</td><td>{{ row.cells[1] }}</td><td>{{ row.cells[2] }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% if other %}
-  <div class="scroll" tabindex="0" role="region" aria-label="Data table">
-  <table>
-    <caption>The same systems on all steps (1 to 743), logged earlier ({{ other.positives }} fraud cases)</caption>
-    <thead><tr><th>System</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
-    <tbody>
-    {% for row in other.table %}
-    <tr><td>{{ row.name }}</td><td>{{ row.cells[0] }}</td><td>{{ row.cells[1] }}</td><td>{{ row.cells[2] }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
-  <p class="note">Logged on {{ date }}, not recomputed by this page. The data is synthetic (PaySim).
-  The held-out range has been scored three times: nb-v1 and nb-v2 in Phase 1, and nb-v3 after the feature search.
-  The nb-v3 features were chosen on training data only, but after the nb-v1 test results were known, so the held-out range is not fully untouched for nb-v3.
-  No further model may be scored on it. A precision of 100% on synthetic data does not mean the system is perfect: it means no false alarm in this synthetic set,
-  where fraud almost always empties the sender's account, and real fraud will look different.</p>
-  {% endif %}
+<h2 class="section-title">The data</h2>
+<p class="note">IEEE-CIS is real, anonymised card-not-present payment data from one processor. These charts describe only the first {{ (view.analysis.share * 100) | round | int }}% of the time line (training and validation); the last 15% is the test slice and is not studied here. The line in each rate chart is the overall fraud rate, {{ d.data.overall }}.</p>
+<section class="says">
+  <h3>What the data says</h3>
+  <ul class="prose">{% for f in d.data.findings %}<li>{{ f }}</li>{% endfor %}</ul>
 </section>
-
-<section class="panel" id="real-data">
-  <h2>Real data check</h2>
-  <p class="note">A separate check on IEEE-CIS, a real but anonymised e-commerce data set from one payment processor. It is a different data set and a different kind of model from the PaySim panel above, so the two are never drawn together and their numbers must not be compared. It was run offline, on a single time-ordered split, and was not tuned on the test slice.</p>
-  {% if not real %}
-  <p class="finding">{{ real_not_run }}</p>
-  {% else %}
-  <p class="note">Test slice, the last part in time: {{ real.test_rows }} transactions, {{ real.test_fraud }} of them fraud. Logged by train_real, not recomputed by this page. A value that cannot be worked out is shown as not available. PR-AUC is average precision; the top one percent columns are for the one percent of transactions with the highest scores.</p>
-  {% if real.several %}<p class="note">{{ real_several }}</p>{% endif %}
-  <div class="scroll" tabindex="0" role="region" aria-label="Real data check table">
-  <table>
-    <caption>IEEE-CIS test slice, one row per system (a table only, no chart)</caption>
-    <thead><tr><th>System</th><th>Fraud rate</th><th>PR-AUC</th><th>ROC-AUC</th><th>Precision at threshold</th><th>Recall at threshold</th><th>F1</th><th>Alerts</th><th>Top one percent precision</th><th>Top one percent recall</th></tr></thead>
-    <tbody>
-    {% for row in real.rows %}
-    <tr><td>{{ row.name }}</td><td>{{ row.fraud_rate }}</td><td>{{ row.cells[0] }}</td><td>{{ row.cells[1] }}</td><td>{{ row.cells[2] }}</td><td>{{ row.cells[3] }}</td><td>{{ row.cells[4] }}</td><td>{{ row.alerts }}</td><td>{{ row.cells[5] }}</td><td>{{ row.cells[6] }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
+<div class="dash-grid">
+{% for g in d.data.group_charts %}
+<section class="chart-card">
+  <h3>Fraud rate by {{ g.title | lower }}</h3>
+  <p class="note">Groups with fewer than 200 rows are left out.</p>
+  {{ hbars(g.chart, 'Fraud rate by ' ~ g.title, 'Horizontal bars of the fraud rate for each value of ' ~ g.title ~ ', with the overall rate as a line; the table below has the same numbers.') }}
+  {{ numbers(g.title, ['Value', 'Rows', 'Fraud rate'], d.data.group_tables[g.key], g.title ~ ' (same numbers as the chart)') }}
 </section>
-
-<section class="panel">
-  <h2>When do the alerts happen?</h2>
-  {% if not version %}
-  <p>No predictions have been logged yet.</p>
-  {% elif timeline.empty %}
-  <p>Model version {{ version }} has no scored transactions in steps {{ first_step }} to {{ last_step }} of this database yet.</p>
-  {% else %}
-  {% if time_finding %}<p class="finding">{{ time_finding }}</p>{% endif %}
-  <p class="swipe">Swipe sideways to see the whole chart; the table has every number.</p>
-  <div class="chart-scroll" tabindex="0" role="region" aria-label="Scored transactions and alerts per step chart">
-  <svg class="chart" viewBox="0 0 {{ timeline.width }} {{ timeline.height }}" role="img" aria-labelledby="c5-title c5-desc">
-    <title id="c5-title">Scored transactions and alerts per step, model version {{ version }}</title>
-    <desc id="c5-desc">Two aligned bar charts over steps {{ timeline.first }} to {{ timeline.last }}: {{ timeline.summary }}. The exact numbers are in the table.</desc>
-    {% for p in timeline.panels %}
-    <text class="label group" x="{{ timeline.left }}" y="{{ p.title_y }}">{{ p.title }}</text>
-    <text class="tick" x="{{ timeline.note_x }}" y="{{ p.title_y }}" text-anchor="end">{{ p.note }}</text>
-    <line class="grid" x1="{{ timeline.left }}" x2="{{ timeline.right }}" y1="{{ p.top }}" y2="{{ p.top }}"/>
-    <text class="tick" x="{{ timeline.label_x }}" y="{{ p.max_y }}" text-anchor="end">{{ p.max_text }}</text>
-    <text class="tick" x="{{ timeline.label_x }}" y="{{ p.bottom }}" text-anchor="end">0</text>
-    {% for b in p.bars %}<rect class="bar {{ p.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% endfor %}
-    <line class="axis" x1="{{ timeline.left }}" x2="{{ timeline.right }}" y1="{{ p.bottom }}" y2="{{ p.bottom }}"/>
-    {% endfor %}
-    {% for t in timeline.ticks %}<text class="tick" x="{{ t.x }}" y="{{ timeline.tick_y }}" text-anchor="middle">{{ t.text }}</text>{% endfor %}
-    <text class="tick" x="{{ timeline.left }}" y="{{ timeline.title_y }}">Step (one step is one hour of PaySim time)</text>
-  </svg>
-  </div>
-  <p class="note">Each panel has its own vertical scale, which starts at zero. A step with no scored transaction has no bar.
-  Counts are one prediction per transaction (its latest), for the console range only.</p>
-  <details class="table-toggle">
-    <summary>Show the numbers for each step ({{ timeline.steps }} steps)</summary>
-  <div class="scroll" tabindex="0" role="region" aria-label="Scored transactions and alerts per step (same numbers as the chart)">
-  <table>
-    <caption>Scored transactions and alerts per step (same numbers as the chart)</caption>
-    <thead><tr><th>Step</th><th>Scored</th><th>Alerts</th></tr></thead>
-    <tbody>
-    {% for r in timeline.table %}
-    <tr><td>{{ r.step }}</td><td>{{ r.scored }}</td><td>{{ r.alerts }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  </details>
-  {% endif %}
+{% endfor %}
+<section class="chart-card">
+  <h3>Fraud rate by hour of the day</h3>
+  <p class="note">The clock starts at an unknown moment, so the hours are relative. {{ d.data.hour_note }}</p>
+  {{ vbars(d.data.hours, 'Fraud rate by hour of the day', 'Vertical bars, one for each of the 24 hours, with the overall rate as a line.') }}
+  {{ numbers('Hours', ['Hour', 'Fraud rate'], d.data.hour_table, 'Hours (same numbers as the chart)') }}
 </section>
-
-<section class="panel">
-  <h2>Which transaction types are fraud?</h2>
-  {% if not version %}
-  <p>No predictions have been logged yet. Score some transactions first (see the README, "Console data").</p>
-  {% elif rates.empty %}
-  <p>Model version {{ version }} has no scored transactions with a known label in steps {{ first_step }} to {{ last_step }} of this database yet.</p>
-  {% else %}
-  {% if rate_finding %}<p class="finding">{{ rate_finding }}</p>{% endif %}
-  <p class="note">Share of the scored transactions that are real fraud: the dot is the rate and the thin line its 95% Wilson interval. {{ rates.fraud }} fraud cases among {{ rates.rows }} scored transactions.
-  A type with no scored transaction is not listed. A rate from only a few fraud cases is very uncertain: look at the interval.
-  {% if rates.more %}Only the {{ rates.bars | length }} most frequent types are shown.{% endif %}</p>
-  <p class="swipe">Swipe sideways to see the whole chart; the table has every number.</p>
-  <div class="chart-scroll" tabindex="0" role="region" aria-label="Fraud rate by transaction type chart">
-  <svg class="chart" viewBox="0 0 {{ rates.width }} {{ rates.height }}" role="img" aria-labelledby="c1-title c1-desc">
-    <title id="c1-title">Fraud rate by transaction type, model version {{ version }}</title>
-    <desc id="c1-desc">Dots with an interval, one per transaction type:
-      {% for b in rates.bars %}{{ b.name }} {{ b.rate }} ({{ b.fraud }} of {{ b.rows }}, 95% interval {{ b.interval }}){% if not loop.last %}; {% endif %}{% endfor %}.</desc>
-    {% for t in rates.ticks %}<line class="grid" x1="{{ t.x }}" x2="{{ t.x }}" y1="0" y2="{{ rates.axis_y }}"/>
-    <text class="tick" x="{{ t.x }}" y="{{ rates.label_y }}" text-anchor="middle">{{ t.text }}</text>{% endfor %}
-    <line class="axis" x1="{{ rates.left }}" x2="{{ rates.plot_right }}" y1="{{ rates.axis_y }}" y2="{{ rates.axis_y }}"/>
-    {% for b in rates.bars %}
-    <text class="label" x="{{ rates.left - 8 }}" y="{{ b.label_y }}" text-anchor="end">{{ b.label }}</text>
-    <line class="guide" x1="{{ rates.left }}" x2="{{ rates.plot_right }}" y1="{{ b.mid }}" y2="{{ b.mid }}"/>
-    <line class="whisker" x1="{{ b.lo }}" x2="{{ b.hi }}" y1="{{ b.mid }}" y2="{{ b.mid }}"/>
-    <line class="whisker" x1="{{ b.lo }}" x2="{{ b.lo }}" y1="{{ b.cap_top }}" y2="{{ b.cap_bottom }}"/>
-    <line class="whisker" x1="{{ b.hi }}" x2="{{ b.hi }}" y1="{{ b.cap_top }}" y2="{{ b.cap_bottom }}"/>
-    <circle class="dot s1" cx="{{ b.cx }}" cy="{{ b.cy }}" r="5"/>
-    <text class="value" x="{{ rates.value_x }}" y="{{ b.label_y }}">{{ b.value }}</text>
-    {% endfor %}
-    <text class="tick" x="{{ rates.left }}" y="{{ rates.title_y }}">Fraud rate (axis starts at 0)</text>
-  </svg>
-  </div>
-  <div class="scroll" tabindex="0" role="region" aria-label="Fraud rate by transaction type (same numbers as the chart)">
-  <table>
-    <caption>Fraud rate by transaction type (same numbers as the chart)</caption>
-    <thead><tr><th>Transaction type</th><th>Scored transactions</th><th>Real fraud</th><th>Fraud rate</th><th>95% interval</th></tr></thead>
-    <tbody>
-    {% for b in rates.bars %}
-    <tr><td>{{ b.name }}</td><td>{{ b.rows }}</td><td>{{ b.fraud }}</td><td>{{ b.rate }}</td><td>{{ b.interval }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
+<section class="chart-card">
+  <h3>Fraud rate by day</h3>
+  <p class="note">One bar for each day of the analysed period.</p>
+  {{ vbars(d.data.days, 'Fraud rate by day', 'Vertical bars, one for each day of the analysed period, with the overall rate as a line.') }}
+  {{ numbers('Days', ['Day', 'Fraud rate'], d.data.day_table, 'Days (same numbers as the chart)') }}
 </section>
-
-<section class="panel">
-  <h2>What probabilities does the model give?</h2>
-  {% if not version %}
-  <p>No predictions have been logged yet.</p>
-  {% elif hist.empty %}
-  <p>Model version {{ version }} has no logged probabilities for stored transactions in steps {{ first_step }} to {{ last_step }} yet.</p>
-  {% else %}
-  <p class="finding">{{ hist.ends }} of {{ hist.total }} scored transactions ({{ hist.ends_share }}) got a probability below 0.30 or at least 0.95; only {{ hist.between }} ({{ hist.between_share }}) landed in between.
-  {% if hist.binary %}On PaySim the model is almost binary: it either sees an emptied account and is sure, or it does not and is not.{% else %}On this slice a share of the probabilities is graded, not only high or low.{% endif %}</p>
-  <p class="note">{{ hist.total }} scored transactions of model version {{ version }}, grouped by the fraud probability that was logged (20 bins of width 0.05).
-  Each transaction counts once, with its latest prediction. The bars use a straight scale from 0: a bin with only a few transactions is drawn as a thin line (at least 2 pixels), so read its exact count in the table.
-  The probabilities are inflated because the model was trained on a sample with 6.2% fraud, so use them to rank alerts, not as a chance of fraud.</p>
-  <p class="swipe">Swipe sideways to see the whole chart; the table has every number.</p>
-  <div class="chart-scroll" tabindex="0" role="region" aria-label="Fraud probabilities chart">
-  <svg class="chart" viewBox="0 0 {{ hist.width }} {{ hist.height }}" role="img" aria-labelledby="c2-title c2-desc">
-    <title id="c2-title">Histogram of logged fraud probabilities, model version {{ version }}</title>
-    <desc id="c2-desc">{{ hist.total }} scored transactions in 20 equal bins from 0 to 1:
-      {% for r in hist.rows %}{{ r.range }}: {{ r.count }}{% if not loop.last %}; {% endif %}{% endfor %}.</desc>
-    {% for t in hist.y_ticks %}<line class="grid" x1="{{ hist.left }}" x2="{{ hist.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
-    <text class="tick" x="{{ hist.left - 6 }}" y="{{ t.y }}" text-anchor="end">{{ t.text }}</text>{% endfor %}
-    {% for b in hist.bars %}{% if b.count %}<rect class="bar s1" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"/>{% endif %}{% endfor %}
-    <line class="axis" x1="{{ hist.left }}" x2="{{ hist.right }}" y1="{{ hist.bottom }}" y2="{{ hist.bottom }}"/>
-    {% for t in hist.x_ticks %}<text class="tick" x="{{ t.x }}" y="{{ hist.label_y }}" text-anchor="middle">{{ t.text }}</text>{% endfor %}
-    {% if hist.peak %}<text class="value" x="{{ hist.peak.x }}" y="{{ hist.peak.y }}" text-anchor="middle">{{ hist.peak.text }}</text>{% endif %}
-    <text class="tick" x="{{ hist.mid_x }}" y="{{ hist.title_y }}" text-anchor="middle">Fraud probability (number of transactions on the vertical axis)</text>
-  </svg>
-  </div>
-  <div class="scroll" tabindex="0" role="region" aria-label="Logged fraud probabilities (same numbers as the chart)">
-  <table>
-    <caption>Logged fraud probabilities (same numbers as the chart)</caption>
-    <thead><tr><th>Probability</th><th>Transactions</th></tr></thead>
-    <tbody>
-    {% for r in hist.rows %}
-    <tr><td>{{ r.range }}</td><td>{{ r.count }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
+<section class="chart-card">
+  <h3>Fraud rate by amount range</h3>
+  <p class="note">{{ d.data.amount_note }}</p>
+  {{ hbars(d.data.bands, 'Fraud rate by amount range', 'Horizontal bars of the fraud rate for each amount range, with the overall rate as a line.') }}
+  {{ numbers('Amount ranges', ['Range', 'Rows', 'Fraud rate'], d.data.band_table, 'Amount ranges (same numbers as the chart)') }}
+  {{ numbers('Amount percentiles', ['Percentile', 'Legitimate', 'Fraud'], d.data.quantile_rows, 'Amount percentiles') }}
 </section>
+<section class="chart-card">
+  <h3>Missing values</h3>
+  <p class="note">The 15 emptiest columns. {{ view.analysis.over_50 }} of {{ view.analysis.columns }} columns are more than half empty.</p>
+  {{ hbars(d.data.missing, 'Share of empty cells in the 15 emptiest columns', 'Horizontal bars on a 0 to 100% scale.') }}
+  {{ numbers('Emptiest columns', ['Column', 'Empty'], d.data.missing_table, 'Missing values (same numbers as the chart)') }}
+</section>
+</div>
+<p class="note">Limits: one processor, one period, anonymised columns. The numbers describe this sample, not another bank. The models were trained on the earlier 85% of the time line; the last 15% is the test slice. IEEE-CIS is a different data set from PaySim, whose performance numbers stay in the final report.</p>
+{% endif %}
 {% endblock %}

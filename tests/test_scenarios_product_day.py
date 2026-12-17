@@ -13,7 +13,7 @@ from contextlib import redirect_stdout
 import pytest
 
 from shubha import export_decisions
-from shubha.console import metrics, overview
+from shubha.console import overview, queries
 from tests.test_scenarios_product_helpers import (
     KEY,
     VERSION,
@@ -92,7 +92,7 @@ class Day:
 def day(template, tmp_path):
     db = copy_db(template, tmp_path, "day.db")
     runs = tmp_path / "runs.jsonl"
-    from tests.test_dashboard import GOOD_RUNS
+    from tests.dashboard_helpers import GOOD_RUNS
     runs.write_text(GOOD_RUNS + "\n", encoding="utf-8")
     with Served(real_api(db)) as api:
         app = make_console(db, api.url, runs_log=runs)
@@ -163,7 +163,7 @@ def test_a_decision_moves_every_number_by_exactly_one(day):
     after = check_agreement(snap)
     assert after == (before[0], before[1], before[2] + 1)
     assert snap["overview"]["fraud"] == 1 and snap["overview"]["legitimate"] == 0
-    assert snap["funnel"]["fraud"] == 1 and first not in snap["queue_ids"]
+    assert first not in snap["queue_ids"]
 
 
 def test_three_decisions_in_both_directions_keep_the_pages_in_step(day):
@@ -362,7 +362,7 @@ def test_the_export_never_holds_a_step_above_250_and_never_a_label(day, tmp_path
     rows = run_export(day, tmp_path)
     assert all(len(r) == 2 and r[1] in ("fraud", "legitimate") for r in rows[1:])
     steps = sql(day.db, "SELECT MAX(step) FROM transactions")[0][0]
-    assert steps <= metrics.CONSOLE_STEPS[1]
+    assert steps <= queries.CONSOLE_STEPS[1]
 
 
 def test_rescoring_after_a_decision_the_export_and_the_overview_disagree_by_design_of_the_slice(day, tmp_path):

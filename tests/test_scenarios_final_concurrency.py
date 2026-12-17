@@ -164,7 +164,6 @@ def test_the_same_input_scored_concurrently_gives_the_same_answer(day):
 
 
 def test_concurrent_scores_of_one_stored_transaction_all_log_but_the_page_counts_it_once(day):
-    from tests.test_scenarios_final_helpers import histogram_rows
     tid, step, kind, amount, sender, ob, nb, receiver, od, nd = sql(
         day.db, "SELECT t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, "
                 "t.new_balance_orig, r.account_name, t.old_balance_dest, t.new_balance_dest FROM transactions t "
@@ -173,11 +172,11 @@ def test_concurrent_scores_of_one_stored_transaction_all_log_but_the_page_counts
     body = {"step": step, "type": kind, "amount": amount, "nameOrig": sender, "oldbalanceOrg": ob,
             "newbalanceOrig": nb, "nameDest": receiver, "oldbalanceDest": od, "newbalanceDest": nd,
             "transaction_id": tid}
-    before = sum(c for _, c in histogram_rows(text(day.client, "/dashboard")))
+    before = day.client.get("/live.json").get_json()["scored"]
     results = run_parallel(lambda _: api_call(day.api_url, "/score", body), range(8), workers=8)
     assert [s for s, _ in results] == [200] * 8
     assert sql(day.db, "SELECT COUNT(*) FROM predictions_log WHERE transaction_id = ?", (tid,)) == [(9,)]
-    assert sum(c for _, c in histogram_rows(text(day.client, "/dashboard"))) == before
+    assert day.client.get("/live.json").get_json()["scored"] == before
 
 
 def test_concurrent_bad_requests_write_nothing(day):
@@ -191,7 +190,7 @@ def test_concurrent_bad_requests_write_nothing(day):
 
 # ------------------------------------------------------------------ reads while writing
 
-def test_dashboard_queue_and_threshold_reads_never_lock_the_api_out(day):
+def test_dashboard_queue_and_review_reads_never_lock_the_api_out(day):
     """Writers POST /score and /decisions while readers load the console pages with the read-only connection."""
     stop = threading.Event()
     problems, reads = [], []
@@ -208,7 +207,7 @@ def test_dashboard_queue_and_threshold_reads_never_lock_the_api_out(day):
                 return
 
     readers = [threading.Thread(target=reader, args=(p,), daemon=True)
-               for p in ("/dashboard", "/queue", "/threshold?t=0.9", "/dashboard", "/queue")]
+               for p in ("/dashboard", "/queue", "/review", "/dashboard", "/queue")]
     for t in readers:
         t.start()
     try:
@@ -272,7 +271,7 @@ def test_the_console_pages_serve_many_clients_at_once(day):
         client = make_console(day.db, day.api_url).test_client()
         login(client)
         return [client.get(p).status_code for p in
-                 ("/queue", "/dashboard", "/threshold", "/statistics", "/try")]
+                 ("/queue", "/dashboard", "/review", "/statistics", "/try")]
 
     results = run_parallel(visit, range(8), workers=8)
     assert all(codes == [200] * 5 for codes in results)

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from shubha.console import casefile, metrics, queries
+from shubha.console import casefile, queries
 from tests.test_console import BAD, SCHEMA, LiveApi, build_db, login, make_console
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -293,7 +293,7 @@ def test_the_empty_sentence_is_printed_exactly_when_both_roles_are_empty_checked
     for step, sender, receiver in extra:
         add_tx(path, step, sender, receiver)
     html = get(client, "/alerts/1")
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     with closing(sqlite3.connect(path)) as conn:
         for name, who in (("CS", "sender"), ("RX", "receiver")):
             counts = {}
@@ -488,7 +488,7 @@ def test_odd_account_names_render(tmp_path, name):
 def test_a_thousand_reasons_all_render(tmp_path):
     _, client = make(tmp_path, [{"p": 0.95, "reasons": [f"Rule: r{n}" for n in range(1000)]}])
     html = get(client, "/alerts/1")
-    assert html.count("<li>") == 1000 + 8
+    assert html.count("<li>") == 1000 + 6
 
 
 def test_reason_text_that_is_not_json_gives_a_page_without_reasons(tmp_path):
@@ -539,7 +539,7 @@ def test_a_held_out_prediction_never_appears_in_the_case_file_or_its_history(tmp
     not_found(client, f"/alerts/{pid}")
     html = get(client, "/alerts/1")
     assert "RXX" not in html and "CSX" not in html and "SHELD" not in html
-    assert all(row[0] <= metrics.CONSOLE_STEPS[1] for row in history_rows(html, "receiver"))
+    assert all(row[0] <= queries.CONSOLE_STEPS[1] for row in history_rows(html, "receiver"))
     # the last console step itself is shown
     add_tx(path, 250, "EDGE", "RX", amount=3.0)
     assert "EDGE" in get(client, "/alerts/1")
@@ -572,7 +572,7 @@ def plan(conn, sql, params):
 
 
 def test_the_case_query_finds_the_alert_by_key_and_the_newer_check_by_index(planned):
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     with closing(queries.connect(planned)) as conn:
         steps = plan(conn, casefile.CASE_SQL, (1, "nb-t1", first, last))
     joined = " | ".join(steps)
@@ -583,7 +583,7 @@ def test_the_case_query_finds_the_alert_by_key_and_the_newer_check_by_index(plan
 @pytest.mark.parametrize("direction, index", [(casefile.RECEIVER, "idx_tx_receiver"),
                                               (casefile.SENDER, "idx_tx_sender")])
 def test_the_history_queries_use_the_account_index_and_never_scan_the_table(planned, direction, index):
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     column, other = direction
     with closing(queries.connect(planned)) as conn:
         stats = " | ".join(plan(conn, casefile._stats_sql(column), (1, 1, first, last)))
@@ -675,7 +675,7 @@ def test_a_big_database_gives_the_receiver_history_with_the_right_numbers(big_db
 
 def test_the_big_database_plans_use_the_indices(big_db):
     path, alert = big_db
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     with closing(queries.connect(path)) as conn:
         text = " | ".join(plan(conn, casefile.CASE_SQL, (alert, "nb-t1", first, last)))
         history = " | ".join(plan(conn, casefile._latest_sql("receiver_id", "sender_id"),
@@ -686,7 +686,7 @@ def test_the_big_database_plans_use_the_indices(big_db):
 
 def test_all_four_history_queries_use_their_account_index_and_the_stats_ones_too(big_db):
     path, _ = big_db
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     with closing(queries.connect(path)) as conn:
         for column, other, index in (("receiver_id", "sender_id", "idx_tx_receiver"),
                                      ("sender_id", "receiver_id", "idx_tx_sender")):

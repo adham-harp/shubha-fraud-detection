@@ -56,11 +56,11 @@ python -m shubha.ai.train_real --dataset ieee-cis `
 
 It prints progress (every 10 trees) and then one line with the test PR-AUC and ROC-AUC. It writes `models\gbm_ieee_v1.json`, `models\gbm_ieee_v1.report.json` and three lines in `experiments\runs.jsonl` (`real-ieee-never`, `real-ieee-nb`, `real-ieee-gbm`). It refuses, with one sentence and without writing anything, when the model or report file already exists, when `--out` is inside `data\`, when an input is under `data\raw` or `data\processed` (PaySim files), when `--out` is not named `gbm_*.json`, when a required column (`TransactionID`, `TransactionDT`, `isFraud`) is missing or `TransactionID` repeats, and when the same `--version` was already scored on the same file (choose a new `--version`, or add `--allow-repeat` on purpose).
 
-Then start the console as usual and open **Performance**: the block "Real data check" shows the table. Runtime and memory have **not been measured on the real files**. After your run, please note how long it took and how much memory it used (Task Manager, Details tab) and tell the team. A `--allow-repeat` run is recorded as a repeat (`repeat: true`, not a first look), and the dashboard then shows a note that more than one set of runs is logged.
+Then build the dashboard file (see "Dashboard file and Power BI tables" below), start the console as usual and open **Dashboard**. Runtime and memory have **not been measured on the real files**. After your run, please note how long it took and how much memory it used (Task Manager, Details tab) and tell the team. A `--allow-repeat` run is recorded as a repeat (`repeat: true`, not a first look).
 
 ## Data analysis page
 
-The console page **Real data** (`/real-data`, menu group Analysis) describes the IEEE-CIS tables: key figures, fraud rate by product type, card type, card network, device and e-mail domain, by hour and by day, by amount range, and the emptiest columns. It draws only a summary file that the project's own code writes:
+The summary file feeds the console page **Dashboard** (`/dashboard`, menu group Analysis), which describes the IEEE-CIS tables: key figures, fraud rate by product type, card type, card network, device and e-mail domain, by hour and by day, by amount range, and the emptiest columns. It draws only a summary file that the project's own code writes:
 
 ```
 python -m shubha.ai.real_analysis --transactions C:\ieee\train_transaction.csv --identity C:\ieee\train_identity.csv --out data\processed\real_analysis.json
@@ -68,3 +68,17 @@ python -m shubha.ai.real_analysis --transactions C:\ieee\train_transaction.csv -
 
 The command reads the tables in chunks, refuses to overwrite an existing output file and describes only the first 85% of the time line (training and validation), so the test slice labels are not studied. The summary holds derived counts and rates, is not committed (it sits under `data/processed`) and is read by the console from `data/processed/real_analysis.json`. Without that file the page shows the command to run. Every number on the page comes from this file; the page recomputes nothing. The hour and day axes are relative because the origin of `TransactionDT` is unknown.
 
+
+## Dashboard file and Power BI tables
+
+```
+python -m shubha.ai.real_dashboard --report models\gbm_ieee_v3_final.report.json --analysis data\processed\real_analysis.json --out data\processed\real_dashboard.json --csv-dir powerbi\data
+```
+
+The command joins the model report and the analysis summary into one JSON file and refuses to overwrite it. It reads only those two files (each at most 20 MB, strict JSON), checks the required keys and, on a problem, prints a fixed sentence without echoing file content. A report from a validation-only run is accepted; its test parts are then empty (`null`).
+
+The file has these keys: `version` (1), `analysis` (the analysis summary, unchanged), `main_model` (`version`, `feature_set`, `threshold`, `best_iteration`, `rows`, `features` = number of features, `test_fraud`, `test_fraud_rate`, `test_scored`), `models` (three entries `name`, `validation`, `test`: Never fraud, Naive Bayes, Gradient boosting; the metrics are those of the report, NaN and infinity become `null`), `curve` (`grid`, `validation`, `test`) and `top_features` (an empty list, reserved).
+
+The training report holds `curves`: for a fixed grid of thresholds (0.01 to 0.9) plus the model's chosen threshold, the alerts, tp, fp, fn, precision, recall and F1 of the gradient boosting scores on the validation slice and, when the test slice was scored, on the test slice. The curves are descriptive. The threshold is chosen on validation only; the test curve is never used to choose anything. A report written before this change has no curves and is refused with a message to train again.
+
+With `--csv-dir` the command also writes nine UTF-8 tables with a header, a `.` decimal and no thousands separators (an empty cell means no value), for Power BI: `kpis.csv`, `models.csv`, `threshold_curve.csv`, `fraud_by_group.csv`, `fraud_by_hour.csv`, `fraud_by_day.csv`, `amount_bands.csv`, `missing_columns.csv`, `amount_quantiles.csv`. It refuses, before writing anything, when one of them already exists.

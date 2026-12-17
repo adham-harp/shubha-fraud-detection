@@ -367,6 +367,32 @@ def score_metrics(y, scores, threshold) -> dict:
     return out
 
 
+THRESHOLD_GRID = [0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+
+
+def curve_grid(threshold) -> list:
+    """The fixed grid plus the model's chosen threshold (rounded to 4 decimals), in order, without a duplicate."""
+    return sorted(set(THRESHOLD_GRID) | {round(float(threshold), 4)})
+
+
+def threshold_table(y, scores, grid) -> list:
+    """One descriptive row per threshold (alert = score >= threshold). Nothing is chosen from these rows."""
+    y = np.asarray(y).astype(bool)
+    scores = np.asarray(scores, dtype=np.float64)
+    total = int(y.sum())
+    rows = []
+    for t in grid:
+        alert = scores >= t
+        alerts = int(alert.sum())
+        tp = int((alert & y).sum())
+        precision = tp / alerts if alerts else None
+        recall = tp / total if total else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if precision and (precision + recall) > 0 else 0.0
+        rows.append({"threshold": float(t), "alerts": alerts, "tp": tp, "fp": alerts - tp, "fn": total - tp,
+                     "precision": precision, "recall": float(recall), "f1": float(f1)})
+    return rows
+
+
 def never_fraud_metrics(y) -> dict:
     """The do-nothing baseline: it raises no alert; PR-AUC equals the fraud rate and ROC-AUC is 0.5."""
     y = np.asarray(y)
@@ -582,6 +608,7 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
     gbm_val = model.predict_proba_array(matrix[va])
     model.threshold = float(best_f1_threshold(y_all[val].tolist(), gbm_val.tolist()))
 
+    grid = curve_grid(model.threshold)
     if validation_only:
         # a feature or parameter experiment: the test labels are never used and nothing is logged as a test look
         report = {
@@ -592,6 +619,7 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
             "results": {"never": {"validation": never_fraud_metrics(y_all[val])},
                         "nb": {"validation": score_metrics(y_all[val], nb_val, nb.threshold)},
                         "gbm": {"validation": score_metrics(y_all[val], gbm_val, model.threshold)}},
+            "curves": {"grid": grid, "validation": threshold_table(y_all[val], gbm_val, grid)},
             "notes": ["Validation only: the test slice was not scored and the run is not in the experiment log."],
         }
         tmp = Path(str(out) + ".tmp")
@@ -621,7 +649,9 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
         "features": names, "skipped_columns": skipped, "v_columns_kept": len(v_cols),
         "best_iteration": model.best_iteration, "gbm_params": gbm_params,
         "preprocessing": {"categories": categories, "amount_band_edges": edges},
-        "results": results,
+        "results": results, "feature_set": features,
+        "curves": {"grid": grid, "validation": threshold_table(y_all[val], gbm_val, grid),
+                   "test": threshold_table(y_all[test], gbm_test, grid)},
         "notes": ["Train, validation and test are consecutive in time; the origin of TransactionDT is unknown.",
                   "Thresholds and early stopping use the validation slice only.",
                   "This run scored the test slice once; it is marked as a repeat if --allow-repeat was used.",

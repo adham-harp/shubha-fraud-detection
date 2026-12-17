@@ -10,7 +10,7 @@ from contextlib import closing
 
 import pytest
 
-from shubha.console import metrics, overview
+from shubha.console import overview, queries
 from tests.test_console import LiveApi, build_db, login, make_console
 
 VERSION = "nb-t1"
@@ -181,7 +181,7 @@ def test_a_prediction_beyond_step_250_never_appears_in_the_counts_the_strip_or_t
 
 
 def test_the_last_step_of_the_console_range_is_included_and_the_next_is_not(tmp_path):
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     rows = [{"p": 0.97, "step": first}, {"p": 0.97, "step": last}, {"p": 0.97, "step": last + 1},
             {"p": 0.97, "step": first - 1}]
     path, _ = make(tmp_path, rows)

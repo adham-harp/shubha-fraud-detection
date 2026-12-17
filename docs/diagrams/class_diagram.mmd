@@ -73,11 +73,6 @@ classDiagram
         +alerts(db_path, version)
         +probability_histogram(...)
     }
-    class Metrics {
-        <<console/metrics.py>>
-        +counts(db_path, version, thresholds)
-        +type_counts(db_path, version)
-    }
     class SQLiteDatabase {
         <<5 tables, 3NF>>
         transaction_types
@@ -97,8 +92,6 @@ classDiagram
     ScoringApi --> SQLiteDatabase : writes predictions and decisions
     ConsoleApp --> PageModules : registers
     ConsoleApp --> Queries : reads
-    PageModules --> Metrics : label counts
     Queries --> SQLiteDatabase : read-only
-    Metrics --> SQLiteDatabase : read-only, two columns
     ConsoleApp ..> ScoringApi : HTTP only (POST /decisions)
     PageModules ..> ScoringApi : HTTP only (POST /score from Try the AI)

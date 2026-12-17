@@ -11,7 +11,7 @@ one role is empty the page says which one ("No other transactions as sender.").
 Rules kept here:
 - Only an open alert of the model version in the address (default: the newest version) opens: a FRAUD verdict that
   is the latest prediction of its transaction in that version, not decided yet, with a stored transaction in the
-  console range (metrics.CONSOLE_STEPS). Anything else gets the same fixed 404 page as a decision on a stale alert.
+  console range (queries.CONSOLE_STEPS). Anything else gets the same fixed 404 page as a decision on a stale alert.
 - Every query runs on the read-only connection of queries.py, which refuses the answer key, and takes its values
   through ? placeholders. History is limited to the console range too, so a held-out step never appears.
 - The history queries filter on one account column at a time (never an OR across sender and receiver) so that
@@ -23,7 +23,7 @@ from contextlib import closing
 
 from flask import abort, render_template, request
 
-from shubha.console import metrics, queries
+from shubha.console import queries
 
 MAX_ID = 2**63 - 1
 HISTORY_ROWS = 10
@@ -104,7 +104,7 @@ def history(conn, version, direction, account_id, transaction_id):
 
     direction is RECEIVER or SENDER. Only console-range steps count and the transaction being looked at is left out.
     """
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     column, other = direction
     count, total, first_step, last_step = conn.execute(
         _stats_sql(column), (account_id, transaction_id, first, last)).fetchone()
@@ -138,7 +138,7 @@ def account_history(conn, version, account_id, transaction_id, main):
 
 def case(db_path, prediction_id, version):
     """Everything the case file shows for one open alert of this version, or None when it is not one."""
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     with closing(queries.connect(db_path)) as conn:
         row = conn.execute(CASE_SQL, (prediction_id, version, first, last)).fetchone()
         if row is None:
@@ -174,4 +174,4 @@ def register(app, db_path, needs_login, error_page, not_found_text):
         if view is None:
             return error_page(404, not_found_text)
         return render_template("casefile.html", view=view, empty_sentence=EMPTY_SENTENCE,
-                               first_step=metrics.CONSOLE_STEPS[0], last_step=metrics.CONSOLE_STEPS[1])
+                               first_step=queries.CONSOLE_STEPS[0], last_step=queries.CONSOLE_STEPS[1])

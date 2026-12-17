@@ -304,7 +304,7 @@ def test_session_expiry_between_page_load_and_post_redirects_to_login_and_writes
 
 # ---------------------------------------------------------------- every page
 
-PAGES = ["/review", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/alerts/1"]
+PAGES = ["/review", "/queue", "/dashboard", "/statistics", "/try", "/alerts/1"]
 
 
 @pytest.fixture(scope="module")

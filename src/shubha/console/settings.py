@@ -8,9 +8,9 @@
                            (decisions would still be saved, but so could anyone who reaches that API).
   SHUBHA_CONSOLE_SECRET    signs the session cookie, 32+ characters
   SHUBHA_CONSOLE_PASSWORD  the analysts' shared password, 12+ characters
-  SHUBHA_RUNS_LOG          optional: the experiment log the dashboard reads, default experiments/runs.jsonl (relative to
-                           the working directory). A missing file is not an error: the dashboard then says that no
-                           results are logged. It must be a file path, not a folder.
+  SHUBHA_RUNS_LOG          optional: an experiment log path, default experiments/runs.jsonl. No page reads it any
+                           more (the Dashboard reads data/processed/real_dashboard.json); the setting is still
+                           checked so that an old start script keeps working. It must be a file path, not a folder.
   SHUBHA_CONSOLE_INSECURE_COOKIE=1  lets the session cookie travel over plain http (local development only)
   SHUBHA_DEMO              optional, 1 or 0 (default 0): 1 shows the banner "DEMO DATA - not PaySim" on every page
                            (set by the Docker demo, whose database holds invented rows)
@@ -21,13 +21,13 @@ from contextlib import closing
 from pathlib import Path
 
 from shubha.console.app import create_console
-from shubha.console.results import DEFAULT_RUNS_LOG
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, UsageError, check_api_url, make_opener, request_json
 
 DEFAULT_API_URL = "http://127.0.0.1:5000"
 MAX_PATH_CHARS = 4096
 MIN_KEY, MIN_SECRET, MIN_PASSWORD = 16, 32, 12
 NEEDED_TABLES = ("predictions_log", "transactions", "transaction_types", "accounts")
+DEFAULT_RUNS_LOG = "experiments/runs.jsonl"
 
 
 class ConfigError(RuntimeError):
