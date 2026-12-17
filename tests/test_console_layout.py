@@ -80,12 +80,6 @@ def test_the_pulse_strip_animation_only_runs_when_motion_is_welcome_and_is_not_t
     assert "animation" not in CSS.split("@media (prefers-reduced-motion: no-preference)")[0].replace("@keyframes", "")
 
 
-def test_the_overview_table_of_the_strip_sits_in_a_focusable_scroll_region():
-    text = (TEMPLATES / "overview.html").read_text(encoding="utf-8")
-    assert re.search(r'<div class="scroll" tabindex="0" role="region" aria-label="[^"]+">\s*<table>', text)
-    assert "<details class=\"table-toggle\">" in text
-
-
 def test_charts_use_text_of_at_least_12_px():
     sizes = [float(v) for v in re.findall(r"font: (\d+)px", block("svg.chart text"))]
     assert sizes and min(sizes) >= 12

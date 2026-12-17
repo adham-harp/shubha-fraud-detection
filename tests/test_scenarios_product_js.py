@@ -5,13 +5,13 @@ a database built here, and the figures, bars and table rows it draws are compare
 """
 import json
 import random
-import re
 import shutil
 
 import pytest
 
+from shubha.console import overview, queries
 from tests.test_console_live_js import answer, run
-from tests.test_scenarios_product_helpers import DbBuilder, body, console_client, fresh_cache, live, overview_figures
+from tests.test_scenarios_product_helpers import DbBuilder, console_client, fresh_cache, live, overview_figures
 
 
 @pytest.fixture(autouse=True)
@@ -31,14 +31,21 @@ def database(tmp_path, probabilities, alerts=()):
     return console_client(b.done(), tmp=tmp_path)
 
 
-def server_rows(html):
-    """[(position, step, percent, result)] of the table behind the pulse strip, newest first."""
-    return re.findall(r"<tr><td>(\d+)</td><td>(\d+)</td><td>([\d.]+%)</td><td>(Alert|No alert)</td></tr>", html)
+def server_view(client):
+    """What the server side (overview.overview_view, the helper behind Review, Performance and the sidebar) holds
+    for the newest version: the Overview page that used to render it was removed, live.js still mirrors it."""
+    db = client.application.shubha_db
+    return overview.overview_view(db, queries.newest_version(db))
 
 
-def server_bars(html):
-    strip = re.search(r'<svg class="pulse-svg".*?</svg>', html, re.S).group(0)
-    return re.findall(r'<rect class="(bar \w+)" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"', strip)
+def server_rows(view):
+    """[(position, step, percent, result)] of the strip's table, newest first."""
+    return [(str(r["position"]), str(r["step"]), r["percent"], "Alert" if r["alert"] else "No alert")
+            for r in view["table"]]
+
+
+def server_bars(view):
+    return [(f"bar {b['cls']}", b["x"], b["y"], b["width"], b["height"]) for b in view["bars"]]
 
 
 def drawn(tmp_path, client):
@@ -54,27 +61,18 @@ def test_the_script_draws_the_same_bars_rows_and_figures_as_the_server_for_three
     probabilities = [round(rng.random(), 3) for _ in range(40)] + [0.0, 1.0, 0.25, 0.6, 0.249, 0.599]
     alerts = {n for n, p in enumerate(probabilities) if p >= 0.9}
     client = database(tmp_path, probabilities, alerts)
-    html = body(client, "/overview")
+    view = server_view(client)
     out = drawn(tmp_path, client)
-    ov = overview_figures(html)
+    ov = overview_figures(client)
     assert out["figures"]["scored"][0] == f"{ov['scored']:,}" and out["figures"]["alerts"][0] == f"{ov['alerts']:,}"
     assert out["figures"]["decided"][0] == str(ov["decided"])
-    server = server_bars(html)
+    server = server_bars(view)
     assert [b["class"] for b in out["bars"]] == [cls for cls, *_ in server]
     for js, (_, x, y, w, h) in zip(out["bars"], server):
         assert (js["x"], js["width"]) == (x, w)
         assert abs(float(js["y"]) - float(y)) < 0.011 and abs(float(js["height"]) - float(h)) < 0.011
-    assert [tuple(r) for r in out["rows"]] == server_rows(html)
+    assert [tuple(r) for r in out["rows"]] == server_rows(view)
     assert len(out["caps"]) == ov["caps"]
-
-
-def test_the_script_draws_the_title_the_label_and_the_axis_the_server_wrote(tmp_path):
-    client = database(tmp_path, [0.1, 0.2, 0.97, 0.3], alerts={2})
-    html = body(client, "/overview")
-    out = drawn(tmp_path, client)
-    assert re.search(r"<h2 id=\"pulse-title\">([^<]+)</h2>", html).group(1) == out["title"]
-    server_label = re.search(r'aria-label="(Pulse strip[^"]+)"', html).group(1)
-    assert out["label"].replace("model version nb-t1", "model version nb-v3") == server_label
 
 
 def test_a_database_with_one_row_and_one_with_more_than_150_rows_give_the_same_strip_length(tmp_path):
@@ -83,7 +81,7 @@ def test_a_database_with_one_row_and_one_with_more_than_150_rows_give_the_same_s
         sub.mkdir()
         client = database(sub, [0.1] * count)
         out = drawn(sub, client)
-        assert len(out["bars"]) == len(server_bars(body(client, "/overview"))) == shown
+        assert len(out["bars"]) == len(server_bars(server_view(client))) == shown
         assert out["figures"]["scored"][0] == f"{count:,}"
 
 
@@ -115,20 +113,20 @@ def test_the_script_stops_for_good_on_the_servers_own_error_answers(tmp_path):
 
 def test_the_share_figure_does_not_change_when_live_js_takes_over(tmp_path):
     client = database(tmp_path, [0.99] + [0.1] * 15, alerts={0})
-    server = overview_figures(body(client, "/overview"))["share"]
+    server = overview_figures(client)["share"]
     assert drawn(tmp_path, client)["figures"]["share"][0] == server
 
 
 @pytest.mark.parametrize("p", [0.2496, 0.5996])
 def test_a_bar_keeps_its_colour_band_when_live_js_redraws_it(tmp_path, p):
     client = database(tmp_path, [p])
-    server = server_bars(body(client, "/overview"))
+    server = server_bars(server_view(client))
     assert drawn(tmp_path, client)["bars"][0]["class"] == server[0][0]
 
 
 def test_a_table_row_keeps_its_percentage_when_live_js_redraws_it(tmp_path):
     client = database(tmp_path, [0.0015, 0.0075, 0.0325])
-    server = server_rows(body(client, "/overview"))
+    server = server_rows(server_view(client))
     assert [tuple(r) for r in drawn(tmp_path, client)["rows"]] == server
 
 

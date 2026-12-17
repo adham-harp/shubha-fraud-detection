@@ -1,71 +1,24 @@
 {% extends "base.html" %}
-{% block title %}How it works - Shubha console{% endblock %}
+{% block title %}About - Shubha console{% endblock %}
 {% block body %}
 <div class="prose">
 <h1>About Shubha</h1>
 
-<h2>What Shubha does</h2>
-<p>Shubha helps a person who looks after a mobile wallet find payments that may be fraud. It gives every transaction a
-fraud probability, says in plain words why a payment looks suspicious, and puts the suspicious ones in the alert queue,
-highest risk first. The analyst reads the reasons and decides: fraud or legitimate. Shubha stores that decision, so future
-models can learn from the analysts' work.</p>
+<h2>How it works</h2>
+<p>Shubha gives every transaction a fraud probability and says in plain words why a payment looks suspicious. Three
+readable rules and a Naive Bayes model look at the type of the payment, the size of the amount and what happened to the
+sender's account. Payments above the chosen threshold go to the alert queue, highest risk first. The analyst reads the
+reasons and decides: fraud or legitimate. Shubha stores that decision so that future models can learn from it.</p>
 
-<h2>From the raw file to the next model</h2>
-<p>Every step below is a separate piece of the project. The dashed arrow is the learning loop: what analysts decide
-becomes the training material of the next model version, which then replaces the model in the scoring service.</p>
-<p class="swipe">Swipe sideways to see the whole diagram; the list below has the same steps.</p>
-<div class="chart-scroll" tabindex="0" role="region" aria-label="Pipeline diagram">
-<svg class="chart diagram" viewBox="0 0 {{ pipeline.width }} {{ pipeline.height }}" role="img" aria-labelledby="pipe-title pipe-desc">
-  <title id="pipe-title">How data moves through Shubha</title>
-  <desc id="pipe-desc">A pipeline in eight steps, in two rows: {% for s in pipeline.steps %}{{ s.label }}{% if not loop.last %}, then {% endif %}{% endfor %}. The last step, the next model version, feeds back into the model.</desc>
-  <defs>
-    <marker id="arrow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow-fill" d="M0 0L10 5L0 10z"/></marker>
-  </defs>
-  {% for a in pipeline.arrows %}<path class="flow" d="{{ a.d }}" marker-end="url(#arrow-head)"/>{% endfor %}
-  <path class="flow" d="{{ pipeline.elbow.d }}" marker-end="url(#arrow-head)"/>
-  <path class="flow loop" d="{{ pipeline.loop.d }}" marker-end="url(#arrow-head)"/>
-  {% for n in pipeline.nodes %}
-  <rect class="node {{ n.kind }}" x="{{ n.x }}" y="{{ n.y }}" width="{{ n.width }}" height="{{ n.height }}" rx="6"/>
-  <text class="node-label" x="{{ n.text_x }}" y="{{ n.label_y }}" text-anchor="middle">{{ n.label }}</text>
-  <text class="node-caption" x="{{ n.text_x }}" y="{{ n.caption_y }}" text-anchor="middle">{{ n.caption }}</text>
-  {% endfor %}
-</svg>
-</div>
-<details class="table-toggle">
-  <summary>The same steps as a list</summary>
-  <ol>
-    {% for s in pipeline.steps %}<li><strong>{{ s.label }}</strong>: {{ s.caption }}.</li>
-    {% endfor %}
-  </ol>
-  <p>After the last step the loop closes: the next model version takes the place of the model.</p>
-</details>
+<h2>What not to trust</h2>
+<p>A probability is a ranking aid, not a verdict. The model was trained on a sample with far more fraud than real life,
+so its probabilities look higher than the true risk. It sees only a few facts about a payment, it can miss a new kind of
+fraud, and it cannot know anything about the customer outside the data. Treat every alert as a reason to look, and keep
+the final decision with the analyst.</p>
 
-<h2>How the model works</h2>
-<p>The model is a Naive Bayes classifier. It looks at only three things about a payment: the type of the payment, the size
-band of the amount (low, medium, high or very high) and the state of the sender's account afterwards (emptied, nearly
-emptied, mostly spent or kept). For each of these, it compares how often that value appears in known fraud and in known
-legitimate payments, and combines the three comparisons into one probability. It does not know who the people are and it
-does not read anything else.</p>
-<p>Next to the model there are three simple screening rules that anyone can read: the sender moved almost the whole
-balance in a transfer or cash-out, a large transfer went to an account that was empty, and a transfer or cash-out happened
-during the night. A rule that fires is always listed as a reason.</p>
-<p>The threshold is the probability at or above which a payment becomes an alert. A lower threshold gives more alerts and
-fewer missed frauds, but more false alarms for analysts to read. A higher threshold gives fewer alerts, but more frauds are
-missed. The threshold page lets you explore this trade-off.</p>
-<p>Every alert comes with reasons. A reason starting with "A screening rule fired" comes from one of the three rules. A reason
-starting with "The model noticed" names a value of the payment that made the model's probability go up.</p>
-
-<h2>What you should not trust</h2>
-<ul>
-  <li>The data is synthetic. Shubha was trained and tested on PaySim, a simulated data set, so nothing here says anything
-      about real customers, real wallets or real fraudsters.</li>
-  <li>The probabilities are inflated. The training sample contained far more fraud than a real wallet sees, so a probability
-      shown here is higher than the real chance of fraud. Use it to rank payments, not as a literal chance.</li>
-  <li>In PaySim, fraud almost always empties the sender's account. The model and the rules learned exactly that pattern, so
-      they would be much weaker against fraud that looks different.</li>
-  <li>Shubha only flags payments for review. It never blocks a payment, and it never decides on its own.</li>
-  <li>The Try the AI page is for learning how the model reacts. Checks made there are saved in the scoring service's log
-      but are never shown in the alert queue.</li>
-</ul>
+<h2>The data is synthetic</h2>
+<p>The alerts in this console come from PaySim, a simulated mobile-money data set. Its fraud almost always empties the
+sender's account, which makes it easier to catch than real fraud. The <a href="{{ url_for('dashboard') }}">Dashboard</a>
+page describes a real data set (IEEE-CIS) that is much harder; there the same ideas work far less well.</p>
 </div>
 {% endblock %}

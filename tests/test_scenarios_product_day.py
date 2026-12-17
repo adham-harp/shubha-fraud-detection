@@ -13,7 +13,7 @@ from contextlib import redirect_stdout
 import pytest
 
 from shubha import export_decisions
-from shubha.console import metrics
+from shubha.console import overview, queries
 from tests.test_scenarios_product_helpers import (
     KEY,
     VERSION,
@@ -92,7 +92,7 @@ class Day:
 def day(template, tmp_path):
     db = copy_db(template, tmp_path, "day.db")
     runs = tmp_path / "runs.jsonl"
-    from tests.test_dashboard import GOOD_RUNS
+    from tests.dashboard_helpers import GOOD_RUNS
     runs.write_text(GOOD_RUNS + "\n", encoding="utf-8")
     with Served(real_api(db)) as api:
         app = make_console(db, api.url, runs_log=runs)
@@ -128,8 +128,8 @@ def test_the_pulse_strip_shows_the_latest_transactions_in_scoring_order(day):
     assert ids == sorted(ids) and data["latest_id"] == ids[-1]
     steps = [item["step"] for item in data["recent"]]
     assert steps == sorted(steps), "replay_score scores in step order, so the strip is in step order"
-    html = body(day.client, "/overview")
-    assert f"Step {steps[0]}" in html and f"Step {steps[-1]}" in html
+    view = overview.overview_view(day.db, VERSION)
+    assert (view["first_step"], view["last_step"]) == (steps[0], steps[-1])
 
 
 def test_the_queue_cards_equal_the_case_files(day):
@@ -163,7 +163,7 @@ def test_a_decision_moves_every_number_by_exactly_one(day):
     after = check_agreement(snap)
     assert after == (before[0], before[1], before[2] + 1)
     assert snap["overview"]["fraud"] == 1 and snap["overview"]["legitimate"] == 0
-    assert snap["funnel"]["fraud"] == 1 and first not in snap["queue_ids"]
+    assert first not in snap["queue_ids"]
 
 
 def test_three_decisions_in_both_directions_keep_the_pages_in_step(day):
@@ -183,10 +183,10 @@ def test_the_cache_does_not_hide_a_decision_made_in_the_console(day, monkeypatch
     from shubha.console import overview
     monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)          # a long cache: only clear_cache() can show it
     overview.clear_cache()
-    before = overview_figures(body(day.client, "/overview"))
+    before = overview_figures(day.client)
     first = day.open_alerts()[0]
     day.decide(first, "legitimate")
-    after = overview_figures(body(day.client, "/overview"))
+    after = overview_figures(day.client)
     assert after["decided"] == before["decided"] + 1 and after["legitimate"] == 1
     assert live(day.client)["decided"] == after["decided"]
 
@@ -302,7 +302,7 @@ def test_two_versions_interleaved_each_have_their_own_consistent_numbers(day):
     scored4, alerts4, _ = check_agreement(v4)
     assert scored4 == sql(day.db, "SELECT COUNT(*) FROM predictions_log WHERE model_version = 'nb-v4'")[0][0]
     assert check_agreement(day.snap(VERSION)) == (scored1, alerts1, 0), "the other version did not move"
-    default = overview_figures(body(day.client, "/overview"))
+    default = overview_figures(day.client)
     assert default["scored"] == scored4, "the newest version is the default"
     # a decision on one version leaves the other alone
     first = queue_ids(body(day.client, "/queue?version=nb-v4"))[0]
@@ -341,16 +341,16 @@ def test_the_export_holds_exactly_the_decisions_the_overview_counts(day, tmp_pat
     for prediction_id, decision in zip(ids[:5], ("fraud", "fraud", "legitimate", "fraud", "legitimate")):
         day.decide(prediction_id, decision)
     rows = run_export(day, tmp_path)
-    figures = overview_figures(body(day.client, "/overview"))
+    figures = overview_figures(day.client)
     assert rows[0] == ["transaction_id", "decision"]
     assert len(rows) - 1 == figures["decided"] == 5
     assert sum(1 for r in rows[1:] if r[1] == "fraud") == figures["fraud"] == 3
     assert sum(1 for r in rows[1:] if r[1] == "legitimate") == figures["legitimate"] == 2
 
 
-def test_the_export_command_on_the_overview_names_the_shown_version(day):
-    html = body(day.client, f"/overview?version={VERSION}")
-    assert f"--model-version {VERSION} --out decisions-{VERSION}.csv" in html
+def test_the_export_command_names_the_version_asked_for(day):
+    command = overview.overview_view(day.db, VERSION)["export_command"]
+    assert f"--model-version {VERSION} --out decisions-{VERSION}.csv" in command
 
 
 def test_the_export_of_an_undecided_day_is_only_the_header(day, tmp_path):
@@ -362,7 +362,7 @@ def test_the_export_never_holds_a_step_above_250_and_never_a_label(day, tmp_path
     rows = run_export(day, tmp_path)
     assert all(len(r) == 2 and r[1] in ("fraud", "legitimate") for r in rows[1:])
     steps = sql(day.db, "SELECT MAX(step) FROM transactions")[0][0]
-    assert steps <= metrics.CONSOLE_STEPS[1]
+    assert steps <= queries.CONSOLE_STEPS[1]
 
 
 def test_rescoring_after_a_decision_the_export_and_the_overview_disagree_by_design_of_the_slice(day, tmp_path):
@@ -374,12 +374,12 @@ def test_rescoring_after_a_decision_the_export_and_the_overview_disagree_by_desi
     day.score_again(tid)
     rows = run_export(day, tmp_path)
     assert len(rows) - 1 == 1 and rows[1][0] == str(tid)
-    assert overview_figures(body(day.client, "/overview"))["decided"] == 0
+    assert overview_figures(day.client)["decided"] == 0
 
 
 # ------------------------------------------------------------------ pages that must not change a number
 
-@pytest.mark.parametrize("path", ["/threshold", "/statistics", "/try", "/about", "/dashboard", "/overview", "/queue"])
+@pytest.mark.parametrize("path", ["/review", "/statistics", "/try", "/dashboard", "/queue"])
 def test_looking_at_a_page_changes_nothing_in_the_database(day, path):
     before = sql(day.db, "SELECT prediction_id, analyst_decision, reviewed_at FROM predictions_log ORDER BY 1")
     for _ in range(2):
@@ -391,7 +391,7 @@ def test_looking_at_a_page_changes_nothing_in_the_database(day, path):
 def test_no_page_of_the_day_shows_a_label_a_key_or_a_path(day):
     day.decide(day.open_alerts()[0], "fraud")
     first = day.open_alerts()[0]
-    for path in ("/overview", "/queue", f"/alerts/{first}", "/dashboard", "/live.json"):
+    for path in ("/queue", f"/alerts/{first}", "/dashboard", "/live.json"):
         html = body(day.client, path)
         for forbidden in (KEY, "fraud_labels", "is_fraud", "Traceback", str(day.db), "sqlite", "/tmp/"):
             assert forbidden not in html, (path, forbidden)

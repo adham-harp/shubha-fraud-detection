@@ -1,9 +1,9 @@
 """The analyst console app: login, the alert queue and the analyst's decision.
 
 Layers: the console reads the database read-only (queries.py) and saves a decision only by calling the API's
-POST /decisions. The queue and the decision never read the fraud labels; only the threshold page and the
-dashboard's fraud-rate chart show label counts (metrics.py). The API key and the console secret stay on the
-server. The console never imports the model.
+POST /decisions. The console never reads the fraud labels of the database: the Dashboard page draws only a saved
+JSON file (real_dashboard.json). The API key and the console secret stay on the server. The console never imports
+the model.
 Every message shown to the analyst is a fixed sentence: nothing from the API, the database or an exception
 is ever put into a page.
 """
@@ -25,10 +25,8 @@ from shubha.console import (
     live,
     overview,
     queries,
-    results,
     review,
     statistics_page,
-    threshold,
     try_ai,
 )
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, make_opener, request_json
@@ -62,7 +60,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
                    login_delay=1.0, runs_log=None, demo=False):
     """opener is for tests; the default never uses a proxy and never follows a redirect (the key must not leave).
 
-    runs_log is the experiment log file the dashboard reads (default experiments/runs.jsonl); it may be missing.
+    runs_log is accepted for the SHUBHA_RUNS_LOG setting (default experiments/runs.jsonl); no page reads it any more.
     demo=True puts the banner "DEMO DATA - not PaySim" on every page (the Docker demo database is invented).
     """
     for name, value in (("api_url", api_url), ("api_key", api_key), ("secret_key", secret_key),
@@ -145,12 +143,12 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
                 session["user"] = True
                 session.permanent = True
                 csrf_token()
-                return redirect(url_for("overview"))
+                return redirect(url_for("review"))
             time.sleep(login_delay)                  # slows guessing without locking real analysts out
             flash("Wrong password.")
             return render_template("login.html", messages=get_flashed_messages()), 401
         if logged_in():
-            return redirect(url_for("overview"))
+            return redirect(url_for("review"))
         return render_template("login.html", messages=get_flashed_messages())
 
     @app.route("/logout", methods=["POST"])
@@ -162,7 +160,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     @app.route("/")
     @needs_login
     def home():
-        return redirect(url_for("overview"))
+        return redirect(url_for("review"))
 
     def read_version():
         """The ?version= value: valid text, or the newest model version, or None when nothing is logged yet."""
@@ -184,11 +182,10 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
 
     overview.register(app, db_path, needs_login)
     live.register(app, db_path, needs_login)
-    threshold.register(app, db_path, needs_login, read_version)
     try_ai.register(app, api_url, api_key, opener, needs_login, csrf_ok)
-    about.register(app, needs_login)
-    dashboard.register(app, db_path, needs_login, read_version, runs_log or results.DEFAULT_RUNS_LOG)
+    dashboard.register(app, needs_login)
     statistics_page.register(app, needs_login)
+    about.register(app, needs_login)
     casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
 
     def save_decision(prediction_id):
@@ -208,7 +205,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         except (ApiAnswerError, ValueError) + CONNECTION_ERRORS:
             status = None
         category, text = MESSAGES.get(status, SAVE_FAILED)
-        overview.clear_cache()                       # the counts on the Overview must show this decision at once
+        overview.clear_cache()                       # the counts must show this decision at once
         flash(text, category)
         return version, None
 

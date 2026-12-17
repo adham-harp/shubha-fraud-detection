@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from shubha.ai import ranking_metrics as rm
+from shubha.ai import real_features
 from shubha.ai.gbm import GradientBoosting
 from shubha.ai.naive_bayes import NaiveBayes
 from shubha.ai.thresholds import best_f1_threshold
@@ -289,7 +290,7 @@ def _base_columns(frame, has_identity, categories):
             yield c + "_code", encode_categorical(frame[c], categories[c])
 
 
-def build_gbm_matrix(frame, has_identity, train_pos, categories, v_cols, order=None, extra=0):
+def build_gbm_matrix(frame, has_identity, train_pos, categories, v_cols, order=None, extra=0, engineered=None):
     """(matrix float32, names) for the gradient boosting model; learned pieces come from train only.
 
     Without order the rows stay in file order and the V columns come from the frame. With order (file positions in
@@ -298,9 +299,14 @@ def build_gbm_matrix(frame, has_identity, train_pos, categories, v_cols, order=N
     """
     names = ["hour", "weekday", "has_identity"] + [c for c in NUMERIC if c in frame.columns] \
         + [c + "_code" for c in CATEGORICAL if c in frame.columns]
+    base_count = len(names)
+    engineered = engineered or {}
+    names = names + list(engineered)
     width = len(names) + (extra if order is not None else len(v_cols))
     matrix = np.empty((len(frame), width), dtype=np.float32)
     for j, (_, col) in enumerate(_base_columns(frame, has_identity, categories)):
+        matrix[:, j] = col if order is None else col[order]
+    for j, col in enumerate(engineered.values(), start=base_count):
         matrix[:, j] = col if order is None else col[order]
     if order is None:
         for j, c in enumerate(v_cols, start=len(names)):
@@ -359,6 +365,32 @@ def score_metrics(y, scores, threshold) -> dict:
     out["threshold"] = float(threshold)
     out["intervals"] = rm.intervals(alerts["tp"], alerts["fp"], alerts["fn"])
     return out
+
+
+THRESHOLD_GRID = [0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+
+
+def curve_grid(threshold) -> list:
+    """The fixed grid plus the model's chosen threshold (rounded to 4 decimals), in order, without a duplicate."""
+    return sorted(set(THRESHOLD_GRID) | {round(float(threshold), 4)})
+
+
+def threshold_table(y, scores, grid) -> list:
+    """One descriptive row per threshold (alert = score >= threshold). Nothing is chosen from these rows."""
+    y = np.asarray(y).astype(bool)
+    scores = np.asarray(scores, dtype=np.float64)
+    total = int(y.sum())
+    rows = []
+    for t in grid:
+        alert = scores >= t
+        alerts = int(alert.sum())
+        tp = int((alert & y).sum())
+        precision = tp / alerts if alerts else None
+        recall = tp / total if total else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if precision and (precision + recall) > 0 else 0.0
+        rows.append({"threshold": float(t), "alerts": alerts, "tp": tp, "fp": alerts - tp, "fn": total - tp,
+                     "precision": precision, "recall": float(recall), "f1": float(f1)})
+    return rows
 
 
 def never_fraud_metrics(y) -> dict:
@@ -441,7 +473,7 @@ def already_scored(runs_path, sha, version, resolved_path) -> bool:
     return False
 
 
-def check_paths(transaction_path, identity_path, out, runs_path, version, allow_repeat):
+def check_paths(transaction_path, identity_path, out, runs_path, version, allow_repeat, validation_only=False):
     """Every refusal that can be decided before reading any table; raises DataError or FileExistsError.
 
     Returns (report path, sha256 of the transaction file).
@@ -466,7 +498,7 @@ def check_paths(transaction_path, identity_path, out, runs_path, version, allow_
     if os.path.lexists(out) or os.path.lexists(report):
         raise FileExistsError("The model or report file already exists; a model is never overwritten.")
     sha = file_sha256(transaction_path)
-    if runs_path is not None and not allow_repeat \
+    if runs_path is not None and not allow_repeat and not validation_only \
             and already_scored(runs_path, sha, version, str(Path(transaction_path).resolve())):
         raise DataError("This model version name was already scored on the test slice of this file (see the "
                         "experiment log); the test slice is for one look per model. Use a new --version, or "
@@ -498,7 +530,7 @@ def _write_json_atomic(path, payload):
 
 
 def run(transaction_path, identity_path, out, version, runs_path=None, allow_repeat=False, gbm_params=None,
-        progress=print):
+        progress=print, features="v1", validation_only=False):
     """Train Naive Bayes and gradient boosting on IEEE-CIS, choose thresholds on validation, score test once.
 
     Returns the report dict. The two output files are reserved before any training (a clash fails early); the three
@@ -507,7 +539,10 @@ def run(transaction_path, identity_path, out, version, runs_path=None, allow_rep
     """
     gbm_params = {"n_trees": 400, "learning_rate": 0.08, "max_depth": 6, "l2": 5.0, "min_samples_leaf": 50,
                   "subsample": 0.7, "colsample_bytree": 0.5, "early_stopping_rounds": 30, **(gbm_params or {})}
-    report_path, sha = check_paths(transaction_path, identity_path, out, runs_path, version, allow_repeat)
+    if features not in ("v1", "v2"):
+        raise DataError("The feature set must be v1 or v2.")
+    report_path, sha = check_paths(transaction_path, identity_path, out, runs_path, version, allow_repeat,
+                                   validation_only)
     _reserve(out)
     try:
         _reserve(report_path)
@@ -516,7 +551,7 @@ def run(transaction_path, identity_path, out, version, runs_path=None, allow_rep
         raise
     try:
         return _run(transaction_path, identity_path, out, report_path, sha, version, runs_path, gbm_params, progress,
-                    allow_repeat)
+                    allow_repeat, features, validation_only)
     except BaseException:
         _release(out)
         _release(report_path)
@@ -524,7 +559,7 @@ def run(transaction_path, identity_path, out, version, runs_path=None, allow_rep
 
 
 def _run(transaction_path, identity_path, out, report_path, sha, version, runs_path, gbm_params, progress,
-         allow_repeat=False):
+         allow_repeat=False, features="v1", validation_only=False):
     progress("Reading the tables ...")
     frame, skipped, has_identity = read_tables(transaction_path, identity_path, include_v=False)
     n_rows = len(frame)
@@ -541,7 +576,10 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
     v_cols, all_infinite = stream_v_rule(transaction_path, train, n_rows)
     skipped = sorted(skipped + all_infinite)
     order = np.concatenate([train, val, test])                       # file rows in time order
-    matrix, names = build_gbm_matrix(frame, has_identity, train, categories, v_cols, order=order, extra=len(v_cols))
+    engineered = real_features.engineered_features(frame) if features == "v2" else None
+    matrix, names = build_gbm_matrix(frame, has_identity, train, categories, v_cols, order=order, extra=len(v_cols),
+                                     engineered=engineered)
+    del engineered
     inverse = np.empty(n_rows, dtype=np.int64)
     inverse[order] = np.arange(n_rows)
     fill_v_columns(transaction_path, v_cols, inverse, matrix, len(names))
@@ -559,7 +597,8 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
     nb_val = np.array(nb.predict_proba(build_nb_rows(frame, has_identity, categories, edges, val)))
     nb.threshold = float(best_f1_threshold(y_all[val].tolist(), nb_val.tolist()))
     progress("Training gradient boosting ...")
-    model = GradientBoosting(model_version=version, feature_set="ieee-cis-v1", feature_names=names, **gbm_params)
+    model = GradientBoosting(model_version=version, feature_set=f"ieee-cis-{features}", feature_names=names,
+                             **gbm_params)
 
     def show(line):
         progress(f"  tree {line['tree']}: train logloss {line['train_logloss']:.4f}, "
@@ -568,6 +607,26 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
     model.fit(matrix[tr], y_sorted[tr], matrix[va], y_sorted[va], progress=show)
     gbm_val = model.predict_proba_array(matrix[va])
     model.threshold = float(best_f1_threshold(y_all[val].tolist(), gbm_val.tolist()))
+
+    grid = curve_grid(model.threshold)
+    if validation_only:
+        # a feature or parameter experiment: the test labels are never used and nothing is logged as a test look
+        report = {
+            "dataset": "ieee-cis", "model_version": version, "validation_only": True, "test_scored_once": False,
+            "features": names, "feature_set": features, "v_columns_kept": len(v_cols),
+            "best_iteration": model.best_iteration, "gbm_params": gbm_params,
+            "rows": {"train": int(len(train)), "validation": int(len(val)), "test": int(len(test))},
+            "results": {"never": {"validation": never_fraud_metrics(y_all[val])},
+                        "nb": {"validation": score_metrics(y_all[val], nb_val, nb.threshold)},
+                        "gbm": {"validation": score_metrics(y_all[val], gbm_val, model.threshold)}},
+            "curves": {"grid": grid, "validation": threshold_table(y_all[val], gbm_val, grid)},
+            "notes": ["Validation only: the test slice was not scored and the run is not in the experiment log."],
+        }
+        tmp = Path(str(out) + ".tmp")
+        model.save(tmp)
+        os.replace(tmp, out)
+        _write_json_atomic(report_path, report)
+        return report
 
     # the one look at the test slice
     progress("Scoring the test slice (once) ...")
@@ -590,7 +649,9 @@ def _run(transaction_path, identity_path, out, report_path, sha, version, runs_p
         "features": names, "skipped_columns": skipped, "v_columns_kept": len(v_cols),
         "best_iteration": model.best_iteration, "gbm_params": gbm_params,
         "preprocessing": {"categories": categories, "amount_band_edges": edges},
-        "results": results,
+        "results": results, "feature_set": features,
+        "curves": {"grid": grid, "validation": threshold_table(y_all[val], gbm_val, grid),
+                   "test": threshold_table(y_all[test], gbm_test, grid)},
         "notes": ["Train, validation and test are consecutive in time; the origin of TransactionDT is unknown.",
                   "Thresholds and early stopping use the validation slice only.",
                   "This run scored the test slice once; it is marked as a repeat if --allow-repeat was used.",

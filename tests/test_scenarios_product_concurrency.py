@@ -89,7 +89,7 @@ def test_pollers_never_see_an_error_or_a_number_going_backwards_while_a_replay_s
         client = run.client()
         last = {"scored": 0, "latest_id": 0, "alerts": 0}
         while not stop.is_set():
-            for path in ("/live.json", "/overview", "/queue", "/dashboard", "/live.json?after=5"):
+            for path in ("/live.json", "/queue", "/dashboard", "/live.json?after=5"):
                 response = client.get(path)
                 if response.status_code != 200:
                     problems.append((number, path, response.status_code))
@@ -148,7 +148,7 @@ def test_an_analyst_deciding_while_the_replay_scores_leaves_every_page_in_step(r
             if (data["scored"], data["decided"]) < last:
                 problems.append(("backwards", last, data["scored"], data["decided"]))
             last = (max(last[0], data["scored"]), max(last[1], data["decided"]))
-            for path in ("/overview", "/dashboard"):
+            for path in ("/dashboard",):
                 status = client.get(path).status_code
                 if status != 200:
                     problems.append((path, status))

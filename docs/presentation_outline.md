@@ -1,4 +1,4 @@
-# Presentation outline (demo day, Wed 23 Dec 2026)
+# Presentation outline (demo day, Mon 21 Dec 2026)
 
 Date: 2026-12-11. Status: draft for the team to discuss and edit.
 
@@ -43,12 +43,12 @@ Before the talk, re-check every number on the slides against the document named 
 The demo uses the analyst console and the scoring API running on the speaker's laptop. It needs no internet. Prepare it exactly as in "Before you press record" in `docs/demo_script.md` (database loaded, replay scored, API and console started with the README commands). Pages that do not exist in `main` on demo day are cut from this list, and nothing is said about them.
 
 1. (0:15) Show the two terminals (API and console running) and `GET /health`.
-2. (0:15) Log in to the console. It opens on the Overview: point at the pulse strip (alerts are the tall bars with a cap) and the four counts.
+2. (0:15) Log in to the console. It opens on Review: point at the one open alert, its reasons and the progress count.
 3. (1:00) Alerts (the alert queue): read the reasons of the top alert (`Rule:` and `Model:` lines), confirm one as fraud and mark one legitimate. Say that the decision goes through the API and is stored once.
-4. (0:40) Threshold page: move the slider and read what changes. Say that it does not change the model's threshold and that deciding after seeing this page is no longer blind.
-5. (0:30) Performance page: the workload funnel, fraud rate by type, model against the baselines.
+4. (0:40) Dashboard, "What-if threshold" card (real IEEE-CIS data): move the range input, press Show and read what changes. Say that it does not change the model's threshold.
+5. (0:30) Dashboard, top and data charts: the finding sentence, the models compared (never fraud, Naive Bayes, gradient boosting) and the fraud rate by group.
 6. (0:50) "Try the AI": a transfer that empties the sender's account (FRAUD with reasons), then a normal payment (NOT_FRAUD).
-7. (0:30) Statistics page and about page, only if the time allows.
+7. (0:30) Statistics page and the limits in the README, only if the time allows.
 
 Total: 4:00. If the demo runs long, drop step 7 first, then step 5.
 
@@ -77,7 +77,7 @@ This slide is not optional. Each line is a limit that the repository already doc
 5. **The nb-v3 threshold 0.9 is a tie-break.** Seven thresholds tied on validation, and the rule picked the higher one, the edge of the grid (`docs/experiments.md` section 6).
 6. **Results on different ranges.** The baseline numbers (rules only, never fraud) are on the whole test set (steps 1 to 743) and were computed before the range split; the nb-v3 numbers are on the held-out range. Say the range every time and do not compare numbers from different ranges as if they were the same experiment (`docs/results.md`).
 7. **The 100:1 cost ratio is an assumption**, used only for the comparison threshold, not a measured cost.
-8. **Console limits.** One shared password and no analyst name; the threshold page shows label counts, so decisions made after viewing it are not independent training labels (`README.md`, "Analyst console").
+8. **Console limits.** One shared password and no analyst name; the console reads no fraud label, but the decisions are made on rows of the test split, so they are not independent training labels (`README.md`, "Analyst console").
 9. **AI tools.** The team used AI tools and says so in `docs/ai_use_statement.md`: which tool, for what, and how the output was checked. Every member is responsible for every line they submit and must be able to explain their own parts.
 
 ## After the talk

@@ -2,8 +2,7 @@
 
 Nothing here reads the answer key: the fraud labels are not part of any query, and the connection's
 authorizer refuses a read of the fraud_labels table even if a query were changed by mistake. The queue and the
-decision never see a label. Only metrics.py (threshold page, dashboard fraud-rate chart) counts labels, through its
-own connection.
+decision never see a label, and no console page counts labels (the Dashboard draws a saved file).
 """
 import json
 import re

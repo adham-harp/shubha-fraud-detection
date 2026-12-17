@@ -4,9 +4,9 @@ The sources below are Mermaid, which GitHub draws automatically. The same source
 
 ## Use-case diagram
 
-Status at M5 (final): all nine use cases exist. UC8 and UC9 are command-line steps (see the README). UC2 is the `POST /score` API and the console's "Try the AI" page (`/try`, FR7). UC4 is the `POST /decisions` API and the decision buttons of the alert queue (and of the case file); UC3 is the queue (`/queue`: one card per alert with its reasons, sortable newest first) and the case file of one alert (`/alerts/<id>`: the transaction in full, the history of the receiver and of the sender, console range only). The Overview and the Alerts page update while rows are being scored: `static/live.js` polls `GET /live.json` (a fixed small answer, same cache and same slice rules as the Overview). `python -m shubha.export_decisions` is the offline step that turns the stored decisions of one model version into a CSV for the next training run; the console never imports it. UC5 is the threshold page (`/threshold`, exploratory: it does not change the model's threshold). UC7 is the fixed-text About page (`/about`, FR12) with a pipeline diagram. UC1 is the dashboard (`/dashboard`, FR6): the Performance analysis page with a workload funnel, the model against the rules, scored transactions and alerts per step, the fraud rate by type with intervals and the probability histogram, linked to the threshold page by a tab strip. UC6 is the Statistics page (`/statistics`, FR11), which opens with four plain-language findings and a forest plot of the odds ratios and reads a JSON file of aggregates that `python -m shubha.stats_report` writes from the full cleaned data. Every analyst page needs the shared-password login. The console opens on the Overview (`/overview`, pulse strip and four counts from `predictions_log` and `transactions` only) inside a sidebar shell with the groups Work, Analysis and Learn; the nav labels are Review, Alerts, Overview, Performance, What-if, Evidence, Try it and How it works (Review is new: `/review`, one open alert at a time with the keys F, L, S and O, built on the same decision code as the queue; `console/review.py`), and every other route and page title is unchanged. The look uses an indigo and cool grey palette (indigo for actions and focus, red only for fraud and the drain strip), Schibsted Grotesk and Figtree self-hosted, and one memorable element: the drain strip on the review card.
+Status at M5 (final): all nine use cases exist. UC8 and UC9 are command-line steps (see the README). UC2 is the `POST /score` API and the console's "Try the AI" page (`/try`, FR7). UC4 is the `POST /decisions` API and the decision buttons of the alert queue (and of the case file); UC3 is the queue (`/queue`: one card per alert with its reasons, sortable newest first) and the case file of one alert (`/alerts/<id>`: the transaction in full, the history of the receiver and of the sender, console range only). The Alerts page updates while rows are being scored: `static/live.js` polls `GET /live.json` (a fixed small answer, same cache and same slice rules as the other pages). `python -m shubha.export_decisions` is the offline step that turns the stored decisions of one model version into a CSV for the next training run; the console never imports it. UC5 is the "What-if threshold" card of the Dashboard (`/dashboard`, FR10, exploratory: it moves through the saved threshold curve of the real data and does not change the model's threshold). UC7 (reading about the model) was the fixed-text About page (`/about`, FR12); that page was removed on 2026-12-17 and the limits are in the README. UC1 is the Dashboard (`/dashboard`, FR6): one analysis page on the real IEEE-CIS data that reads a saved JSON file (`data/processed/real_dashboard.json`, written by `python -m shubha.ai.real_dashboard`) and recomputes nothing: a finding sentence, key figures, the models compared, the what-if threshold card and the fraud-rate charts of the data. The old PaySim Performance, What-if and Real data pages were removed on 2026-12-17. UC6 is the Statistics page (`/statistics`, FR11), which opens with four plain-language findings and a forest plot of the odds ratios and reads a JSON file of aggregates that `python -m shubha.stats_report` writes from the full cleaned data. Every analyst page needs the shared-password login. The console opens on Review (`/review`) inside a sidebar shell with the groups Work, Analysis and Try; the nav labels are Review, Alerts, Dashboard, Evidence, Try it and About (the earlier Overview and How it works pages were removed on 2026-12-17; Review: `/review`, one open alert at a time with the keys F, L, S and O, built on the same decision code as the queue; `console/review.py`), and every other route and page title is unchanged. The look uses an indigo and cool grey palette (indigo for actions and focus, red only for fraud and the drain strip), Schibsted Grotesk and Figtree self-hosted, and one memorable element: the drain strip on the review card.
 
-Slice rules of the console (design decision): every console page counts one prediction per stored transaction, its latest, in steps 1 to 250 only; the alert queue, the case file, the Overview, the live answer and the Performance page all use that same slice (the queue and the counts join the same tables). The default model version is the one of the newest scored prediction; a typed prediction from the Try it page never sets it. Because of the latest-prediction rule, a re-score can lower the alert and decided counts of the Overview, while `python -m shubha.export_decisions` exports the decision on the latest decided prediction of every transaction, so after a re-score the file can hold more decisions than the Overview shows. This is intended: an analyst's decision is never thrown away.
+Slice rules of the console (design decision): every console page counts one prediction per stored transaction, its latest, in steps 1 to 250 only; the alert queue, the case file, the Review page, and the live answer all use that same slice (the queue and the counts join the same tables). The default model version is the one of the newest scored prediction; a typed prediction from the Try it page never sets it. Because of the latest-prediction rule, a re-score can lower the alert and decided counts of Review, while `python -m shubha.export_decisions` exports the decision on the latest decided prediction of every transaction, so after a re-score the file can hold more decisions than those pages show. This is intended: an analyst's decision is never thrown away.
 
 ```mermaid
 flowchart LR
@@ -106,21 +106,14 @@ classDiagram
     }
     class PageModules {
         <<console pages>>
-        +/dashboard (analysis page)
-        +/threshold
+        +/dashboard (real-data analysis page)
         +/statistics
         +/try
-        +/about
     }
     class Queries {
         <<console/queries.py, read-only>>
         +alerts(db_path, version)
         +probability_histogram(...)
-    }
-    class Metrics {
-        <<console/metrics.py>>
-        +counts(db_path, version, thresholds)
-        +type_counts(db_path, version)
     }
     class SQLiteDatabase {
         <<5 tables, 3NF>>
@@ -141,9 +134,7 @@ classDiagram
     ScoringApi --> SQLiteDatabase : writes predictions and decisions
     ConsoleApp --> PageModules : registers
     ConsoleApp --> Queries : reads
-    PageModules --> Metrics : label counts
     Queries --> SQLiteDatabase : read-only
-    Metrics --> SQLiteDatabase : read-only, two columns
     ConsoleApp ..> ScoringApi : HTTP only (POST /decisions)
     PageModules ..> ScoringApi : HTTP only (POST /score from Try the AI)
 ```

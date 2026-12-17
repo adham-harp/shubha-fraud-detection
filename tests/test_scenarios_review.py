@@ -235,7 +235,7 @@ def test_fuzzed_cookies_never_500_and_do_not_log_in(tmp_path):
     for value in junk:
         c2 = make_console(db)
         c2.set_cookie("shubha_console", value)
-        for path in ("/review", "/overview"):
+        for path in ("/review",):
             r = c2.get(path)
             assert r.status_code == 302 and r.headers["Location"].endswith("/login"), (value, path)
         r = c2.post("/review/1/decision", data={"decision": "fraud", "version": "nb-t1", "csrf_token": "x"})
@@ -304,7 +304,7 @@ def test_session_expiry_between_page_load_and_post_redirects_to_login_and_writes
 
 # ---------------------------------------------------------------- every page
 
-PAGES = ["/review", "/queue", "/overview", "/dashboard", "/threshold", "/statistics", "/try", "/about", "/alerts/1"]
+PAGES = ["/review", "/queue", "/dashboard", "/statistics", "/try", "/alerts/1"]
 
 
 @pytest.fixture(scope="module")

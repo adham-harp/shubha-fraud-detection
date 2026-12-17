@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+from shubha.console import overview, queries
 from tests.test_scenarios_product_helpers import (
     ALL_PAGES,
     DbBuilder,
@@ -24,7 +25,7 @@ def no_cache(monkeypatch):
     yield from fresh_cache(monkeypatch)
 
 
-SCRIPTS = {"/overview": ["/static/live.js"], "/queue": ["/static/live.js"], "/threshold": ["/static/slider.js"]}
+SCRIPTS = {"/queue": ["/static/live.js"]}
 HIDDEN_TEXT = re.compile(r"\b(None|NaN|nan|Infinity)\b")
 SIZES = ("empty", "no_predictions", "one", "thousand", "hundred_thousand")
 
@@ -79,7 +80,7 @@ def check_page(path, html, demo):
     others = [c for c in page.aria_current if c[1] != "page"]
     assert all(c[1] == "true" for c in others) and (not others or path.startswith("/queue")), (path, others)
     allowed = SCRIPTS.get(path.split("?")[0], [])
-    assert page.scripts == allowed or (path == "/threshold" and page.scripts == []), (path, page.scripts)
+    assert page.scripts == allowed, (path, page.scripts)
     assert page.styles == 0 and page.handlers == [], (path, page.styles, page.handlers)
     assert page.svg_bad == [], (path, page.svg_bad[:3])
     assert all(page.tables) and len(page.ids) == len(set(page.ids)), (path, page.ids)
@@ -127,19 +128,20 @@ def test_the_sidebar_has_a_sparkline_exactly_when_something_was_scored(databases
 def test_the_sparkline_never_draws_more_than_sixty_bars_and_the_strip_never_more_than_150(databases, tmp_path, size):
     db = databases[size]
     client = console_client(db, tmp=tmp_path)
-    html = client.get("/overview").get_data(as_text=True)
+    html = client.get("/queue").get_data(as_text=True)
     scored = sql(db, "SELECT COUNT(*) FROM predictions_log")[0][0]
     side = re.search(r'<figure class="spark">.*?</figure>', html, re.S)
     assert len(re.findall(r'<rect class="bar ', side.group(0))) == min(scored, 60) if side else scored == 0
-    strip = re.search(r'<svg class="pulse-svg".*?</svg>', html, re.S)
-    assert (len(re.findall(r'<rect class="bar ', strip.group(0))) == min(scored, 150)) if strip else scored == 0
+    version = queries.newest_version(db)
+    strip = overview.overview_view(db, version)["bars"] if version else []
+    assert len(strip) == min(scored, 150)
 
 
 # ------------------------------------------------------------------ the error pages and the login page
 
 @pytest.mark.parametrize("demo", [False, True], ids=["plain", "demo"])
 @pytest.mark.parametrize("path,status", [
-    ("/overview?version=bad%20version", 400), ("/queue?version=%00", 400), ("/dashboard?version=a&version=b", 400),
+    ("/queue?version=bad%20version", 400), ("/queue?version=%00", 400),
     ("/alerts/999999999", 404), ("/alerts/0", 404), ("/nope", 404), ("/alerts/5/extra", 404),
     ("/alerts/99999999999999999999999", 404), ("/alerts/1?version=x%20y", 400),
 ])

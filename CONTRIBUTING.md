@@ -82,7 +82,7 @@ Allowed: explaining a concept, finding a bug, polishing text you wrote yourself.
 | 29 Nov | M3: statistics and AI prototype |
 | 13 Dec | M4: integrated system |
 | 20 Dec | M5: final delivery |
-| 23 Dec | Demo day |
+| 21 Dec | Demo day |
 
 Late work loses 10% per day, so aim to finish a day early.
 

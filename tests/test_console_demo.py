@@ -31,7 +31,7 @@ def test_banner_is_on_the_login_page_in_demo_mode(db):
 def test_banner_is_on_the_app_pages_in_demo_mode(db):
     client = client_for(db, True)
     login(client)
-    for path in ("/queue", "/threshold"):
+    for path in ("/queue", "/dashboard"):
         response = client.get(path)
         assert response.status_code == 200
         assert TEXT in response.get_data(as_text=True), path
@@ -91,21 +91,3 @@ def test_a_wrong_setting_stops_the_start_with_a_fixed_message(db, value):
     with pytest.raises(ConfigError) as error:
         app_from_env({**good_env(db), "SHUBHA_DEMO": value})
     assert "SHUBHA_DEMO must be 1 or 0" in str(error.value) and value not in str(error.value)
-
-
-def test_the_dashboard_says_in_demo_mode_that_chart_three_is_the_real_evaluation(tmp_path):
-    from tests.test_dashboard import GOOD_RUNS, VERSION
-
-    log = tmp_path / "runs.jsonl"
-    log.write_text(GOOD_RUNS + "\n", encoding="utf-8")
-    path = tmp_path / "d.db"
-    build_db(path, [{"p": 0.9}, {"p": 0.8}])
-    note = ('Demo mode: the panel "How does the model compare with the simple rules?" shows the logged results '
-            'of the real PaySim evaluation')
-    for demo, expected in ((True, True), (False, False)):
-        app = create_console(path, "http://127.0.0.1:1", KEY, SECRET, PASSWORD, secure_cookie=False, login_delay=0,
-                             demo=demo, runs_log=log)
-        client = app.test_client()
-        login(client)
-        html = client.get(f"/dashboard?version={VERSION}").get_data(as_text=True)
-        assert (note in html) is expected

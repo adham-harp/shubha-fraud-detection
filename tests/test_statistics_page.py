@@ -90,7 +90,7 @@ def test_post_is_not_allowed(tmp_path):
 def test_the_nav_has_a_statistics_link_after_the_existing_ones_and_marks_the_current_page(show):
     html = show(None).get_data(as_text=True)
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", html, re.S).group(1)
-    assert nav.index("Alerts") < nav.index("What-if") < nav.index("Evidence")
+    assert nav.index("Alerts") < nav.index("Dashboard") < nav.index("Evidence")
     assert 'href="/statistics" aria-current="page"' in nav
 
 
@@ -480,7 +480,7 @@ def test_a_built_wheel_contains_templates_css_js_and_the_data_mapping(tmp_path):
     wheel = build_wheel(tmp_path)
     names = set(zipfile.ZipFile(wheel).namelist())
     for expected in ("shubha/console/templates/statistics.html", "shubha/console/templates/base.html",
-                     "shubha/console/static/console.css", "shubha/console/static/slider.js",
+                     "shubha/console/static/console.css", "shubha/console/static/live.js",
                      "shubha/console/data/statistics.json", "shubha/console/statistics_page.py",
                      "shubha/stats_report.py", "shubha/stats_schema.py"):
         assert expected in names, expected

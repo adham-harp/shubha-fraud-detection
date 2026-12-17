@@ -1,7 +1,9 @@
-"""The Overview page and the sidebar sparkline: the pulse strip of the latest scored transactions plus four counts.
+"""Shared console helpers: the pulse strip of the latest scored transactions, four counts and the sidebar sparkline.
+
+The Overview page itself was removed; these helpers are used by the Review and live pages.
 
 Everything here reads predictions_log through the read-only connection that cannot see the fraud labels, and joins
-transactions so that only steps of the console range (metrics.CONSOLE_STEPS) are ever shown: a prediction of a
+transactions so that only steps of the console range (queries.CONSOLE_STEPS) are ever shown: a prediction of a
 held-out step never reaches the page. The counts use the same slice as the queue (one prediction per stored
 transaction, the latest one). The strip and the sparkline follow the same rule: they read the newest FETCH_ROWS
 predictions of one version, keep the latest one per transaction and draw the last PULSE_BARS or SPARK_BARS of them, so
@@ -18,9 +20,9 @@ from collections import OrderedDict
 from contextlib import closing
 from decimal import ROUND_HALF_UP, Decimal
 
-from flask import abort, render_template, request
+from flask import request
 
-from shubha.console import metrics, queries
+from shubha.console import queries
 
 CACHE_SECONDS = 3.0
 MAX_CACHE_ENTRIES = 64
@@ -135,7 +137,7 @@ def recent(db_path, version, limit):
     (prediction_id, step, probability, is_alert, transaction_id). A latest prediction whose probability is not a number
     from 0 to 1 is left out. Only the newest FETCH_ROWS predictions are read.
     """
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     with closing(queries.connect(db_path)) as conn:
         if not queries.version_known(conn, version):
             return []
@@ -165,7 +167,7 @@ def totals(db_path, version, conn=None):
 
 
 def _totals_on(conn, version):
-    first, last = metrics.CONSOLE_STEPS
+    first, last = queries.CONSOLE_STEPS
     if not queries.version_known(conn, version):
         return {"scored": 0, "alerts": 0, "decided": 0, "fraud": 0, "legitimate": 0}
     row = conn.execute(TOTALS_SQL, (first, last, version, version)).fetchone()
@@ -281,23 +283,5 @@ def _page_version():
 
 
 def register(app, db_path, needs_login):
-    """Add the /overview route (login required) and the sidebar sparkline function for the templates."""
+    """Add the sidebar sparkline function for the templates (the Overview page itself was removed)."""
     app.jinja_env.globals["sparkline"] = lambda: sparkline(db_path, _page_version())
-
-    @app.route("/overview")
-    @needs_login
-    def overview():
-        version = request.args.get("version")
-        if version is None:
-            version = queries.newest_version(db_path)
-        elif not queries.VERSION_PATTERN.fullmatch(version):
-            abort(400)
-        if not version:
-            return render_template("overview.html", state="none", command=EMPTY_COMMAND, version=None)
-        view = overview_view(db_path, version)
-        first, last = metrics.CONSOLE_STEPS
-        if view["scored"] == 0 and not view["items"]:
-            return render_template("overview.html", state="nothing", version=version, first_step=first,
-                                   last_step=last, command=EMPTY_COMMAND)
-        return render_template("overview.html", state="ok", version=version, view=view, first_step=first,
-                               last_step=last)

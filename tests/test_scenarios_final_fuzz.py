@@ -30,7 +30,7 @@ PAYLOADS = [
     "javascript:alert(1)", "http://evil.example/x", "file:///etc/passwd", "%s%s%s%n", "﻿", "0.1.2", "-0", "+1",
     "\t", "null", "true", "[]", "{}", "\\", "'", '"', "`id`", "$(id)", ";id", "|id", "&#x3c;script&#x3e;",
 ]
-ROUTES_GET = ("/", "/login", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about")
+ROUTES_GET = ("/", "/login", "/queue", "/dashboard", "/review", "/statistics", "/try")
 PARAMS = ("version", "t", "example", "")
 LEAKS = ("Traceback", 'File "', "sqlite3", "OperationalError", "DatabaseError", "werkzeug", "jinja2", "UndefinedError",
          "Internal Server Error", "site-packages")
@@ -63,7 +63,7 @@ def logged_in_day_snapshot(day):
 def test_every_get_route_survives_every_hostile_value_in_every_parameter(viewer, route):
     day = viewer
     before = logged_in_day_snapshot(day)
-    for param in PARAMS if route in ("/queue", "/dashboard", "/threshold", "/try") else ("version", ""):
+    for param in PARAMS if route in ("/queue", "/dashboard", "/review", "/try") else ("version", ""):
         for payload in PAYLOADS:
             response = day.client.get(route, query_string={param: payload})
             check_body(response, day, payload)
@@ -76,7 +76,7 @@ RAW_QUERIES = ["%", "%zz", "%ff%fe", "%c0%af", "version=%", "version=%00", "t=%f
                "example=normal%00", "example=%6eormal", "version=nb-v3%0d%0aX-Evil: 1"]
 
 
-@pytest.mark.parametrize("route", ["/queue", "/dashboard", "/threshold", "/try", "/statistics", "/about"])
+@pytest.mark.parametrize("route", ["/queue", "/dashboard", "/review", "/try", "/statistics"])
 def test_raw_malformed_query_strings_never_break_a_page(viewer, route):
     day = viewer
     for raw in RAW_QUERIES:
@@ -89,34 +89,18 @@ def test_raw_malformed_query_strings_never_break_a_page(viewer, route):
 
 def test_many_duplicate_parameters_are_a_400_or_ignored(viewer):
     day = viewer
-    for route in ("/queue", "/dashboard", "/threshold"):
+    for route in ("/queue", "/dashboard", "/review"):
         response = day.client.get(route + "?version=nb-v3&version=nb-v3&t=0.5&t=0.5")
         assert response.status_code in (200, 400)
-    assert day.client.get("/threshold?t=0.5&t=0.5").status_code == 400
     assert day.client.get("/try?example=normal&example=normal").status_code == 400
 
 
 def test_a_valid_looking_version_that_does_not_exist_is_an_empty_page_not_an_error(viewer):
     day = viewer
     for version in ("nb-zzz", "x", "A.b_c-9", "0" * 100):
-        for route in ("/queue", "/dashboard", "/threshold"):
+        for route in ("/queue", "/dashboard", "/review"):
             response = day.client.get(route, query_string={"version": version})
             assert response.status_code == 200, (route, version)
-
-
-@pytest.mark.parametrize("t", ["-0.5", "1.01", "2", "00.5", "0.500", ".5", "5e-1", "0,5", "0.5 ", " 0.5", "٠.٥",
-                               "0.5\n", "1.000", "0.", "٠.٥", "nan", "inf", "--1"])
-def test_threshold_values_outside_the_grid_are_a_400_and_never_a_500(viewer, t):
-    day = viewer
-    response = day.client.get("/threshold", query_string={"t": t})
-    assert response.status_code == 400
-    check_body(response, day, t)
-
-
-@pytest.mark.parametrize("t", ["0", "1", "0.5", "0.05", "0.99", "1.0", "1.00", "0.0"])
-def test_threshold_grid_values_are_accepted(viewer, t):
-    day = viewer
-    assert day.client.get("/threshold", query_string={"t": t}).status_code == 200
 
 
 # ------------------------------------------------------------------ paths
@@ -416,7 +400,7 @@ def test_random_requests_never_give_a_5xx(day):
     """A seeded random walk over routes, methods, parameters and payloads."""
     rng = random.Random(20261211)
     methods = ("get", "post", "put", "delete", "patch", "head", "options")
-    paths = ["/", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about", "/logout", "/login",
+    paths = ["/", "/queue", "/dashboard", "/review", "/statistics", "/try", "/logout", "/login",
              "/queue/1/decision", "/queue/2/decision", "/static/console.css", "/nope"]
     token = csrf(day.client)
     for _ in range(200):
@@ -435,7 +419,7 @@ def test_random_requests_never_give_a_5xx(day):
 def test_after_all_that_the_database_has_only_the_rows_it_started_with(day):
     before = day.predictions()
     day.client.get("/queue", query_string={"version": "'; DROP TABLE predictions_log;--"})
-    day.client.get("/threshold", query_string={"t": "0.5' OR '1'='1"})
+    day.client.get("/review", query_string={"version": "0.5' OR '1'='1"})
     assert day.predictions() == before
     assert sql(day.db, "SELECT name FROM sqlite_master WHERE name = 'predictions_log'") == [("predictions_log",)]
 

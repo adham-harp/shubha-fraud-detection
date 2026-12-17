@@ -26,7 +26,6 @@ from tests.test_scenarios_product_helpers import (
     check_agreement,
     console_client,
     fresh_cache,
-    funnel,
     live,
     overview_figures,
     queue_ids,
@@ -44,7 +43,7 @@ def no_cache(monkeypatch):
     yield from fresh_cache(monkeypatch)
 
 MARK = "ZZMARK"
-SAFE_PAGES = ("/overview", "/dashboard", "/threshold", "/live.json")
+SAFE_PAGES = ("/dashboard", "/live.json")
 
 
 def good_rows(b, n=3):
@@ -60,8 +59,7 @@ def page_ok(client, path, svg=True):
     if svg and path != "/live.json":
         page = rules(html)
         assert page.svg_bad == [], (path, page.svg_bad[:3])
-        assert page.styles == 0 and page.handlers == [] and page.scripts in ([], ["/static/live.js"],
-                                                                              ["/static/slider.js"])
+        assert page.styles == 0 and page.handlers == [] and page.scripts in ([], ["/static/live.js"])
         assert not re.search(r"\b(None|NaN|Infinity)\b", re.sub(r"<[^>]+>", " ", html)), path
     return html
 
@@ -75,18 +73,16 @@ def test_probabilities_of_exactly_zero_and_one_draw_finite_bars_inside_the_strip
         tid = b.tx(step=step)
         b.pred(tid, p=p, verdict=verdict)
     client = console_client(b.done(), tmp=tmp_path)
-    html = page_ok(client, "/overview")
-    for x, y, w, h in re.findall(r'<rect class="bar [^"]+" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"',  # noqa: E501
-                                 html):
-        assert 0 <= float(x) and float(x) + float(w) <= 900.01 and float(y) >= 0 and float(y) + float(h) <= 170.01
-    for y in re.findall(r'<rect class="cap" x="[\d.]+" y="(-?[\d.]+)"', html):
-        assert float(y) >= 0
-    strip = re.search(r'<svg class="pulse-svg".*?</svg>', html, re.S).group(0)
-    classes = re.findall(r'<rect class="bar (\w+)"', strip)
+    view = overview.overview_view(client.application.shubha_db, "nb-v3")
+    for bar in view["bars"]:
+        x, y, w, h = (float(bar[key]) for key in ("x", "y", "width", "height"))
+        assert 0 <= x and x + w <= 900.01 and y >= 0 and y + h <= 170.01
+    for bar in view["bars"]:
+        if bar["cap"]:
+            assert float(bar["cap"]["y"]) >= 0
+    classes = [bar["cls"] for bar in view["bars"]]
     assert classes == ["r0", "hit", "hit", "r2", "r1", "r2", "hit"]
     assert [i["p"] for i in live(client)["recent"]] == [0.0, 1.0, 0.0, 1.0, 0.25, 0.6, 1.0]
-    check = body(client, "/dashboard")
-    assert re.search(r"<td>0\.95 to 1\.00 \(including 1\.00\)</td><td>3</td>", check)     # 0.9999999999, 1.0, 1.0
 
 
 @pytest.mark.parametrize("p,percent", [(0.0, "0.0"), (1.0, "100.0"), (0.99999, "100.0"), (1e-9, "0.0")])
@@ -124,7 +120,7 @@ def test_a_transaction_deleted_after_scoring_leaves_the_pages_consistent(tmp_pat
     b.conn.execute("DELETE FROM fraud_labels WHERE transaction_id = 2")
     b.conn.execute("DELETE FROM transactions WHERE transaction_id = 2")
     client = console_client(b.done(), tmp=tmp_path)
-    ov = overview_figures(body(client, "/overview"))
+    ov = overview_figures(client)
     assert (ov["scored"], ov["alerts"]) == (4, 4)
     assert check_agreement(snapshot(client))[0] == 4
 
@@ -135,8 +131,8 @@ def test_a_transaction_without_a_label_row_still_counts_as_scored_on_the_overvie
     tid = b.tx(step=4, label=None)
     b.pred(tid, p=0.97)
     client = console_client(b.done(), tmp=tmp_path)
-    assert overview_figures(body(client, "/overview"))["scored"] == 4
-    assert live(client)["scored"] == 4 and funnel(body(client, "/dashboard"))["scored"] == 4
+    assert overview_figures(client)["scored"] == 4
+    assert live(client)["scored"] == 4
 
 
 # ------------------------------------------------------------------ names, self-transfers, look-alikes
@@ -195,10 +191,8 @@ def test_a_version_with_only_held_out_rows_is_empty_everywhere_except_the_queue(
         b.scored(step=251 + n * 100, p=0.99, version="nb-held")
     client = console_client(b.done(), tmp=tmp_path)
     assert live(client, "?version=nb-held") == {"latest_id": 0, "scored": 0, "alerts": 0, "decided": 0, "recent": []}
-    html = body(client, "/overview?version=nb-held")
-    assert "has no scored transactions in steps 1 to 250" in html and 'id="pulse"' not in html
-    assert spark(html) is None
-    assert "has no scored transactions in the console range" in body(client, "/dashboard?version=nb-held")
+    assert overview_figures(client, "?version=nb-held")["scored"] is None
+    assert spark(body(client, "/queue?version=nb-held")) is None
     ids = [r[0] for r in sql(tmp_path / "h.db", "SELECT prediction_id FROM predictions_log WHERE model_version = 'nb-held'")]  # noqa: E501
     for pid in ids:
         assert client.get(f"/alerts/{pid}?version=nb-held").status_code == 404
@@ -211,7 +205,7 @@ def test_every_alert_the_queue_lists_opens_and_is_counted_by_the_overview(tmp_pa
     client = console_client(b.done(), tmp=tmp_path)
     ids = queue_ids(body(client, "/queue"))
     assert all(client.get(f"/alerts/{pid}").status_code == 200 for pid in ids)
-    assert queue_total(body(client, "/queue")) == overview_figures(body(client, "/overview"))["alerts"]
+    assert queue_total(body(client, "/queue")) == overview_figures(client)["alerts"]
 
 
 def test_steps_at_the_edge_of_the_console_range(tmp_path):
@@ -220,8 +214,7 @@ def test_steps_at_the_edge_of_the_console_range(tmp_path):
         b.scored(step=step, p=0.97, sender=f"E{step}")
     client = console_client(b.done(), tmp=tmp_path)
     assert [i["step"] for i in live(client)["recent"]] == [1, 250]
-    assert overview_figures(body(client, "/overview"))["scored"] == 2
-    assert [s for s, _, _ in snapshot(client)["timeline"]] == [1, 250]
+    assert overview_figures(client)["scored"] == 2
 
 
 # ------------------------------------------------------------------ two versions interleaved
@@ -237,7 +230,7 @@ def test_two_versions_scored_alternately_never_mix_their_counts(tmp_path):
     assert check_agreement(a) == (40, 10, 0)
     assert check_agreement(bb) == (40, 20, 5)
     assert set(a["queue_ids"]).isdisjoint(bb["queue_ids"])
-    default = overview_figures(body(client, "/overview"))
+    default = overview_figures(client)
     assert (default["scored"], default["alerts"]) == (40, 20), "the newest prediction belongs to nb-b"
 
 
@@ -281,7 +274,7 @@ def test_a_damaged_prediction_row_never_breaks_a_page_that_reads_it(tmp_path, na
         assert client.get(f"/alerts/{pid}").status_code in (200, 404), (name, pid)
     data = live(client)
     assert all(0 <= item["p"] <= 1 and math.isfinite(item["p"]) for item in data["recent"])
-    assert len(overview_figures(body(client, "/overview")).items()) >= 6
+    assert len(overview_figures(client).items()) >= 6
 
 
 @pytest.mark.parametrize("name", ["p_null", "p_text", "p_neg", "p_big", "p_inf", "p_nan", "p_blob"])
@@ -293,11 +286,9 @@ def test_a_damaged_probability_is_counted_as_scored_but_never_drawn(tmp_path, na
     b.conn.execute("INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, verdict, "  # noqa: E501
                    "reasons) VALUES (?, 'm', 'nb-v3', ?, 'NOT_FRAUD', '[]')", (tid, fields["p"]))
     client = console_client(b.done(), tmp=tmp_path)
-    ov = overview_figures(body(client, "/overview"))
+    ov = overview_figures(client)
     data = live(client)
     assert ov["scored"] == data["scored"] == 4 and ov["bars"] == len(data["recent"]) == 3
-    hist = body(client, "/dashboard")
-    assert funnel(hist)["scored"] == 4
 
 
 TX_DAMAGE = {
@@ -361,94 +352,8 @@ def test_the_queue_count_equals_alerts_minus_decided_even_when_an_account_row_is
     b.fk_off()
     b.conn.execute("DELETE FROM accounts WHERE account_name = 'GONE'")
     client = console_client(b.done(), tmp=tmp_path)
-    ov = overview_figures(body(client, "/overview"))
+    ov = overview_figures(client)
     assert queue_total(body(client, "/queue")) == ov["alerts"] - ov["decided"]
-
-
-# ------------------------------------------------------------------ damaged runs.jsonl
-
-def big_sparse(path, size):
-    with open(path, "wb") as handle:
-        handle.truncate(size)
-
-
-RUNS_DAMAGE = {
-    "empty": b"", "newlines": b"\n\n\n", "binary": os.urandom(0) + bytes(range(256)) * 40, "nul": b"\x00" * 1000,
-    "bom": b"\xef\xbb\xbf{}\n", "crlf_garbage": b"{\r\n}\r\n[\r\n", "nan": b'{"name": "final-test-nb-v3", "metrics": {"tp": NaN}}\n',  # noqa: E501
-    "infinity": b'{"name": "final-test-nb-v3", "params": {"range": "held-out (251-743)"}, "metrics": {"tp": Infinity}}\n',  # noqa: E501
-    "strings": b'{"name": "final-test-nb-v3", "params": {"range": "held-out (251-743)"}, "metrics": '
-               b'{"tp": "1", "fn": "2", "tn": "3", "fp": "4", "precision": "x"}}\n',
-    "deep": b"[" * 100_000 + b"\n", "deep_object": b'{"a":' * 50_000 + b"1" + b"}" * 50_000 + b"\n",
-    "long_line": b'{"name": "' + b"x" * 5_000_000 + b'"}\n', "scalar_lines": b"1\n2\n\"x\"\nnull\ntrue\n",
-    "html": b'{"name": "final-test-nb-v3", "note": "<script>' + MARK.encode() + b'</script>"}\n',
-    "invalid_utf8": b'{"name": "final-test-nb-v3", "note": "\xff\xfe"}\n',
-    "huge_numbers": b'{"name": "final-test-nb-v3", "params": {"range": "held-out (251-743)"}, "time": "2026-12-06T10:00:00", '  # noqa: E501
-                    b'"metrics": {"tp": 1e999, "fn": 1, "tn": 1, "fp": 1, "precision": 1, "recall": 1, "f1": 1, '
-                    b'"rules_only": {"precision": 1, "recall": 1, "f1": 1}}}\n',
-    "negative_counts": b'{"name": "final-test-nb-v3", "params": {"range": "held-out (251-743)"}, "time": "2026-12-06T10:00:00", '  # noqa: E501
-                       b'"metrics": {"tp": -1, "fn": 1, "tn": 1, "fp": 1, "precision": 1, "recall": 1, "f1": 1, '
-                       b'"rules_only": {"precision": 1, "recall": 1, "f1": 1}}}\n',
-}
-
-
-@pytest.mark.parametrize("name", sorted(RUNS_DAMAGE))
-def test_a_damaged_run_log_gives_the_fixed_no_results_text_and_never_an_error(tmp_path, name):
-    b = DbBuilder(tmp_path / "r.db")
-    good_rows(b)
-    log = tmp_path / "runs.jsonl"
-    log.write_bytes(RUNS_DAMAGE[name])
-    client = console_client(b.done(), runs_log=log)
-    html = page_ok(client, "/dashboard")
-    assert "<script>" + MARK not in html and "Traceback" not in html
-    assert "Rules only: precision" not in html, "no usable run: no sentence about results"
-    assert funnel(html)["scored"] == 3, "the database charts do not depend on the log"
-
-
-def test_a_good_line_between_damaged_lines_is_still_used(tmp_path):
-    from tests.test_dashboard import GOOD_RUNS
-    b = DbBuilder(tmp_path / "r.db")
-    good_rows(b)
-    log = tmp_path / "runs.jsonl"
-    log.write_bytes(b"garbage\n" + b"\xff\n" + b"[" * 5000 + b"\n" + GOOD_RUNS.encode() + b"\n{\n")
-    client = console_client(b.done(), runs_log=log)
-    assert "Rules only: precision" in page_ok(client, "/dashboard")
-
-
-def test_the_run_log_may_be_a_directory_a_dangling_link_or_a_link_loop(tmp_path):
-    b = DbBuilder(tmp_path / "r.db")
-    good_rows(b)
-    db = b.done()
-    (tmp_path / "adir").mkdir()
-    make_symlink(tmp_path / "dangling", tmp_path / "nowhere")
-    make_symlink(tmp_path / "loop1", tmp_path / "loop2")
-    make_symlink(tmp_path / "loop2", tmp_path / "loop1")
-    make_symlink(tmp_path / "tolink", tmp_path / "adir")
-    for name in ("adir", "dangling", "loop1", "tolink"):
-        client = console_client(db, runs_log=tmp_path / name)
-        assert "Rules only: precision" not in page_ok(client, "/dashboard"), name
-
-
-def test_a_run_log_over_ten_megabytes_is_not_read(tmp_path):
-    from tests.test_dashboard import GOOD_RUNS
-    b = DbBuilder(tmp_path / "r.db")
-    good_rows(b)
-    log = tmp_path / "runs.jsonl"
-    log.write_text(GOOD_RUNS + "\n", encoding="utf-8")
-    with open(log, "ab") as handle:
-        handle.truncate(11 * 1024 * 1024)
-    client = console_client(b.done(), runs_log=log)
-    assert "Rules only: precision" not in page_ok(client, "/dashboard")
-
-
-def test_a_symlink_to_the_real_log_is_followed_like_the_file_itself(tmp_path):
-    from tests.test_dashboard import GOOD_RUNS
-    b = DbBuilder(tmp_path / "r.db")
-    good_rows(b)
-    real = tmp_path / "real.jsonl"
-    real.write_text(GOOD_RUNS + "\n", encoding="utf-8")
-    make_symlink(tmp_path / "link.jsonl", real)
-    client = console_client(b.done(), runs_log=tmp_path / "link.jsonl")
-    assert "Rules only: precision" in page_ok(client, "/dashboard")
 
 
 # ------------------------------------------------------------------ damaged statistics.json
@@ -645,8 +550,8 @@ def test_a_broken_database_gives_a_fixed_503_or_an_empty_page_never_a_500_or_a_p
     db = make_broken(tmp_path, kind)
     client = make_console(db, runs_log=tmp_path / "n.jsonl").test_client()
     login(client)
-    for path in ("/overview", "/queue", "/queue?sort=new", "/dashboard", "/threshold", "/live.json", "/alerts/1",
-                 "/overview?version=nb-v3", "/live.json?after=3"):
+    for path in ("/queue", "/queue?sort=new", "/dashboard", "/review", "/live.json", "/alerts/1",
+                 "/review?version=nb-v3", "/live.json?after=3"):
         response = client.get(path)
         text = response.get_data(as_text=True)
         assert response.status_code in (200, 404, 503), (kind, path, response.status_code)
@@ -664,18 +569,5 @@ def test_a_page_that_cannot_read_the_database_still_has_no_sparkline_but_a_worki
     from tests.test_scenarios_product_helpers import login, make_console
     client = make_console(make_broken(tmp_path, "garbage"), runs_log=tmp_path / "n.jsonl").test_client()
     login(client)
-    html = client.get("/overview").get_data(as_text=True)
+    html = client.get("/queue").get_data(as_text=True)
     assert 'class="spark"' not in html and 'href="/queue"' in html and "Log out" in html
-
-
-def test_hostile_transaction_type_names_are_clipped_escaped_and_limited_to_twenty(tmp_path):
-    b = DbBuilder(tmp_path / "t.db")
-    names = ["<script>" + MARK + "</script>", "T" * 400, "‮RTL", "\"'><img src=x>", "a&b"] + [f"TYPE{n}" for n in range(30)]  # noqa: E501
-    b.conn.executemany("INSERT INTO transaction_types (type_name) VALUES (?)", [(n,) for n in names])
-    for n, name in enumerate(names):
-        b.scored(step=1 + n, p=0.97 if n % 3 == 0 else 0.1, type=name)
-    client = console_client(b.done(), tmp=tmp_path)
-    html = page_ok(client, "/dashboard")
-    assert "<script>" + MARK not in html and "<img src=x>" not in html
-    assert "T" * 100 not in html.split("Fraud rate by transaction type")[1].split("</svg>")[0]
-    assert rules(html).svg_bad == []

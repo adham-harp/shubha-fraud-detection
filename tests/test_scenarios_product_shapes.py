@@ -1,25 +1,24 @@
 """Scenario 5b: the charts for every shape of data (steps, alert shares, decision shares).
 
-Every inline SVG must keep its marks inside its own viewBox and every table must add up to the counts of the
-funnel; the same data is read from the Overview, the Performance page and live.json.
+Every page that shows these counts must agree: the same data is read from the Review counts, the sidebar strip,
+the queue and live.json. (The PaySim Performance page and its charts were removed on 2026-12-17.)
 """
 import random
 import re
 
 import pytest
 
+from shubha.console import overview
 from tests.test_scenarios_product_helpers import (
     DbBuilder,
     body,
     check_agreement,
     console_client,
     fresh_cache,
-    funnel,
     live,
     overview_figures,
     rules,
     snapshot,
-    timeline,
 )
 
 
@@ -78,14 +77,13 @@ def test_every_shape_of_data_gives_charts_inside_their_boxes_and_numbers_that_ag
     snap = snapshot(client)
     scored, found, decided = check_agreement(snap)
     assert scored == 3 * len(STEP_PATTERNS[pattern])
-    assert [s for s, _, _ in snap["timeline"]] == STEP_PATTERNS[pattern]
-    for path in ("/overview", "/dashboard"):
+    for path in ("/queue", "/review"):
         html = body(client, path)
         assert inside_the_boxes(html) == [], (path, inside_the_boxes(html)[:2])
         page = rules(html)
         assert page.svg_bad == [] and page.h1 == 1
     if alerts == "none":
-        assert found == 0 and "No alert was raised" in body(client, "/dashboard")
+        assert found == 0
     if alerts == "all":
         assert found == scored
     if found and decisions == "all":
@@ -98,14 +96,7 @@ def test_random_data_keeps_every_page_in_agreement(tmp_path, seed):
     steps = sorted(rng.sample(range(1, 251), rng.randint(1, 40)))
     client = shaped(tmp_path, steps, rng.random(), rng.random(), per_step=rng.randint(1, 5), seed=seed)
     check_agreement(snapshot(client))
-    assert inside_the_boxes(body(client, "/dashboard")) == []
-
-
-def test_two_hundred_and_fifty_steps_of_fifty_rows_keep_the_timeline_table_complete(tmp_path):
-    client = shaped(tmp_path, range(1, 251), 0.3, 0.2, per_step=2)
-    rows = timeline(body(client, "/dashboard"))
-    assert len(rows) == 250 and rows[0][0] == 1 and rows[-1][0] == 250
-    assert sum(r[1] for r in rows) == funnel(body(client, "/dashboard"))["scored"] == 500
+    assert inside_the_boxes(body(client, "/queue")) == []
 
 
 def test_the_strip_shows_the_150_newest_of_a_thousand_and_says_so(tmp_path):
@@ -113,9 +104,9 @@ def test_the_strip_shows_the_150_newest_of_a_thousand_and_says_so(tmp_path):
     for n in range(1000):
         b.scored(step=1 + n % 250, p=0.97 if n % 100 == 99 else 0.05, sender=f"S{n}", receiver=f"R{n % 7}")
     client = console_client(b.done(), tmp=tmp_path)
-    ov = overview_figures(body(client, "/overview"))
+    ov = overview_figures(client)
     assert ov["scored"] == 1000 and ov["bars"] == 150 and ov["table_rows"] == 150
-    assert "The latest 150 scored transactions" in body(client, "/overview")
+    assert overview.overview_view(client.application.shubha_db, "nb-v3")["shown"] == 150
     assert [i["id"] for i in live(client)["recent"]] == list(range(851, 1001))
     assert ov["caps"] == 2, "the alerts at ids 900 and 1000"
 
