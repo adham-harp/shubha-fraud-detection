@@ -33,13 +33,13 @@ HOSTILE = [
     "<script>alert(1)</script>" + MARK, "\"><img src=x onerror=alert(1)>" + MARK, "{{7*7}}" + MARK, "${7*7}" + MARK,
     "%s%s%n" + MARK, "../../etc/passwd", "..%2f..%2fetc%2fpasswd", "%252e%252e%252f", "..\\..\\windows",
     "file:///etc/passwd", "http://evil.example/" + MARK, "//evil.example/" + MARK, "javascript:alert(1)",
-    "‮" + MARK + "‬", "النسخة" + MARK, "\U0001f600" + MARK, "é" + MARK,
-    "퟿" + MARK, "￿" + MARK, "١٢٣", "１２", "nb-v٣", "NB-V3K",
+    "‮" + MARK + "‬", "\u0627\u0644\u0646\u0633\u062e\u0629" + MARK, "\U0001f600" + MARK, "é" + MARK,
+    "퟿" + MARK, "￿" + MARK, "\u0661\u0662\u0663", "１２", "nb-v\u0663", "NB-V3K",
     "a" * 101, "a" * 5000, "a" * 100_000, "-" * 100, "9" * 13, "9" * 400, "-1", "1.5", "1e9", "0x10", "+1", "NaN",
     "__proto__", "constructor", "null", "undefined", "true", "[]", "{}", "[\"a\"]", "{\"a\":1}",
 ]
 random_values = random.Random(2026)
-ALPHABET = "abcXYZ019._-%&=;'\"<>/\\ \t\néا\U0001f600\x00\x7f"
+ALPHABET = "abcXYZ019._-%&=;'\"<>/\\ \t\né\u0627\U0001f600\x00\x7f"
 HOSTILE += ["".join(random_values.choice(ALPHABET) for _ in range(random_values.randint(1, 40))) for _ in range(20)]
 
 
@@ -164,7 +164,8 @@ def test_sort_is_ignored_on_pages_that_do_not_use_it(client, path):
 AFTER_GOOD = {"0", "1", "12", "000000000001", "123456789012"}
 
 
-@pytest.mark.parametrize("value", HOSTILE + ["1" * 13, "0" * 13, "٣", "1 ", " 1", "1\n", "+1", "-0", "1_0", "１２"],
+@pytest.mark.parametrize("value", HOSTILE + ["1" * 13, "0" * 13, "\u0663", "1 ", " 1", "1\n", "+1",
+    "-0", "1_0", "１２"],
                          ids=lambda v: None)
 def test_a_hostile_after_is_a_fixed_json_400_unless_it_is_one_to_twelve_digits(client, value):
     response = client.get("/live.json", query_string={"after": value})
@@ -194,7 +195,7 @@ def test_after_beyond_every_id_gives_an_empty_list_but_the_counts(client):
 # ------------------------------------------------------------------ ids in the path
 
 PATH_IDS = ["0", "-1", "+1", "1.0", "1e3", "abc", "%00", "1%00", "%20", "1%20", "9" * 19, "9" * 40, "9" * 5000,
-            "%E0%A4%A", "..", "%2e%2e", "1/..", "1%2f", "٣", "０", "１", "1;x=1", "1,2", "0x1", "null", "%7B%7D"]
+            "%E0%A4%A", "..", "%2e%2e", "1/..", "1%2f", "\u0663", "０", "１", "1;x=1", "1,2", "0x1", "null", "%7B%7D"]
 
 
 @pytest.mark.parametrize("value", PATH_IDS, ids=lambda v: v[:12])
@@ -215,7 +216,7 @@ def test_the_plain_id_does_open_the_case_file(client):
     assert client.get("/alerts/1").status_code == 200 and client.get("/alerts/001").status_code == 200
 
 
-@pytest.mark.parametrize("value", ["١", "１", "٠٠١"])
+@pytest.mark.parametrize("value", ["\u0661", "１", "\u0660\u0660\u0661"])
 def test_non_ascii_digits_do_not_open_a_case_file(client, value):
     assert client.get(f"/alerts/{value}").status_code == 404
 
@@ -321,7 +322,7 @@ def test_a_hostile_host_header_never_breaks_a_page_or_changes_a_link(client, pat
     assert "evil.example" not in text, "no page may build an absolute link from the Host header"
 
 
-@pytest.mark.parametrize("header,value", [("Accept", "text/html" * 1000), ("Accept-Language", "ا" * 10),
+@pytest.mark.parametrize("header,value", [("Accept", "text/html" * 1000), ("Accept-Language", "\u0627" * 10),
                                           ("User-Agent", "<script>" * 500), ("Referer", "http://evil.example/" + MARK),
                                           ("X-Forwarded-For", "1.1.1.1, " * 200), ("X-Forwarded-Proto", "javascript"),
                                           ("Range", "bytes=0-1"), ("If-None-Match", "*"), ("Origin", "null")])

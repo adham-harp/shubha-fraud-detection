@@ -185,7 +185,7 @@ def num(text_value):
 def overview_figures(client, query=""):
     """The counts, the decisions collected and the strip of one version, as ints (share stays text).
 
-    The Overview page was removed; these numbers now come straight from the shared helper that Review, Performance
+    The Overview page was removed; these numbers now come straight from the shared helper that Review
     and the sidebar use (overview.overview_view), for the model version of the query (default: the newest)."""
     from urllib.parse import parse_qs
 

@@ -113,7 +113,6 @@ classDiagram
     class Queries {
         <<console/queries.py, read-only>>
         +alerts(db_path, version)
-        +probability_histogram(...)
     }
     class SQLiteDatabase {
         <<5 tables, 3NF>>

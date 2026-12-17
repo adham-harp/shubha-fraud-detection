@@ -29,8 +29,6 @@ MAX_CACHE_ENTRIES = 64
 PULSE_BARS = 150
 SPARK_BARS = 60
 FETCH_ROWS = 600            # newest predictions read for the strip: room for re-scored transactions
-EMPTY_COMMAND = ("python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 "
-                 "--model-version nb-v3 --steps 1-24")
 # geometry of the strips (viewBox units); bars sit on a baseline, an alert gets a cap above its bar
 PULSE_WIDTH, PULSE_HEIGHT, PULSE_BASE, PULSE_PLOT, PULSE_MIN, PULSE_CAP = 900, 180, 170, 148, 3.0, 6.0
 SPARK_WIDTH, SPARK_HEIGHT, SPARK_BASE, SPARK_PLOT, SPARK_MIN = 120, 32, 30, 28, 1.5
@@ -247,7 +245,7 @@ def _build_overview(db_path, version):
 
 
 def overview_view(db_path, version):
-    """Everything the Overview page shows for one version (cached for CACHE_SECONDS)."""
+    """The counts, decisions and strips of one version, as used by Review and the sidebar (cached for CACHE_SECONDS)."""
     return _cache.get((str(db_path), "overview", version), lambda: _build_overview(db_path, version),
                       keep=lambda value: value["scored"] > 0 or bool(value["items"]))
 
