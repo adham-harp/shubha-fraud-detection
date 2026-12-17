@@ -9,6 +9,7 @@
 ![Flask](https://img.shields.io/badge/Flask-API%20%2B%20console-000000?logo=flask)
 ![SQLite](https://img.shields.io/badge/SQLite-3NF-003B57?logo=sqlite&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-demo%20stack-2496ED?logo=docker&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 [Project page](https://adham-harp.github.io/shubha-fraud-detection/) · [Final report](docs/final_report.md) · [User guide](docs/user_guide.md) · [Demo video](site/assets/shubha-demo.mp4)
 
@@ -89,6 +90,10 @@ PaySim is synthetic, its fraud almost always empties the sender's account, and t
 ## Documents
 
 [Requirements](docs/requirements.md) · [Design](docs/design.md) · [Statistics](docs/statistics.md) · [Results](docs/results.md) · [Traceability](docs/traceability.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [AI-use statement](docs/ai_use_statement.md) · [Data dictionary](data/README.md)
+
+## License
+
+The code is released under the [MIT License](LICENSE). The data sets (PaySim, IEEE-CIS) keep their own terms on Kaggle and are not part of this repository.
 
 ## Team
 
