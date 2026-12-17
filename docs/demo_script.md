@@ -19,6 +19,7 @@ The analyst console on the final branch (12 Dec 2026) has the login page, the Ov
 | Page or item | Requirement | Tick when it exists and works in the recorded version |
 | --- | --- | --- |
 | Login page (shared password) | FR8 (access to the queue) | [ ] |
+| Review (Work group, first item: one alert, drain strip, keys F, L, S, O) - show it first in the analyst part | FR8, FR9 | [ ] |
 | Overview (pulse strip, four counts, decisions collected) | FR8 (home page of the queue) | [ ] |
 | Alert queue ("Alerts" in the menu) with reasons and the buttons "Confirm fraud" and "Mark legitimate" | FR8, FR9 | [ ] |
 | Case file of one alert ("Open case file" on a card: balances, reasons, receiver history) | FR8 | [ ] |

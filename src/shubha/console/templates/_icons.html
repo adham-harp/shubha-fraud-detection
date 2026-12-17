@@ -1,7 +1,8 @@
 {# Inline icons: a 24 by 24 grid, drawn with the line style of .icon in console.css. Decorative: hidden from screen readers. #}
 {% macro icon(name) -%}
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-{%- if name == 'overview' %}<path d="M2 12h4l2.5-7 4 14 2.5-7H22"/>
+{%- if name == 'review' %}<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 12l3 3 5-6"/>
+{%- elif name == 'overview' %}<path d="M2 12h4l2.5-7 4 14 2.5-7H22"/>
 {%- elif name == 'alerts' %}<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/>
 {%- elif name == 'performance' %}<path d="M3 20h18"/><path d="M6 20v-7M12 20V5M18 20v-10"/>
 {%- elif name == 'whatif' %}<path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/>

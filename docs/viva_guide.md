@@ -1,6 +1,6 @@
 # Viva study guide
 
-Date: 2026-12-11.
+Date: 2026-12-11. Updated 2026-12-16: questions 11 to 16 of Area 2 cover the real-data check.
 
 **Read this first.** Every member must read, run and understand their own code (course rules A6 and A7). The viva on demo day is individual: 15 of the 20 individual marks are for explaining your own work and answering follow-up and "what if" questions, and a student who cannot explain any part of the work they claim is referred to the project committee, whatever the team's mark. AI tools are not allowed during the viva.
 
@@ -52,7 +52,7 @@ If you have time: how are the distribution fits judged (KS distance, AIC), and w
 
 ## Area 2: AI
 
-Files: `src/shubha/ai/naive_bayes.py`, `features.py`, `features_v2.py`, `feature_sets.py`, `rules.py`, `evaluate.py`, `train.py`, `balancing.py`, `thresholds.py`, `explain.py`, `calibration.py`, `final_eval.py`, `src/shubha/tracking.py`, `docs/features.md`, `docs/rules.md`, `docs/results.md`, `docs/experiments.md`, `docs/feature_search.md`, tests `tests/test_naive_bayes.py`, `test_rules.py`, `test_evaluate.py`, `test_train.py`, `test_explain.py`, `test_calibration.py`.
+Files: `src/shubha/ai/naive_bayes.py`, `features.py`, `features_v2.py`, `feature_sets.py`, `rules.py`, `evaluate.py`, `train.py`, `balancing.py`, `thresholds.py`, `explain.py`, `calibration.py`, `final_eval.py`, `src/shubha/ai/gbm.py`, `ai/real_data.py`, `ai/train_real.py`, `ai/ranking_metrics.py`, `ai/registry.py`, `src/shubha/tracking.py`, `docs/features.md`, `docs/rules.md`, `docs/results.md`, `docs/experiments.md`, `docs/feature_search.md`, tests `tests/test_naive_bayes.py`, `test_rules.py`, `test_evaluate.py`, `test_train.py`, `test_explain.py`, `test_calibration.py`.
 
 Can you explain this in plain words?
 
@@ -77,6 +77,12 @@ Questions:
 | 8 | What does balancing change? Why did all five strategies give the same validation alerts, and why is SMOTE not useful for this model? Why must balancing never touch the test set? | `balancing.resample`, `balancing.smote`; `docs/experiments.md` section 1 |
 | 9 | Probabilities are "inflated". Why, and what does `correct_prior` do? Why does it not change the ranking or the alerts? | `calibration.correct_prior` (module docstring); `docs/experiments.md` section 3 |
 | 10 | Why did the features change from 4 to 3 (nb-v1 to nb-v3)? Which false alarms led to `orig_state`? Why is the held-out range "not fully untouched" for nb-v3, and how does `final_evaluation` stop a second look? | `features_v2.orig_state`; `docs/feature_search.md`; `final_eval.final_evaluation`; `docs/data_split.md` |
+| 11 | Why is there a second model (gradient boosting) and a separate pipeline for IEEE-CIS? Why not train one model on PaySim and IEEE-CIS together? What did the team see when it tried? | `docs/real_data.md` "Status" and "Limits"; `ai/train_real.py` |
+| 12 | How does a gradient boosting model learn compared with Naive Bayes? What are a tree, a leaf value, the learning rate and L2 in `gbm.py`, and why are values put into 64 bins? | `ai/gbm.py` module docstring, `fit`, the bin and histogram code |
+| 13 | The real-data split is by time, not random. Why? What would a random split do to the result, and where are thresholds and early stopping chosen? | `ai/real_data.py` (split, `train_real`), `docs/real_data.md` "Method" |
+| 14 | PaySim recall is above 99%, the IEEE-CIS gradient boosting is far lower. Why are the two not comparable, and what does "PR-AUC" say that accuracy does not? What is the PR-AUC of "never fraud"? | `ai/ranking_metrics.py`; the lines `real-ieee-*` in `experiments/runs.jsonl`; `docs/real_data.md` "Status" |
+| 15 | Why does `train_real` refuse a second run on the same file and version? Why is the test slice scored once, and what limit does the document admit about that slice? | `train_real` repeat guard; `docs/real_data.md` limit 1 |
+| 16 | The API still serves only Naive Bayes. Why, and what would be needed to serve the gradient boosting model? Why is the model file not committed? | `web/settings.py`; `ai/registry.py`; `.gitignore`; `docs/real_data.md` |
 
 If you have time: why is a model saved as JSON counts and not as a pickle file (`NaiveBayes.save`)? How does a model record which feature set it needs (`feature_sets.extractor_for`), and what goes wrong if a scorer used the wrong one?
 
@@ -94,6 +100,7 @@ Can you explain this in plain words?
 - [ ] What happens, step by step, when an analyst clicks "Confirm fraud" in the console.
 - [ ] Every environment variable and what the program does when one is missing or weak (`settings.py` in both apps).
 - [ ] What the console reads from the database and what it is not allowed to read.
+- [ ] How Review mode knows which alert to show (the position `i` is in the address, the server keeps no state), where the CSRF token is checked (the shared `save_decision` helper, before any validation or API call) and why the redirect after a decision cannot be sent to another site (it is built with `url_for` from a version that matched the pattern and a position that is at most six ASCII digits).
 
 Questions:
 

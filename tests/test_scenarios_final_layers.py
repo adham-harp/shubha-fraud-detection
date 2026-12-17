@@ -222,6 +222,7 @@ def test_every_template_is_free_of_inline_script_style_handlers_and_external_url
         body = path.read_text(encoding="utf-8")
         body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='slider\.js'\) \}\}\"></script>", "", body)
         body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='live\.js'\) \}\}\" defer></script>", "", body)
+        body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='review\.js'\) \}\}\" defer></script>", "", body)
         assert not re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://|javascript:|\|\s*safe|Markup",
                              body, re.I), path.name
 
