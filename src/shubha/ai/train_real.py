@@ -26,6 +26,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-repeat", action="store_true", help="score the test slice again for a version already run")
     p.add_argument("--n-trees", type=int, default=400)
     p.add_argument("--max-depth", type=int, default=6)
+    p.add_argument("--features", choices=["v1", "v2"], default="v1",
+                   help="v2 adds label-free behaviour-so-far features (card history); default v1")
+    p.add_argument("--validation-only", action="store_true",
+                   help="train and report the validation slice only; the test slice is not scored or logged")
     return p
 
 
@@ -39,10 +43,16 @@ def main(argv=None) -> int:
     try:
         report = real_data.run(args.transaction, args.identity, args.out, args.version, runs_path=args.runs,
                                allow_repeat=args.allow_repeat, gbm_params=params,
-                               progress=lambda msg: print(msg, flush=True))
+                               progress=lambda msg: print(msg, flush=True), features=args.features,
+                               validation_only=args.validation_only)
     except (real_data.DataError, FileExistsError, ValueError) as exc:
         print(f"Refused: {exc}", file=sys.stderr)
         return 2
+    if report.get("validation_only"):
+        val = report["results"]["gbm"]["validation"]
+        print("Done (validation only, the test slice was not scored). Validation, gradient boosting: PR-AUC "
+              f"{val['pr_auc']}, ROC-AUC {val['roc_auc']}, precision {val['precision']}, recall {val['recall']}.")
+        return 0
     test = report["results"]["gbm"]["test"]
     print("Done. Test slice, gradient boosting: PR-AUC "
           f"{test['pr_auc']}, ROC-AUC {test['roc_auc']}. Details: {args.out} and its .report.json file.")

@@ -43,12 +43,12 @@ Before the talk, re-check every number on the slides against the document named 
 The demo uses the analyst console and the scoring API running on the speaker's laptop. It needs no internet. Prepare it exactly as in "Before you press record" in `docs/demo_script.md` (database loaded, replay scored, API and console started with the README commands). Pages that do not exist in `main` on demo day are cut from this list, and nothing is said about them.
 
 1. (0:15) Show the two terminals (API and console running) and `GET /health`.
-2. (0:15) Log in to the console. It opens on the Overview: point at the pulse strip (alerts are the tall bars with a cap) and the four counts.
+2. (0:15) Log in to the console. It opens on Review: point at the one open alert, its reasons and the progress count.
 3. (1:00) Alerts (the alert queue): read the reasons of the top alert (`Rule:` and `Model:` lines), confirm one as fraud and mark one legitimate. Say that the decision goes through the API and is stored once.
 4. (0:40) Threshold page: move the slider and read what changes. Say that it does not change the model's threshold and that deciding after seeing this page is no longer blind.
 5. (0:30) Performance page: the workload funnel, fraud rate by type, model against the baselines.
 6. (0:50) "Try the AI": a transfer that empties the sender's account (FRAUD with reasons), then a normal payment (NOT_FRAUD).
-7. (0:30) Statistics page and about page, only if the time allows.
+7. (0:30) Statistics page and the limits in the README, only if the time allows.
 
 Total: 4:00. If the demo runs long, drop step 7 first, then step 5.
 

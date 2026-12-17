@@ -11,15 +11,13 @@ import pytest
 
 from shubha.console import overview, queries
 from tests.test_console import build_db, login, make_console
-from tests.test_console_overview import bars, figures
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
 CSS = (CONSOLE / "static" / "console.css").read_text(encoding="utf-8")
-PAGES = ["/review", "/overview", "/queue", "/dashboard", "/threshold", "/real-data", "/statistics", "/try", "/about"]
-NAV_LABELS = {"/review": "Review", "/overview": "Overview", "/queue": "Alerts", "/dashboard": "Performance",
-              "/threshold": "What-if",
-              "/real-data": "Real data", "/statistics": "Evidence", "/try": "Try it", "/about": "How it works"}
+PAGES = ["/review", "/queue", "/dashboard", "/threshold", "/real-data", "/statistics", "/try"]
+NAV_LABELS = {"/review": "Review", "/queue": "Alerts", "/dashboard": "Performance", "/threshold": "What-if",
+              "/real-data": "Real data", "/statistics": "Evidence", "/try": "Try it"}
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +43,8 @@ def get(client, path):
 
 
 def spark_bars(html):
-    return bars(html, scope="spark")
+    block = re.search(r'<figure class="spark">.*?</figure>', html, re.S)
+    return re.findall(r'<rect class="bar (r0|r1|r2|hit)"', block.group(0)) if block else []
 
 
 # ---------------------------------------------------------------- one prediction per transaction
@@ -57,28 +56,27 @@ def rescored_rows():
 
 
 def test_the_strip_and_the_sparkline_use_the_latest_prediction_of_a_transaction_like_the_figures(tmp_path):
-    _, client = make(tmp_path, rescored_rows())
-    html = get(client, "/overview")
-    found = figures(html)
-    assert found["Transactions scored"] == "2" and found["Alerts raised"] == "1"
-    assert len(bars(html)) == 2 and sorted(b[0] for b in bars(html)) == ["hit", "r0"]       # not 3 bars, not 2 alerts
+    path, client = make(tmp_path, rescored_rows())
+    found = overview.overview_view(path, "nb-t1")
+    assert found["scored"] == 2 and found["alerts"] == 1
+    assert len(found["bars"]) == 2 and sorted(b["cls"] for b in found["bars"]) == ["hit", "r0"]  # not 3 bars
+    html = get(client, "/queue")
     assert len(spark_bars(html)) == 2 and "Last 2 scored, 1 alert<" in html
-    assert "2 transactions" not in html and "latest 2 scored" in html
 
 
 def test_a_transaction_scored_again_as_an_alert_shows_the_alert(tmp_path):
     rows = [{"p": 0.1, "verdict": "NOT_FRAUD"}, {"p": 0.99, "tid_of": 1, "transaction_id": None}]
-    _, client = make(tmp_path, rows)
-    html = get(client, "/overview")
-    assert [b[0] for b in bars(html)] == ["hit"] and figures(html)["Alerts raised"] == "1"
+    path, _ = make(tmp_path, rows)
+    found = overview.overview_view(path, "nb-t1")
+    assert [b["cls"] for b in found["bars"]] == ["hit"] and found["alerts"] == 1
 
 
 def test_only_the_newest_rows_are_read_for_the_strip(tmp_path, monkeypatch):
     monkeypatch.setattr(overview, "FETCH_ROWS", 6)
     rows = [{"p": 0.1, "verdict": "NOT_FRAUD", "step": 1 + n} for n in range(20)]
-    _, client = make(tmp_path, rows)
-    html = get(client, "/overview")
-    assert len(bars(html)) == 6 and figures(html)["Transactions scored"] == "20"
+    path, _ = make(tmp_path, rows)
+    found = overview.overview_view(path, "nb-t1")
+    assert len(found["bars"]) == 6 and found["scored"] == 20
 
 
 def test_the_strip_query_has_no_group_by_and_a_limit():
@@ -124,8 +122,8 @@ def test_the_pages_do_not_scan_the_table_for_the_default_version(tmp_path, monke
         return conn
 
     monkeypatch.setattr(queries, "connect", traced)
-    get(client, "/overview")
-    get(client, "/about")
+    get(client, "/try")
+    get(client, "/statistics")
     assert statements and not any("GROUP BY model_version" in s for s in statements)
 
 
@@ -232,42 +230,42 @@ def test_a_failing_build_is_not_cached_and_does_not_block_the_next_request():
 
 
 def test_made_up_versions_are_not_stored_and_cannot_push_the_real_entry_out(tmp_path, monkeypatch):
-    _, client = make(tmp_path, [{"p": 0.97}])
+    path, _ = make(tmp_path, [{"p": 0.97}])
     monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)
     monkeypatch.setattr(overview, "MAX_CACHE_ENTRIES", 5)
     overview.clear_cache()
     calls = []
     real = overview._build_overview
     monkeypatch.setattr(overview, "_build_overview", lambda *a: calls.append(a[1]) or real(*a))
-    assert "Transactions scored" in get(client, "/overview?version=nb-t1")       # the real version is stored
+    assert overview.overview_view(path, "nb-t1")["scored"] == 1       # the real version is stored
     stored = set(overview._cache.entries)
     assert stored
     for _ in range(3):
-        assert "has no scored transactions" in get(client, "/overview?version=nb-unknown")
+        assert overview.overview_view(path, "nb-unknown")["scored"] == 0
     assert calls.count("nb-unknown") == 3                   # an answer without any scored row is not kept (new)
     for n in range(40):
-        get(client, f"/overview?version=nb-made-up-{n}")
+        overview.overview_view(path, f"nb-made-up-{n}")
     assert set(overview._cache.entries) == stored           # the real entry is still there
     assert len(calls) == 1 + 3 + 40
-    get(client, "/overview?version=nb-t1")
+    overview.overview_view(path, "nb-t1")
     assert len(calls) == 1 + 3 + 40                         # and it is still served from the cache
 
 
 def test_the_cache_bound_still_holds_for_real_versions(tmp_path, monkeypatch):
     rows = [{"p": 0.97, "version": f"nb-v{n}"} for n in range(9)]
-    _, client = make(tmp_path, rows)
+    path, _ = make(tmp_path, rows)
     monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)
     monkeypatch.setattr(overview, "MAX_CACHE_ENTRIES", 5)
     overview.clear_cache()
     for n in range(9):
-        get(client, f"/overview?version=nb-v{n}")
+        overview.overview_view(path, f"nb-v{n}")
     assert len(overview._cache.entries) <= 5
 
 
 def test_a_decision_still_clears_the_cache_for_every_version(tmp_path, monkeypatch):
-    path, client = make(tmp_path, [{"p": 0.97}])
+    path, _ = make(tmp_path, [{"p": 0.97}])
     monkeypatch.setattr(overview, "CACHE_SECONDS", 60.0)
-    get(client, "/overview")
+    overview.overview_view(path, "nb-t1")
     assert overview._cache.entries
     overview.clear_cache()
     assert not overview._cache.entries
@@ -281,7 +279,7 @@ def two_versions(tmp_path):
     return make(tmp_path, rows)[1]
 
 
-@pytest.mark.parametrize("path", ["/queue", "/overview", "/dashboard", "/threshold"])
+@pytest.mark.parametrize("path", ["/queue", "/dashboard", "/threshold"])
 def test_the_sparkline_uses_the_version_of_the_page(tmp_path, path):
     client = two_versions(tmp_path)
     assert "Last 1 scored, 1 alert<" in get(client, path)
@@ -299,8 +297,8 @@ def test_a_version_without_console_range_predictions_draws_nothing(tmp_path):
 def test_the_default_version_with_only_held_out_predictions_draws_nothing(tmp_path):
     rows = [{"p": 0.97, "version": "nb-old"}, {"p": 0.99, "version": "nb-new", "step": 300}]
     _, client = make(tmp_path, rows)
-    assert 'class="spark"' not in get(client, "/about")
-    assert "Last 1 scored" in get(client, "/about?version=nb-old")
+    assert 'class="spark"' not in get(client, "/try")
+    assert "Last 1 scored" in get(client, "/try?version=nb-old")
 
 
 def test_a_bad_version_parameter_gives_the_400_page_with_the_default_sparkline(tmp_path):
@@ -312,12 +310,12 @@ def test_a_bad_version_parameter_gives_the_400_page_with_the_default_sparkline(t
 
 # ---------------------------------------------------------------- thousands separators
 
-def test_the_formula_line_has_thousands_separators(tmp_path):
+def test_the_share_has_one_decimal_and_the_counts_are_exact_for_a_thousand_rows(tmp_path):
     rows = [{"p": 0.99 if n % 100 == 0 else 0.1, "verdict": "FRAUD" if n % 100 == 0 else "NOT_FRAUD",
              "step": 1 + n % 250} for n in range(1100)]
-    _, client = make(tmp_path, rows)
-    html = get(client, "/overview")
-    assert "11 alerts &divide; 1,100 scored" in html and figures(html)["Transactions scored"] == "1,100"
+    path, _ = make(tmp_path, rows)
+    found = overview.overview_view(path, "nb-t1")
+    assert (found["alerts"], found["scored"]) == (11, 1100) and found["share"] == "1.0%"
 
 
 # ---------------------------------------------------------------- titles and heading order
@@ -356,8 +354,7 @@ def test_the_dashboard_chart_titles_are_h2(tmp_path):
 # ---------------------------------------------------------------- CSS and template rules of the review
 
 def test_the_geometry_is_passed_from_python_and_the_css_labels_match_it():
-    text = (CONSOLE / "templates" / "overview.html").read_text(encoding="utf-8")
-    assert "0 0 900 180" not in text and 'x2="900"' not in text and 'y1="170"' not in text
+    assert not (CONSOLE / "templates" / "overview.html").exists()
     base = (CONSOLE / "templates" / "base.html").read_text(encoding="utf-8")
     assert "0 0 120 32" not in base and 'x2="120"' not in base
     height = overview.PULSE_HEIGHT
@@ -387,14 +384,14 @@ def test_unused_selectors_are_gone():
 
 def test_the_sparkline_has_one_accessible_name_the_caption(tmp_path):
     _, client = make(tmp_path, [{"p": 0.9}])
-    html = get(client, "/about")
+    html = get(client, "/try")
     figure = re.search(r'<figure class="spark">.*?</figure>', html, re.S).group(0)
     assert 'aria-hidden="true"' in figure and "aria-label" not in figure and "<figcaption>Last 1 scored" in figure
 
 
 def test_the_cache_holds_no_label_or_secret_data(tmp_path):
-    path, client = make(tmp_path, [{"p": 0.9}])
-    get(client, "/overview")
+    path, _ = make(tmp_path, [{"p": 0.9}])
+    overview.overview_view(path, "nb-t1")
     text = repr(list(overview._cache.entries.values()))
     assert "is_fraud" not in text and str(path) not in text and "password" not in text.lower()
     with closing(sqlite3.connect(path)) as conn:

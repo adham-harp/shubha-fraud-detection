@@ -21,8 +21,8 @@ from tests.test_dashboard import GOOD_RUNS, all_tables, text_of
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
 VERSION = "nb-t1"
-NEW_MODULES = ("performance.py", "charts.py", "evidence.py", "about.py")
-NEW_TEMPLATES = ("dashboard.html", "_tabs.html", "about.html", "statistics.html")
+NEW_MODULES = ("performance.py", "charts.py", "evidence.py")
+NEW_TEMPLATES = ("dashboard.html", "_tabs.html", "statistics.html")
 
 
 # ---------- helpers ----------
@@ -889,8 +889,7 @@ def client_for(tmp_path, runs, specs):
     return client
 
 
-@pytest.mark.parametrize("path", ["/dashboard?version=nb-nope", "/overview?version=nb-nope",
-                                  "/live.json?version=nb-nope"])
+@pytest.mark.parametrize("path", ["/dashboard?version=nb-nope", "/live.json?version=nb-nope"])
 def test_an_unknown_version_runs_no_heavy_query(tmp_path, runs, traced, path):
     client = client_for(tmp_path, runs, random_specs(2, 120))
     del traced[:]
@@ -914,8 +913,6 @@ def test_an_unknown_version_shows_the_same_fixed_text_as_before(tmp_path, runs):
             "so there is nothing to analyse.") in page
     assert "No scored transactions" in page or "no scored transactions" in page
     assert "Traceback" not in page
-    overview_page = text_of(client.get("/overview?version=nb-nope").get_data(as_text=True))
-    assert "nb-nope" in overview_page and "Traceback" not in overview_page
 
 
 def test_the_version_check_uses_a_placeholder_and_no_text_of_the_version(traced, tmp_path, runs):

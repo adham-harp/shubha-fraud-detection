@@ -272,7 +272,7 @@ def test_the_console_pages_serve_many_clients_at_once(day):
         client = make_console(day.db, day.api_url).test_client()
         login(client)
         return [client.get(p).status_code for p in
-                 ("/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about")]
+                 ("/queue", "/dashboard", "/threshold", "/statistics", "/try")]
 
     results = run_parallel(visit, range(8), workers=8)
-    assert all(codes == [200] * 6 for codes in results)
+    assert all(codes == [200] * 5 for codes in results)

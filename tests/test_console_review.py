@@ -74,8 +74,51 @@ def test_the_page_has_one_h1_one_main_one_current_item_and_the_title(client):
         "\n", ""), re.S) == ["Review"]
 
 
-def test_the_overview_has_one_current_item_too(client):
-    assert client.get("/overview").get_data(as_text=True).count('aria-current="page"') == 1
+def test_the_home_page_the_login_and_a_second_login_page_visit_all_go_to_review(db):
+    c = make_console(db)
+    answer = c.post("/login", data={"password": "analyst-password-1"})
+    assert answer.status_code == 302 and answer.headers["Location"].endswith("/review")
+    for path in ("/", "/login"):
+        response = c.get(path)
+        assert response.status_code == 302 and response.headers["Location"].endswith("/review"), path
+
+
+def test_a_logged_out_visit_to_the_home_page_goes_to_the_login(db):
+    response = make_console(db).get("/")
+    assert response.status_code == 302 and response.headers["Location"].endswith("/login")
+
+
+@pytest.mark.parametrize("path", ["/overview"])
+def test_the_removed_page_is_the_normal_404_page_for_a_logged_in_analyst(client, path):
+    response = client.get(path)
+    html = response.get_data(as_text=True)
+    assert response.status_code == 404 and "<h1>404</h1>" in html and 'href="/review"' in html
+    assert "Back to review" in html and "overview" not in html.lower().replace("overview.", "")
+
+
+def test_a_logged_out_visit_to_a_removed_page_is_a_404_or_the_login_never_a_page(db):
+    response = make_console(db).get("/overview")
+    assert response.status_code in (302, 404) and "Overview" not in response.get_data(as_text=True)
+
+
+def test_the_menu_has_exactly_the_eight_pages_in_order_under_three_groups(client):
+    html = page(client)
+    nav = re.search(r'<nav class="nav".*?</nav>', html, re.S).group(0)
+    assert re.findall(r'<p class="nav-label">([^<]+)</p>', nav) == ["Work", "Analysis", "Learn"]
+    assert re.findall(r"<span>([^<]+)</span></a></li>", nav) == [
+        "Review", "Alerts", "Performance", "What-if", "Real data", "Evidence", "Try it", "About"]
+    assert re.findall(r'<li><a href="([^"]+)"', nav) == [
+        "/review", "/queue", "/dashboard", "/threshold", "/real-data", "/statistics", "/try", "/about"]
+    assert "How it works" not in html and "/overview" not in html
+
+
+def test_the_sidebar_pulse_strip_still_renders_and_the_live_json_still_answers(client):
+    html = page(client)
+    figure = re.search(r'<figure class="spark">.*?</figure>', html, re.S).group(0)
+    assert re.search(r"<figcaption>Last \d+ scored, \d+ alerts?</figcaption>", figure)
+    assert figure.count('<rect class="bar ') >= 1
+    answer = client.get("/live.json")
+    assert answer.status_code == 200 and answer.get_json()["scored"] >= 1
 
 
 def test_the_first_card_is_the_riskiest_and_skip_walks_on_then_wraps(client):
@@ -116,7 +159,7 @@ def test_a_bad_version_is_a_400_page(client, bad):
 
 def test_an_unknown_version_shows_the_empty_state(client):
     html = page(client, "?version=nb-none")
-    assert "There is no open alert to review." in html and 'href="/overview"' in html and 'href="/queue"' in html
+    assert "There is no open alert to review." in html and 'href="/overview"' not in html and 'href="/queue"' in html
 
 
 def test_no_predictions_at_all_shows_the_empty_state(tmp_path):
@@ -160,13 +203,13 @@ def test_a_decision_is_saved_through_the_api_and_returns_to_review(db):
         assert [r[1] for r in rows(db)][1] == "fraud"
 
 
-def test_the_overview_count_changes_at_once(db):
+def test_the_shared_counts_change_at_once(db):
     with LiveApi(db) as api:
         c = make_console(db, api.url)
         login(c)
-        before = c.get("/overview").get_data(as_text=True)
+        before = c.get("/live.json").get_data(as_text=True)
         post(c, 2)
-        after = c.get("/overview").get_data(as_text=True)
+        after = c.get("/live.json").get_data(as_text=True)
         assert before != after
 
 
@@ -383,3 +426,18 @@ def test_alerts_offset_reads_the_slice_at_a_position_and_never_a_held_out_step(t
             queries.connect = original
         counts[position] = len([x for x in statements if x.lstrip().upper().startswith("SELECT")])
     assert counts[0] == counts[500] <= 12                                 # a fixed number of queries, not 1,000
+
+
+def test_the_short_about_page_has_the_three_sections_and_no_numbers(client):
+    response = client.get("/about")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert re.findall(r"<h2>([^<]+)</h2>", html) == ["How it works", "What not to trust", "The data is synthetic"]
+    body = re.search(r'<div class="prose">(.*?)</div>', html, re.S).group(1)
+    assert not re.search(r"\d", re.sub(r"<[^>]+>", " ", body))
+    assert 'href="/real-data"' in body and "<script" not in html and "<svg" not in body
+
+
+def test_the_about_page_needs_the_login(db):
+    response = make_console(db).get("/about")
+    assert response.status_code == 302 and response.headers["Location"].endswith("/login")

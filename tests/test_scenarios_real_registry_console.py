@@ -341,7 +341,7 @@ def test_test_rows_come_from_the_last_listed_system_and_stay_ints(tmp_path):
 
 
 # ---------- whole console still fine, with security headers ----------
-PAGES = ["/dashboard", "/overview", "/queue", "/threshold", "/about", "/statistics", "/try", "/dashboard?version=zz",
+PAGES = ["/dashboard", "/queue", "/threshold", "/statistics", "/try", "/dashboard?version=zz",
          "/dashboard?version=%00", "/dashboard?version=" + "a" * 3000]
 
 

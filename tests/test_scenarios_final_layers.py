@@ -70,7 +70,7 @@ client.get("/login")
 client.post("/login", data={"password": "wrong password"})
 client.post("/login", data={"password": os.environ["SHUBHA_CONSOLE_PASSWORD"]})
 for path in ("/queue", "/dashboard", "/threshold", "/threshold?t=0.7", "/statistics", "/try", "/try?example=emptying",
-             "/about", "/queue?version=nb-v3", "/nope"):
+             "/queue?version=nb-v3", "/nope"):
     client.get(path)
 page = client.get("/try").get_data(as_text=True)
 token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
@@ -233,7 +233,6 @@ def test_only_three_pages_load_a_script_and_each_loads_only_its_own_local_file(v
         html = text(day.client, path)
         scripts = re.findall(r"<script[^>]*>", html)
         expected = {"/threshold": ['<script src="/static/slider.js">'],
-                    "/overview": ['<script src="/static/live.js" defer>'],
                     "/queue": ['<script src="/static/live.js" defer>']}.get(path, [])
         assert scripts == expected, path
 
@@ -299,7 +298,7 @@ def test_csp_is_on_every_page_when_logged_in_200(viewer):
 
 def test_csp_on_redirects_302():
     client = make_console("/nonexistent.db").test_client()
-    for path in ("/", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about"):
+    for path in ("/", "/queue", "/dashboard", "/threshold", "/statistics", "/try"):
         response = client.get(path)
         assert response.status_code == 302
         check_headers(response)
@@ -343,7 +342,7 @@ def test_csp_on_a_decision_for_an_alert_that_is_not_there_404(viewer):
 
 
 @pytest.mark.parametrize("method,path", [("delete", "/queue"), ("put", "/dashboard"), ("post", "/threshold"),
-                                         ("post", "/about"), ("post", "/statistics"), ("get", "/logout"),
+                                         ("post", "/review"), ("post", "/statistics"), ("get", "/logout"),
                                          ("patch", "/try"), ("get", "/queue/1/decision")])
 def test_csp_on_wrong_method_405(viewer, method, path):
     day = viewer

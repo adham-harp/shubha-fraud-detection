@@ -94,7 +94,7 @@ def check_answer(response, value, statuses, json_answer=False, baseline=""):
 VALID_VERSION = re.compile(r"[A-Za-z0-9._-]{1,100}", re.ASCII)
 
 
-@pytest.mark.parametrize("path", ["/overview", "/queue", "/dashboard", "/threshold", "/alerts/1"])
+@pytest.mark.parametrize("path", ["/queue", "/dashboard", "/threshold", "/alerts/1"])
 @pytest.mark.parametrize("value", HOSTILE, ids=[f"v{n}" for n in range(len(HOSTILE))])
 def test_a_hostile_version_is_a_fixed_400_on_every_page(db, client, path, value):
     before = table_state(db)
@@ -118,13 +118,13 @@ def test_a_hostile_version_is_a_fixed_json_400_on_live_json(client, value):
     assert json.loads(response.get_data(as_text=True)) == {"error": "The model version is not valid."}
 
 
-@pytest.mark.parametrize("path", ["/overview", "/queue", "/dashboard", "/threshold", "/live.json", "/alerts/1"])
+@pytest.mark.parametrize("path", ["/queue", "/dashboard", "/threshold", "/live.json", "/alerts/1"])
 def test_the_raw_percent_encoded_version_is_refused_the_same_way(client, path):
     for raw in ("nb-v3%00", "nb%2Dv3%0A", "%E0%A4%A", "%FF%FE", "nb-v3%20", "%C0%AE%C0%AE", "%ED%A0%80"):
         assert client.get(f"{path}?version={raw}").status_code == 400, (path, raw)
 
 
-@pytest.mark.parametrize("path", ["/overview", "/queue", "/live.json", "/threshold", "/alerts/1"])
+@pytest.mark.parametrize("path", ["/queue", "/live.json", "/threshold", "/alerts/1"])
 def test_a_second_version_value_never_breaks_the_page(client, path):
     for query in ("version=nb-v3&version=x%00", "version=x%00&version=nb-v3", "version=nb-v3&version=nb-v3",
                   "version=&version=nb-v3", "version[]=nb-v3", "version=nb-v3&version"):
@@ -157,7 +157,7 @@ def test_only_the_exact_value_new_sorts_by_newest(client):
         assert ("newest first" in html) == newest, query
 
 
-@pytest.mark.parametrize("path", ["/overview", "/dashboard", "/live.json", "/alerts/1"])
+@pytest.mark.parametrize("path", ["/dashboard", "/live.json", "/alerts/1"])
 def test_sort_is_ignored_on_pages_that_do_not_use_it(client, path):
     plain = client.get(path).get_data()
     assert client.get(path + "?sort=new").get_data() == plain
@@ -277,7 +277,7 @@ def test_a_json_body_a_huge_body_and_a_wrong_content_type_are_refused(db, client
 
 # ------------------------------------------------------------------ methods, headers, cookies
 
-ROUTES = ["/overview", "/live.json", "/alerts/1", "/queue", "/dashboard"]
+ROUTES = ["/live.json", "/alerts/1", "/queue", "/dashboard"]
 
 
 @pytest.mark.parametrize("method", ["post", "put", "delete", "patch"])
@@ -310,7 +310,7 @@ def test_a_damaged_or_forged_session_cookie_is_a_redirect_to_the_login_not_an_er
 
 @pytest.mark.parametrize("host", ["evil.example", "localhost:99999", "a" * 300, "[::1", "x y", "а.example",
                                   "localhost, evil.example", "<script>"])
-@pytest.mark.parametrize("path", ["/overview", "/alerts/1", "/live.json", "/queue"])
+@pytest.mark.parametrize("path", ["/alerts/1", "/live.json", "/queue"])
 def test_a_hostile_host_header_never_breaks_a_page_or_changes_a_link(client, path, host):
     cookie = client.get_cookie("shubha_console").value          # the test client's jar is keyed by host: copy the login
     try:
@@ -330,7 +330,7 @@ def test_a_hostile_host_header_never_breaks_a_page_or_changes_a_link(client, pat
                                           ("X-Forwarded-For", "1.1.1.1, " * 200), ("X-Forwarded-Proto", "javascript"),
                                           ("Range", "bytes=0-1"), ("If-None-Match", "*"), ("Origin", "null")])
 def test_odd_request_headers_never_change_the_answer_or_leak(client, header, value):
-    for path in ("/overview", "/live.json", "/alerts/1"):
+    for path in ("/live.json", "/alerts/1"):
         response = client.get(path, headers={header: value})
         assert response.status_code in (200, 206, 304), (path, header, response.status_code)
         assert MARK not in response.get_data(as_text=True)
@@ -338,7 +338,7 @@ def test_odd_request_headers_never_change_the_answer_or_leak(client, header, val
 
 
 def test_every_answer_of_every_route_is_never_cacheable_except_the_static_files(client):
-    for path in ["/overview", "/live.json", "/alerts/1", "/alerts/999", "/queue", "/login", "/nope"]:
+    for path in ["/live.json", "/alerts/1", "/alerts/999", "/queue", "/login", "/nope"]:
         assert client.get(path).headers["Cache-Control"] == "no-store", path
     assert client.get("/static/live.js").headers["Cache-Control"] != "no-store"
 
@@ -360,7 +360,7 @@ def test_the_script_is_served_with_the_page_policy_and_a_javascript_type(client)
     assert response.headers["X-Content-Type-Options"] == "nosniff"
 
 
-@pytest.mark.parametrize("path", ["/about", "/try", "/statistics"])
+@pytest.mark.parametrize("path", ["/try", "/statistics"])
 @pytest.mark.parametrize("value", HOSTILE, ids=[f"v{n}" for n in range(len(HOSTILE))])
 def test_a_version_parameter_on_a_page_that_ignores_it_changes_nothing_and_is_never_echoed(client, path, value):
     plain = client.get(path)

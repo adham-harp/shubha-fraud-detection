@@ -68,7 +68,7 @@ def test_a_built_wheel_contains_the_fonts_and_their_licences(tmp_path):
     names = set(zipfile.ZipFile(build_wheel(tmp_path)).namelist())
     for name in (*WOFF2, *LICENCES):
         assert f"shubha/console/static/fonts/{name}" in names, name
-    assert "shubha/console/templates/_icons.html" in names and "shubha/console/templates/overview.html" in names
+    assert "shubha/console/templates/_icons.html" in names and "shubha/console/templates/review.html" in names
 
 
 def test_the_font_type_is_registered_even_when_the_system_table_has_no_woff2_entry():

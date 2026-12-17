@@ -30,7 +30,7 @@ PAYLOADS = [
     "javascript:alert(1)", "http://evil.example/x", "file:///etc/passwd", "%s%s%s%n", "﻿", "0.1.2", "-0", "+1",
     "\t", "null", "true", "[]", "{}", "\\", "'", '"', "`id`", "$(id)", ";id", "|id", "&#x3c;script&#x3e;",
 ]
-ROUTES_GET = ("/", "/login", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about")
+ROUTES_GET = ("/", "/login", "/queue", "/dashboard", "/threshold", "/statistics", "/try")
 PARAMS = ("version", "t", "example", "")
 LEAKS = ("Traceback", 'File "', "sqlite3", "OperationalError", "DatabaseError", "werkzeug", "jinja2", "UndefinedError",
          "Internal Server Error", "site-packages")
@@ -76,7 +76,7 @@ RAW_QUERIES = ["%", "%zz", "%ff%fe", "%c0%af", "version=%", "version=%00", "t=%f
                "example=normal%00", "example=%6eormal", "version=nb-v3%0d%0aX-Evil: 1"]
 
 
-@pytest.mark.parametrize("route", ["/queue", "/dashboard", "/threshold", "/try", "/statistics", "/about"])
+@pytest.mark.parametrize("route", ["/queue", "/dashboard", "/threshold", "/try", "/statistics"])
 def test_raw_malformed_query_strings_never_break_a_page(viewer, route):
     day = viewer
     for raw in RAW_QUERIES:
@@ -416,7 +416,7 @@ def test_random_requests_never_give_a_5xx(day):
     """A seeded random walk over routes, methods, parameters and payloads."""
     rng = random.Random(20261211)
     methods = ("get", "post", "put", "delete", "patch", "head", "options")
-    paths = ["/", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about", "/logout", "/login",
+    paths = ["/", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/logout", "/login",
              "/queue/1/decision", "/queue/2/decision", "/static/console.css", "/nope"]
     token = csrf(day.client)
     for _ in range(200):

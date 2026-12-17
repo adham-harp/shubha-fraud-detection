@@ -8,6 +8,7 @@ import re
 
 import pytest
 
+from shubha.console import overview
 from tests.test_scenarios_product_helpers import (
     DbBuilder,
     body,
@@ -79,7 +80,7 @@ def test_every_shape_of_data_gives_charts_inside_their_boxes_and_numbers_that_ag
     scored, found, decided = check_agreement(snap)
     assert scored == 3 * len(STEP_PATTERNS[pattern])
     assert [s for s, _, _ in snap["timeline"]] == STEP_PATTERNS[pattern]
-    for path in ("/overview", "/dashboard"):
+    for path in ("/dashboard",):
         html = body(client, path)
         assert inside_the_boxes(html) == [], (path, inside_the_boxes(html)[:2])
         page = rules(html)
@@ -113,9 +114,9 @@ def test_the_strip_shows_the_150_newest_of_a_thousand_and_says_so(tmp_path):
     for n in range(1000):
         b.scored(step=1 + n % 250, p=0.97 if n % 100 == 99 else 0.05, sender=f"S{n}", receiver=f"R{n % 7}")
     client = console_client(b.done(), tmp=tmp_path)
-    ov = overview_figures(body(client, "/overview"))
+    ov = overview_figures(client)
     assert ov["scored"] == 1000 and ov["bars"] == 150 and ov["table_rows"] == 150
-    assert "The latest 150 scored transactions" in body(client, "/overview")
+    assert overview.overview_view(client.application.shubha_db, "nb-v3")["shown"] == 150
     assert [i["id"] for i in live(client)["recent"]] == list(range(851, 1001))
     assert ov["caps"] == 2, "the alerts at ids 900 and 1000"
 

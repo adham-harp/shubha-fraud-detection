@@ -259,17 +259,14 @@ def test_the_tool_imports_no_model_api_or_console_code():
             assert not any(a.name.startswith(("shubha.ai", "shubha.web", "shubha.console")) for a in node.names)
 
 
-# ---------------------------------------------------------------- the command shown on the Overview
+# ---------------------------------------------------------------- the export command (its Overview page is gone)
 
-def test_the_overview_shows_the_command_with_the_version_of_the_page(tmp_path):
+def test_the_command_is_built_with_the_version_asked_for(tmp_path):
     path = tmp_path / "o.db"
     build_db(path, [{"p": 0.95, "version": "nb-v3"}])
-    client = make_console(path)
-    login(client)
-    html = client.get("/overview").get_data(as_text=True)
     command = ("python -m shubha.export_decisions --db data/console.db --model-version nb-v3 "
                "--out decisions-nb-v3.csv")
-    assert f"<code>{command}</code>" in html
+    assert overview.overview_view(path, "nb-v3")["export_command"] == command
 
 
 def test_the_command_on_the_overview_is_one_the_tool_accepts(tmp_path, capsys):
@@ -286,18 +283,14 @@ def test_the_command_on_the_overview_is_one_the_tool_accepts(tmp_path, capsys):
     capsys.readouterr()
 
 
-def test_a_hostile_version_in_the_address_never_reaches_the_command(tmp_path):
+def test_a_hostile_version_in_the_address_is_refused_by_the_pages_that_read_one(tmp_path):
     path = tmp_path / "o.db"
     build_db(path, [{"p": 0.95}])
     client = make_console(path)
     login(client)
-    response = client.get("/overview", query_string={"version": "nb; rm -rf /"})
+    response = client.get("/queue", query_string={"version": "nb; rm -rf /"})
     assert response.status_code == 400 and "rm -rf" not in response.get_data(as_text=True)
-
-
-def test_the_template_holds_no_literal_command_and_no_address():
-    text = (ROOT / "src/shubha/console/templates/overview.html").read_text(encoding="utf-8")
-    assert "export_decisions" not in text and "https://" not in text and "http://" not in text
+    assert client.get("/overview", query_string={"version": "nb; rm -rf /"}).status_code == 404
 
 
 # ---------------------------------------------------------------- review follow-ups
@@ -325,17 +318,10 @@ def test_the_tool_prints_the_test_split_warning_with_every_run(db, tmp_path, cap
     assert all(word in out for word in SPLIT_WORDS)
 
 
-def test_the_tool_text_and_the_overview_text_carry_the_same_warning(tmp_path):
+def test_the_tool_text_and_the_export_note_carry_the_same_warning():
     for text in (export_decisions.__doc__, export_decisions.TEST_SPLIT_NOTE, overview.EXPORT_NOTE):
         flat = " ".join(text.split())
         assert all(word in flat for word in SPLIT_WORDS), flat[:80]
-    path = tmp_path / "o.db"
-    build_db(path, [{"p": 0.95, "version": "nb-v3"}])
-    client = make_console(path)
-    login(client)
-    html = client.get("/overview").get_data(as_text=True)
-    assert f'<p class="note">{overview.EXPORT_NOTE}</p>' in html
-    assert html.index(overview.EXPORT_NOTE) > html.index("export_decisions")        # next to the command
 
 
 def test_the_readme_and_the_split_document_carry_the_warning_too():

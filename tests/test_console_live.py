@@ -93,13 +93,11 @@ def test_only_get_is_allowed(tmp_path):
         assert getattr(client, method)("/live.json").status_code == 405
 
 
-def test_the_counts_equal_the_overview_figures(tmp_path):
-    _, client = make(tmp_path, mixed_rows())
+def test_the_counts_equal_the_shared_totals(tmp_path):
+    path, client = make(tmp_path, mixed_rows())
     _, data = fetch(client)
-    html = client.get("/overview").get_data(as_text=True)
-    found = dict(re.findall(r"<div[^>]*><dt>([^<]+)</dt><dd>([^<]+)", html))
-    assert found["Transactions scored"] == str(data["scored"]) and found["Alerts raised"] == str(data["alerts"])
-    assert found["Alerts decided"] == str(data["decided"])
+    found = overview.totals(path, "nb-t1")
+    assert (found["scored"], found["alerts"], found["decided"]) == (data["scored"], data["alerts"], data["decided"])
 
 
 def test_an_empty_database_and_a_version_without_rows_give_the_empty_answer(tmp_path):
@@ -343,7 +341,7 @@ def test_a_writer_and_eight_pollers_never_get_a_503(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- where the script is loaded
 
-PAGES = ["/overview", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about", "/alerts/1",
+PAGES = ["/queue", "/dashboard", "/threshold", "/statistics", "/try", "/alerts/1",
          "/nope", "/login"]
 LIVE_TAG = '<script src="/static/live.js" defer>'
 SLIDER_TAG = '<script src="/static/slider.js">'
@@ -354,7 +352,7 @@ def test_each_page_loads_only_its_own_script(tmp_path):
     for path in PAGES:
         response = client.get(path)
         scripts = re.findall(r"<script[^>]*>", response.get_data(as_text=True))
-        expected = {"/overview": [LIVE_TAG], "/queue": [LIVE_TAG], "/threshold": [SLIDER_TAG]}.get(path, [])
+        expected = {"/queue": [LIVE_TAG], "/threshold": [SLIDER_TAG]}.get(path, [])
         assert scripts == expected, (path, response.status_code)
 
 
@@ -363,7 +361,7 @@ def test_the_empty_states_load_live_js_too_and_nothing_else(tmp_path):
     build_db(path, [])
     client = make_console(path)
     login(client)
-    for page in ("/overview", "/queue"):
+    for page in ("/queue",):
         html = client.get(page).get_data(as_text=True)
         assert re.findall(r"<script[^>]*>", html) == [LIVE_TAG], page
         assert 'data-live-mode="empty"' in html and 'data-live-version=""' in html, page
@@ -372,15 +370,14 @@ def test_the_empty_states_load_live_js_too_and_nothing_else(tmp_path):
 
 def test_a_version_with_rows_only_outside_the_console_range_is_an_empty_state_with_the_script(tmp_path):
     _, client = make(tmp_path, [{"p": 0.97, "step": metrics.CONSOLE_STEPS[1] + 1}])
-    html = client.get("/overview").get_data(as_text=True)
-    assert "has no scored transactions" in html
+    html = client.get("/queue?version=nb-t1").get_data(as_text=True)
     assert re.findall(r"<script[^>]*>", html) == [LIVE_TAG]
-    assert 'data-live-mode="empty"' in html and 'data-live-version="nb-t1"' in html
+    assert "The queue is empty." in html
 
 
 def test_the_pages_with_rows_are_not_in_empty_mode(tmp_path):
     _, client = make(tmp_path, mixed_rows())
-    for page in ("/overview", "/queue"):
+    for page in ("/queue",):
         assert 'data-live-mode' not in client.get(page).get_data(as_text=True), page
 
 
@@ -517,36 +514,6 @@ def classes(node):
     return (node["attrs"].get("class") or "").split()
 
 
-def test_the_overview_has_every_place_live_js_updates(tmp_path):
-    _, client = make(tmp_path, mixed_rows())
-    tree = Tree(client.get("/overview").get_data(as_text=True))
-    pulse = tree.find("section", id="pulse")
-    assert len(pulse) == 1 and pulse[0]["attrs"]["data-live-version"] == "nb-t1"
-    for element_id in ("pulse-svg", "pulse-rows", "pulse-title", "live-note"):
-        found = tree.find(id=element_id)
-        assert len(found) == 1, element_id
-        assert any(up["attrs"].get("id") == "pulse" for up in found[0]["up"]), element_id   # inside the section
-    assert tree.find(id="pulse-svg")[0]["tag"] == "svg" and "hidden" in tree.find(id="live-note")[0]["attrs"]
-    inside = [n for n in tree.nodes if any(up["attrs"].get("id") == "pulse" for up in n["up"])]
-    assert any(n["tag"] == "caption" for n in inside)
-    assert len([n for n in inside if n["tag"] == "span" and any("pulse-axis" in classes(u) for u in n["up"])]) == 2
-    assert any(n["tag"] == "line" and "base" in classes(n) for n in tree.nodes
-               if any(u["attrs"].get("id") == "pulse-svg" for u in n["up"]))
-
-
-def test_each_figure_is_a_dd_inside_its_data_live_block_and_the_share_has_a_sub_line(tmp_path):
-    _, client = make(tmp_path, mixed_rows())
-    tree = Tree(client.get("/overview").get_data(as_text=True))
-    for name in ("scored", "alerts", "decided", "share"):
-        blocks = tree.find("div", data_live=name)
-        assert len(blocks) == 1, name
-        dds = [n for n in tree.nodes if n["tag"] == "dd" and blocks[0] in n["up"]]
-        assert [n for n in dds if "sub" not in classes(n)], name
-        assert len([n for n in dds if "sub" in classes(n)]) == (1 if name == "share" else 0)
-    # a figure must never sit inside #pulse by accident of nesting: live.js finds them through the document
-    assert not any(any(u["attrs"].get("id") == "pulse" for u in b["up"]) for b in tree.find("div", data_live="scored"))
-
-
 def test_the_alerts_page_has_the_pill_and_the_note_the_script_uses(tmp_path):
     _, client = make(tmp_path, mixed_rows())
     tree = Tree(client.get("/queue").get_data(as_text=True))
@@ -561,11 +528,14 @@ def test_the_alerts_page_has_the_pill_and_the_note_the_script_uses(tmp_path):
 def test_live_js_only_looks_up_ids_and_selectors_that_exist_in_the_templates():
     text = js()
     templates = "".join(p.read_text(encoding="utf-8") for p in (CONSOLE / "templates").rglob("*.html"))
+    # the pulse strip and the four figures belonged to the removed Overview page: no template has them any more,
+    # and live.js skips them when they are missing (it then only drives the Alerts page)
+    removed_with_the_overview = {"pulse", "pulse-svg", "pulse-rows", "pulse-title", "live-empty"}
     for element_id in re.findall(r'getElementById\("([^"]+)"\)', text):
-        assert f'id="{element_id}"' in templates, element_id
-    for name in re.findall(r"\[data-live=\" \+ name|data-live=(\w+)", text):
-        if name:
-            assert f'data-live="{name}"' in templates, name
+        if element_id not in removed_with_the_overview:
+            assert f'id="{element_id}"' in templates, element_id
+        else:
+            assert f'id="{element_id}"' not in templates, element_id
     assert "data-live-version" in text and "data-live-version" in templates
 
 

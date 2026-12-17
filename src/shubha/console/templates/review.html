@@ -6,7 +6,7 @@
 {% if alert is none %}
 <div class="empty" id="review-empty">
   <p>There is no open alert to review.</p>
-  <p class="links"><a class="button solid" href="{{ url_for('overview') }}">Overview</a><a class="button" href="{{ url_for('queue') }}">Alerts</a></p>
+  <p class="links"><a class="button solid" href="{{ url_for('queue') }}">Alerts</a></p>
 </div>
 {% else %}
 <p class="review-progress" id="review-progress">Alerts decided: <strong>{{ counts.decided }}</strong> of {{ counts.alerts }}. Open: <strong>{{ open_count }}</strong>.</p>

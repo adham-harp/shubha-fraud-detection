@@ -34,7 +34,7 @@ PaySim (Kaggle `ealaxi/paysim1`): about 6.36 million simulated mobile-money tran
 | FR9 | The analyst can record a decision (fraud or legitimate) for an alert, and it is saved with the model version |
 | FR10 | The analyst can change the alert threshold and see precision, recall, F1 and the number of alerts change |
 | FR11 | Statistics page: distribution fit, confidence intervals and hypothesis test results with their interpretation |
-| FR12 | About page: how the model works, its limits, and the fact that the data is synthetic |
+| FR12 | About page: how the model works, its limits, and the fact that the data is synthetic. Shortened on 2026-12-17 to three paragraphs without numbers or a diagram |
 | FR13 | Every prediction is logged with the model name and version |
 
 FR8 to FR10 are the "triage" features. FR6, FR7, FR11 and FR12 are the four pages required by the course.
