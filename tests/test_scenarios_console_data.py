@@ -429,7 +429,7 @@ def test_odd_but_numeric_steps(tmp_path, capsys, text, kept):
 
 
 @pytest.mark.parametrize("text", ["250.5", "0.5", "nan", "NaN", "inf", "-inf", "1e400", "abc", "", "0x10",
-                                  '"1,5"', "12 34", "٣", "1_0"])
+                                  '"1,5"', "12 34", "\u0663", "1_0"])
 def test_non_integer_or_non_numeric_steps_fail_cleanly(tmp_path, capsys, text):
     code, out, _, _ = run_raw(tmp_path, raw_csv([line(text, "CA"), line(5, "CB")]), capsys)
     assert code == 1 and not out.exists()

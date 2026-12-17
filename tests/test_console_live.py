@@ -142,7 +142,7 @@ def test_after_returns_only_newer_items_and_keeps_the_counts(tmp_path):
 
 
 @pytest.mark.parametrize("bad", ["", "-1", "+1", "1.5", "1e3", "abc", " 1", "1 ", "1%20", "1;2", "0x10", "1" * 13,
-                                 "9" * 13, "١٢٣", "%C2%B2", "%00", "<script>", "null", "NaN", "1,2"])
+                                 "9" * 13, "\u0661\u0662\u0663", "%C2%B2", "%00", "<script>", "null", "NaN", "1,2"])
 def test_a_bad_after_is_a_400_with_the_fixed_json_sentence(tmp_path, bad):
     _, client = make(tmp_path, mixed_rows())
     response = client.get("/live.json?after=" + bad)

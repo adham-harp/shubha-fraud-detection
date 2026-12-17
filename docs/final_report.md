@@ -292,7 +292,7 @@ The console has six pages in the menu, the login page and the case file of one a
 ::: pair
 ![Try the AI, after the example "a transfer that empties the account". Same demo data set (invented, synthetic, NOT PaySim). The probability of 100.0% is the inflated model probability.](figures/console_try.png){width=100%}
 
-![Threshold page. Same demo data set (invented, synthetic, NOT PaySim): the counts are those of the invented rows.](figures/console_threshold.png){width=100%}
+![Dashboard page on the real IEEE-CIS data (model gbm-ieee-v3b): finding sentence, key figures, models compared and the start of the What-if threshold card. The page reads the saved real-data file; only the sidebar strip (last scored alerts) comes from the demo data set.](figures/console_dashboard.png){width=100%}
 :::
 
 ![Evidence page, forest plot of the odds ratios with its table. The screenshot was taken in the console that runs on the demo data set (hence the banner), but this page reads the real-data file `src/shubha/console/data/statistics.json` made from the full cleaned PaySim; its numbers equal Section 5.](figures/console_statistics_2.png){width=12cm}
@@ -331,7 +331,7 @@ Scoring one transaction through `POST /score` took a mean of 1.69 ms (95th perce
 
 Shubha meets its objectives on PaySim: it ranks and explains alerts, stores analyst decisions with the model version, keeps the model, API and console as separate layers, answers the two statistical questions with intervals and tests, and beats both baselines on F1 on the held-out range (98.54% against 25.09% for the rules and 0.00% for "never fraud"). It scores one transaction in a few milliseconds and has 7,071 passing automated tests. The honest reading is narrower than the numbers: the data is synthetic, the best feature copies the way PaySim makes fraud, and the held-out range was scored three times, so nb-v3 is not fully independently tested.
 
-**Future work** (`ROADMAP.md`): retrain from the analysts' saved decisions (the feedback loop); stronger models behind the same interface; per-client and cost-based thresholds in the console; Arabic alert reasons; storing the name of each fired rule with the alert; per-analyst accounts; and an evaluation on real, consented data with a fresh test set.
+**Future work** (`ROADMAP.md`): retrain from the analysts' saved decisions (the feedback loop); stronger models behind the same interface; per-client and cost-based thresholds in the console; alert reasons in more languages; storing the name of each fired rule with the alert; per-analyst accounts; and an evaluation on real, consented data with a fresh test set.
 
 ## 11 References
 

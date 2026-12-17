@@ -32,7 +32,7 @@ Rules that do not depend on the split:
 | 5 | System design | 1:30 | Three layers kept apart: model (`src/shubha/ai`), scoring API (`src/shubha/web`: `POST /score`, `POST /decisions`, API key), analyst console (`src/shubha/console`: reads the database read-only, never imports the model, saves decisions only through the API). SQLite in third normal form with 5 tables: `transaction_types`, `accounts`, `transactions`, `fraud_labels`, `predictions_log`. Every prediction is logged with model version; the analyst decision is stored next to it. Engineering: pull requests with CI, review agents, three test levels. | `README.md` (Architecture), `docs/er_diagram.mmd`, `docs/3nf_explanation.md`, `docs/design.md`, `docs/testing.md` |
 | 6 | Live demo | 4:00 | Steps below. | `docs/demo_script.md` |
 | 7 | Honesty: what these results do not show | 2:00 | See the next section. | `docs/data_split.md`, `docs/feature_search.md`, `docs/experiments.md` |
-| 8 | Conclusion and future work | 0:45 | What works: ranked and explained alerts, stored decisions, tested layers. What it is not: a proof of performance at a real company. Next: retrain from analyst decisions, stronger models, real data, Arabic alerts (`ROADMAP.md`). | `ROADMAP.md`, `docs/requirements.md` section 7 |
+| 8 | Conclusion and future work | 0:45 | What works: ranked and explained alerts, stored decisions, tested layers. What it is not: a proof of performance at a real company. Next: retrain from analyst decisions, stronger models, real data, alerts in more languages (`ROADMAP.md`). | `ROADMAP.md`, `docs/requirements.md` section 7 |
 
 Time check: 60 + 75 + 105 + 135 + 90 + 240 + 120 + 45 = 870 seconds = 14:30.
 

@@ -138,7 +138,7 @@ def test_a_transaction_without_a_label_row_still_counts_as_scored_on_the_overvie
 # ------------------------------------------------------------------ names, self-transfers, look-alikes
 
 LOOKALIKES = ["C1", "c1", "С1", "C1 ", "C1​", "C１", "<b>C1</b>", "C1&amp;", "'; DROP TABLE accounts;--",
-              "‮C1", "الحساب", "\U0001f4b8", "C" * 500]
+              "‮C1", "\u0627\u0644\u062d\u0633\u0627\u0628", "\U0001f4b8", "C" * 500]
 
 
 def test_accounts_with_lookalike_names_are_separate_accounts_and_escaped(tmp_path):
@@ -248,7 +248,7 @@ PRED_DAMAGE = {
     "reasons_deep": dict(p=0.95, reasons="[" * 20000), "reasons_html": dict(p=0.95, reasons=json.dumps(["<b>" + MARK])),
     "reasons_huge": dict(p=0.95, reasons=json.dumps(["Rule: " + "x" * 200_000])),
     "reasons_blob": dict(p=0.95, reasons=b"\xff\xfe"),
-    "version_html": dict(p=0.95, version="<b>" + MARK), "version_unicode": dict(p=0.95, version="nb-ا"),
+    "version_html": dict(p=0.95, version="<b>" + MARK), "version_unicode": dict(p=0.95, version="nb-\u0627"),
     "version_null": dict(p=0.95, version=None), "version_long": dict(p=0.95, version="v" * 5000),
     "decision_odd": dict(p=0.95, decision="maybe"),
 }

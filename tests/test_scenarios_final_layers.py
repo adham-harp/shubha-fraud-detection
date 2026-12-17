@@ -464,7 +464,8 @@ def test_replay_score_refuses_a_database_with_a_step_outside_1_to_250_and_sends_
     assert KEY not in out + err
 
 
-@pytest.mark.parametrize("steps", ["251", "1-251", "250-251", "251-743", "0", "0-5", "5-1", "1-", "-5", "1 -2", "٣",
+@pytest.mark.parametrize("steps", ["251", "1-251", "250-251", "251-743", "0", "0-5", "5-1", "1-",
+    "-5", "1 -2", "\u0663",
                                    "1-24-30", "", " ", "1.5", "+3", "1e2", "0x10", "9999", "１２"])
 def test_replay_score_refuses_a_bad_steps_argument_with_exit_2(tmp_path, monkeypatch, steps):
     db = tmp_path / "ok.db"

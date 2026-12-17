@@ -41,8 +41,3 @@ def nice_rate_max(top):
     return next((v for v in NICE_RATES if v >= top), 1.0)
 
 
-def nice_count_max(top):
-    """The smallest 1, 2, 5 times a power of ten that is at least top (and at least 1)."""
-    top = max(1, top)
-    base = 10 ** (len(str(top)) - 1)
-    return next(m * base for m in (1, 2, 5, 10) if m * base >= top)
