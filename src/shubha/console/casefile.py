@@ -138,21 +138,26 @@ def account_history(conn, version, account_id, transaction_id, main):
 
 def case(db_path, prediction_id, version):
     """Everything the case file shows for one open alert of this version, or None when it is not one."""
-    first, last = queries.CONSOLE_STEPS
     with closing(queries.connect(db_path)) as conn:
-        row = conn.execute(CASE_SQL, (prediction_id, version, first, last)).fetchone()
-        if row is None:
-            return None
-        (pid, probability, reasons, tid, step, kind, amount, sender_id, sender, old_s, new_s,
-         receiver_id, receiver, old_r, new_r) = row
-        view = {
-            "prediction_id": pid, "version": version, "transaction_id": tid, "step": step, "type": kind,
-            "amount": _money(amount), "probability": min(max(_money(probability), 0.0), 1.0),
-            "reasons": queries.parse_reasons(reasons),
-            "sender": _party(sender, old_s, new_s), "receiver": _party(receiver, old_r, new_r),
-            "receiver_history": account_history(conn, version, receiver_id, tid, "receiver"),
-            "sender_history": account_history(conn, version, sender_id, tid, "sender"),
-        }
+        return case_on(conn, prediction_id, version)
+
+
+def case_on(conn, prediction_id, version):
+    """case() on a connection the caller already holds (and closes)."""
+    first, last = queries.CONSOLE_STEPS
+    row = conn.execute(CASE_SQL, (prediction_id, version, first, last)).fetchone()
+    if row is None:
+        return None
+    (pid, probability, reasons, tid, step, kind, amount, sender_id, sender, old_s, new_s,
+     receiver_id, receiver, old_r, new_r) = row
+    view = {
+        "prediction_id": pid, "version": version, "transaction_id": tid, "step": step, "type": kind,
+        "amount": _money(amount), "probability": min(max(_money(probability), 0.0), 1.0),
+        "reasons": queries.parse_reasons(reasons),
+        "sender": _party(sender, old_s, new_s), "receiver": _party(receiver, old_r, new_r),
+        "receiver_history": account_history(conn, version, receiver_id, tid, "receiver"),
+        "sender_history": account_history(conn, version, sender_id, tid, "sender"),
+    }
     view["reason_groups"] = queries.group_reasons(view["reasons"])
     view["percent"] = f"{view['probability'] * 100:.1f}"
     view["probability_width"] = f"{view['probability'] * 100:.1f}"
@@ -165,13 +170,19 @@ def register(app, db_path, needs_login, error_page, not_found_text):
     @app.route("/alerts/<ascii_int:prediction_id>")
     @needs_login
     def casefile(prediction_id):
-        version = request.args.get("version")
-        if version is None:
-            version = queries.newest_version(db_path)
-        elif not queries.VERSION_PATTERN.fullmatch(version):
-            abort(400)
+        version = read_version(db_path)
         view = case(db_path, prediction_id, version) if version and 1 <= prediction_id <= MAX_ID else None
         if view is None:
             return error_page(404, not_found_text)
         return render_template("casefile.html", view=view, empty_sentence=EMPTY_SENTENCE,
                                first_step=queries.CONSOLE_STEPS[0], last_step=queries.CONSOLE_STEPS[1])
+
+
+def read_version(db_path):
+    """The model version of the request (default: the newest); aborts 400 for a malformed one. May return None."""
+    version = request.args.get("version")
+    if version is None:
+        return queries.newest_version(db_path)
+    if not queries.VERSION_PATTERN.fullmatch(version):
+        abort(400)
+    return version
