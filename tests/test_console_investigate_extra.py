@@ -94,10 +94,14 @@ def test_similar_alert_flag_uses_latest_prediction_only(tmp_path):
     assert "0 were alerts" in items["5"], items["5"]
 
 
-def test_decided_alerts_still_count_as_alerts(tmp_path):
+def test_alerts_cleared_by_the_analyst_do_not_count_as_prior_alerts(tmp_path):
+    """Spec change on 2026-12-17: an earlier alert marked legitimate no longer adds to the receiver's alerts."""
     path, client = base(tmp_path)
     tid = add_tx(path, 10, "o", "R", amount=500.0)
     add_prediction(path, tid, decision="legitimate")
+    assert "0 earlier alerts" in items_of(get(client, URL))["3"]
+    tid2 = add_tx(path, 11, "o2", "R", amount=500.0)
+    add_prediction(path, tid2, decision="fraud")
     assert "1 earlier alerts" in items_of(get(client, URL))["3"]
 
 

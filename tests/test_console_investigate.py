@@ -348,3 +348,14 @@ def test_the_case_file_has_the_button_with_the_same_version(tmp_path):
             in html)
     update(path, "UPDATE predictions_log SET model_version = 'nb-t2'")
     assert 'href="/alerts/1/investigation?version=nb-t2"' in get(client, "/alerts/1?version=nb-t2")
+
+
+def test_an_earlier_alert_the_analyst_cleared_gives_no_prior_alert(tmp_path):
+    path, client = make(tmp_path, [{"p": 0.95, "sender": "S", "receiver": "R", "step": 100, "amount": 500.0}])
+    tid = add_tx(path, 50, "early", "R", amount=500.0)
+    add_prediction(path, tid)
+    assert "1 earlier alerts" in items_of(get(client, URL))["3"]
+    update(path, "UPDATE predictions_log SET analyst_decision = 'legitimate' WHERE transaction_id = %d" % tid)
+    assert "0 earlier alerts" in items_of(get(client, URL))["3"]
+    update(path, "UPDATE predictions_log SET analyst_decision = 'fraud' WHERE transaction_id = %d" % tid)
+    assert "1 earlier alerts" in items_of(get(client, URL))["3"]

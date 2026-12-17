@@ -7,7 +7,9 @@ the queue.
 The points below are design choices written down before any look at data. They are a heuristic, not validated, and
 were never tuned on data; no accuracy is claimed. Every alert shown here is already a model FRAUD flag, so this is a
 second look at the same alert, not independent proof. Stored "Rule:" reasons give no points (they come from the
-same model flag, so counting them would be circular), and neither does the stored probability.
+same model flag, so counting them would be circular), and neither does the stored probability. Earlier alerts
+and similar alerts (E3, E5) are also model verdicts, and the drain (E4) is close to the model's own features, so
+the page is a convenience summary, not an independent check.
 
 Every narrative sentence ends with a citation [E<n>] of an existing evidence item. Missing or non-finite evidence
 gives zero points and the text "not available".
@@ -50,7 +52,7 @@ DISCLAIMERS = (
     "Suggestion only; decide in the queue.",
     "Heuristic, not validated; no accuracy is claimed.",
     "Every alert on this page is already a model FRAUD flag, so this is a second look at the same alert, "
-    "not independent proof.",
+    "not independent proof. Earlier alerts count only when the analyst did not clear them.",
 )
 CITATION = re.compile(r"\[E(\d+)\]$")
 
@@ -61,6 +63,7 @@ _PRIOR_ALERTS = (
     "SELECT COUNT(*) FROM transactions t JOIN predictions_log p ON p.transaction_id = t.transaction_id "
     "WHERE t.{column} = ? AND p.model_version = ? AND p.verdict = 'FRAUD' AND t.step < ? "
     "AND t.step BETWEEN ? AND ? AND t.transaction_id != ? "
+    "AND (p.analyst_decision IS NULL OR p.analyst_decision = 'fraud') "
     "AND NOT EXISTS (SELECT 1 FROM predictions_log q WHERE q.transaction_id = p.transaction_id "
     "AND q.model_version = p.model_version AND q.prediction_id > p.prediction_id)"
 )

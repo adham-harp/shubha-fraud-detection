@@ -15,7 +15,7 @@ TIMEOUT_SECONDS = 2          # a busy writer (the API saving a row) must not han
 QUEUE_LIMIT = 50
 FORBIDDEN_TABLES = ("fraud_labels",)
 
-# data_split.md: only the console range is shown, never the held-out steps 251 to 743 (metrics.CONSOLE_STEPS is this)
+# data_split.md: only the console range is shown, never the held-out steps 251 to 743
 CONSOLE_STEPS = (1, 250)
 
 # the slice of one model version: one prediction per stored transaction (when a transaction was scored twice
