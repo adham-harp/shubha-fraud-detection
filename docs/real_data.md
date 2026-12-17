@@ -4,7 +4,17 @@ Shubha is one system with one model per dataset. PaySim has the Naive Bayes mode
 
 ## Status
 
-**The real-data check has not been run yet.** It needs the two IEEE-CIS tables on the computer of a team member (they cannot be committed or shared here). This document, the dashboard block "Real data check" and the final report therefore contain **no IEEE-CIS number**. After the run, the dashboard block fills itself from `experiments/runs.jsonl`; the numbers are never typed into a document by hand.
+**The real-data check was run once on the full IEEE-CIS training tables.** Results, all read from `experiments/runs.jsonl`:
+
+| Method | PR-AUC | ROC-AUC | Precision | Recall | F1 |
+|---|---|---|---|---|---|
+| Never fraud | 0.0348 | 0.5000 | none | 0.00% | 0.00% |
+| Naive Bayes (readable features) | 0.1286 | 0.7445 | 16.23% | 36.43% | 22.45% |
+| Gradient boosting (from scratch) | 0.5283 | 0.9067 | 49.45% | 49.95% | 49.70% |
+
+The split is by time, 70/15/15: 413,378 training, 88,581 validation and 88,581 test rows. The test slice holds 3,083 fraud rows (3.48%). Gradient boosting (400 trees, depth 6; thresholds chosen on validation only, 0.1623) raised 1,540 true alarms and 1,574 false alarms, and missed 1,543 frauds. Looking only at the 1% of transactions with the highest scores, 86.91% of the alerts are fraud, and they cover 24.98% of all fraud. Naive Bayes on the same tables reaches a PR-AUC of 0.1286, so the stronger model, not the data, explains most of the gain over it. The test slice was scored once per method (`experiments/runs.jsonl`, lines `real-ieee-never`, `real-ieee-nb`, `real-ieee-gbm`).
+
+These numbers are far below the 99% recall seen on PaySim: PaySim is synthetic and its fraud is easy to see. They come from one data set (one processor, one period), one time split and one run, and they are not a promise for another bank. Because a throw-away script saw the same test slice before this pipeline was written, the result is not a fully clean test. The dashboard block "Real data check" shows the same lines from the log.
 
 ## What was built
 
