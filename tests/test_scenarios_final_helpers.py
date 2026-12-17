@@ -31,7 +31,7 @@ SECRET = "console-secret-0123456789abcdef0123456789"
 PASSWORD = "analyst-password-1"
 VERSION = "nb-v3"
 DEMO_ROWS, DEMO_SEED, LAST_REPLAY_STEP = 2000, 7, 24
-PAGES = ("/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about")
+PAGES = ("/queue", "/dashboard", "/threshold", "/statistics", "/try")
 
 
 class Served:
@@ -70,7 +70,9 @@ def real_api(db):
 def make_console(db, api_url="http://127.0.0.1:1", **kw):
     kw.setdefault("secure_cookie", False)
     kw.setdefault("login_delay", 0)
-    return create_console(db, api_url, KEY, SECRET, PASSWORD, **kw)
+    app = create_console(db, api_url, KEY, SECRET, PASSWORD, **kw)
+    app.shubha_db = db          # the tests read the shared counts (overview.overview_view) of the same database
+    return app
 
 
 def login(client):

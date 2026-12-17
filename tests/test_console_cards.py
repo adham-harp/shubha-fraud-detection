@@ -69,7 +69,7 @@ def test_the_card_has_no_extra_list_item_and_no_inline_style_or_script(tmp_path)
     _, client = make(tmp_path, [{"p": 0.9, "reasons": ["Rule: a", "Model: b", "Model: c"]}, {"p": 0.95}])
     html = page(client, "/queue")
     reasons = 3 + 1
-    assert html.count("<li>") == reasons + 9                  # the nine navigation items are the only others
+    assert html.count("<li>") == reasons + 8                  # the eight navigation items are the only others
     assert not re.search(r"<style|\sstyle\s*=|\son[a-z]+\s*=|https?://", html, re.I)
     assert re.findall(r"<script[^>]*>", html) == ['<script src="/static/live.js" defer>']
     assert html.count("<h1") == 1 and html.count('aria-current="page"') == 1

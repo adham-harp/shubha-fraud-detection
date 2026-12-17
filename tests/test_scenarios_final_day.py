@@ -318,16 +318,11 @@ def test_statistics_page_renders_from_the_shipped_file(day):
     assert "Cohen" in html and "Wilson" in html
 
 
-def test_about_page(day):
-    html = text(day.client, "/about")
-    assert "About Shubha" in html and "Naive Bayes" in html
-
-
 def test_every_page_has_the_navigation_with_the_current_page_marked(day):
     for path in PAGES:
         html = text(day.client, path)
         assert html.count('aria-current="page"') == 1, path
-        for link in ("/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about"):
+        for link in ("/queue", "/dashboard", "/threshold", "/statistics", "/try"):
             assert f'href="{link}"' in html, (path, link)
 
 
@@ -371,6 +366,6 @@ def test_the_whole_day_in_one_go(day):
     assert open_count(text(day.client, "/queue")) == alerts - 1
     assert histogram_rows(text(day.client, "/dashboard")) == hist_before
     assert threshold_alerts(text(day.client, "/threshold?t=0.9"))[0] == alerts
-    assert "Cohen" in text(day.client, "/statistics") and "About Shubha" in text(day.client, "/about")
+    assert "Cohen" in text(day.client, "/statistics")
     day.client.post("/logout", data={"csrf_token": csrf(day.client)})
     assert all(day.client.get(p).status_code == 302 for p in PAGES)

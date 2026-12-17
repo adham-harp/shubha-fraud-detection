@@ -146,12 +146,12 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
                 session["user"] = True
                 session.permanent = True
                 csrf_token()
-                return redirect(url_for("overview"))
+                return redirect(url_for("review"))
             time.sleep(login_delay)                  # slows guessing without locking real analysts out
             flash("Wrong password.")
             return render_template("login.html", messages=get_flashed_messages()), 401
         if logged_in():
-            return redirect(url_for("overview"))
+            return redirect(url_for("review"))
         return render_template("login.html", messages=get_flashed_messages())
 
     @app.route("/logout", methods=["POST"])
@@ -163,7 +163,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     @app.route("/")
     @needs_login
     def home():
-        return redirect(url_for("overview"))
+        return redirect(url_for("review"))
 
     def read_version():
         """The ?version= value: valid text, or the newest model version, or None when nothing is logged yet."""
@@ -187,10 +187,10 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     live.register(app, db_path, needs_login)
     threshold.register(app, db_path, needs_login, read_version)
     try_ai.register(app, api_url, api_key, opener, needs_login, csrf_ok)
-    about.register(app, needs_login)
     dashboard.register(app, db_path, needs_login, read_version, runs_log or results.DEFAULT_RUNS_LOG)
     statistics_page.register(app, needs_login)
     real_data_page.register(app, needs_login)
+    about.register(app, needs_login)
     casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
 
     def save_decision(prediction_id):
@@ -210,7 +210,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         except (ApiAnswerError, ValueError) + CONNECTION_ERRORS:
             status = None
         category, text = MESSAGES.get(status, SAVE_FAILED)
-        overview.clear_cache()                       # the counts on the Overview must show this decision at once
+        overview.clear_cache()                       # the counts must show this decision at once
         flash(text, category)
         return version, None
 

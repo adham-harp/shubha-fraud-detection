@@ -103,7 +103,7 @@ def test_the_export_after_a_day_matches_the_database_row_for_row(stack, tmp_path
     expected = sql(db, "SELECT transaction_id, analyst_decision FROM predictions_log "
                        "WHERE analyst_decision IS NOT NULL ORDER BY transaction_id")
     assert [(int(a), b) for a, b in rows] == expected and len(rows) == 6
-    assert overview_figures(body(client, "/overview"))["decided"] == len(rows)
+    assert overview_figures(client)["decided"] == len(rows)
 
 
 def test_the_export_keeps_the_latest_decided_prediction_when_both_scores_were_decided(tmp_path):
@@ -131,8 +131,8 @@ def test_one_typed_prediction_of_a_newer_version_does_not_hide_the_scored_data(t
         b.scored(step=1 + n, p=0.97 if n % 2 == 0 else 0.1)
     b.pred(None, p=0.99, version="nb-v4")                         # typed in "Try it": no stored transaction
     client = console_client(b.done(), tmp=tmp_path)
-    assert overview_figures(body(client, "/overview"))["scored"] == 8
-    assert live(client)["scored"] == 8 and spark(body(client, "/about")) is not None
+    assert overview_figures(client)["scored"] == 8
+    assert live(client)["scored"] == 8 and spark(body(client, "/try")) is not None
     assert queue_total(body(client, "/queue")) == 4
 
 

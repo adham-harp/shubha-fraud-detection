@@ -491,10 +491,10 @@ def test_the_dashboard_needs_login(data_db, runs):
     assert response.status_code == 302 and response.headers["Location"].endswith("/login")
 
 
-def test_the_queue_stays_the_home_page_and_the_nav_marks_the_current_page(data_db, runs):
+def test_review_is_the_home_page_and_the_nav_marks_the_current_page(data_db, runs):
     client = make_console(data_db[0], runs_log=runs)
     response = login(client)
-    assert response.headers["Location"].endswith("/overview")
+    assert response.headers["Location"].endswith("/review")
     page = client.get("/dashboard").get_data(as_text=True)
     assert re.search(r'<a href="/dashboard" aria-current="page"><svg\b.*?</svg><span>Performance</span></a>',
                      page, re.S)
@@ -503,7 +503,7 @@ def test_the_queue_stays_the_home_page_and_the_nav_marks_the_current_page(data_d
     queue = client.get("/queue").get_data(as_text=True)
     assert re.search(r'<a href="/queue" aria-current="page"><svg\b.*?</svg><span>Alerts</span></a>',
                      queue, re.S) and "/dashboard\" aria-current" not in queue
-    assert client.get("/").headers["Location"].endswith("/overview")
+    assert client.get("/").headers["Location"].endswith("/review")
 
 
 def test_the_label_note_and_the_honesty_texts_are_on_the_page(data_db, runs):

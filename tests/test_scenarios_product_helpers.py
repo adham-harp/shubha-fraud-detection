@@ -22,7 +22,7 @@ from contextlib import closing
 from html.parser import HTMLParser
 from pathlib import Path
 
-from shubha.console import overview
+from shubha.console import overview, queries
 from tests.test_scenarios_final_helpers import (  # noqa: F401  (re-exported for the product scenario files)
     KEY,
     PASSWORD,
@@ -44,7 +44,7 @@ CONSOLE = ROOT / "src" / "shubha" / "console"
 TYPES = ("PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "DEBIT")
 SECURITY_HEADERS = ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy",
                     "Cache-Control")
-ALL_PAGES = ("/overview", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about")
+ALL_PAGES = ("/queue", "/dashboard", "/threshold", "/statistics", "/try")
 
 
 def loose_schema():
@@ -182,21 +182,25 @@ def num(text_value):
     return int(text_value.replace(",", ""))
 
 
-def overview_figures(html):
-    """The four figures and the two decision counts of the Overview, as ints (share stays text)."""
-    found = {}
-    for key in ("scored", "alerts", "decided"):
-        match = re.search(r'<div data-live="%s"><dt>[^<]+</dt><dd>([^<]+)</dd>' % key, html)
-        found[key] = num(match.group(1)) if match else None
-    share = re.search(r'<div class="share" data-live="share"><dt>[^<]+</dt><dd>([^<]+)</dd>', html)
-    found["share"] = share.group(1) if share else None
-    counts = re.findall(r'<div><dt>(Confirmed as fraud|Marked legitimate)</dt><dd>([^<]+)</dd>', html)
-    found.update({"fraud" if label.startswith("Confirmed") else "legitimate": num(value) for label, value in counts})
-    bars = re.search(r'<svg class="pulse-svg".*?</svg>', html, re.S)
-    found["bars"] = len(re.findall(r'<rect class="bar ', bars.group(0))) if bars else 0
-    found["caps"] = len(re.findall(r'<rect class="cap"', bars.group(0))) if bars else 0
-    found["table_rows"] = len(re.findall(r"<tr><td>\d+</td><td>\d+</td><td>[\d.]+%</td><td>(?:Alert|No alert)</td></tr>",  # noqa: E501
-                                         html))
+def overview_figures(client, query=""):
+    """The counts, the decisions collected and the strip of one version, as ints (share stays text).
+
+    The Overview page was removed; these numbers now come straight from the shared helper that Review, Performance
+    and the sidebar use (overview.overview_view), for the model version of the query (default: the newest)."""
+    from urllib.parse import parse_qs
+
+    db = client.application.shubha_db
+    version = (parse_qs(query.lstrip("?")).get("version") or [None])[0] or queries.newest_version(db)
+    found = {"scored": None, "alerts": None, "decided": None, "share": None, "fraud": None, "legitimate": None,
+             "bars": 0, "caps": 0, "table_rows": 0}
+    if not version:
+        return found
+    view = overview.overview_view(db, version)
+    if view["scored"] == 0 and not view["items"]:
+        return found
+    found.update(scored=view["scored"], alerts=view["alerts"], decided=view["decided"], share=view["share"],
+                 fraud=view["fraud"], legitimate=view["legitimate"], bars=len(view["bars"]),
+                 caps=sum(1 for bar in view["bars"] if bar["cap"]), table_rows=len(view["table"]))
     return found
 
 
@@ -260,13 +264,13 @@ def live(client, query=""):
 def snapshot(client, version=None):
     """Every number the console shows for one version, from every page that shows it."""
     q = f"?version={version}" if version else ""
-    ov, perf, que = body(client, "/overview" + q), body(client, "/dashboard" + q), body(client, "/queue" + q)
+    side, perf, que = body(client, "/statistics" + q), body(client, "/dashboard" + q), body(client, "/queue" + q)
     data = live(client, q)
     return {
-        "overview": overview_figures(ov), "live": data, "funnel": funnel(perf), "timeline": timeline(perf),
+        "overview": overview_figures(client, q), "live": data, "funnel": funnel(perf), "timeline": timeline(perf),
         "histogram": histogram_total(perf), "rates": rate_rows(perf),
         "queue_total": queue_total(que), "queue_ids": queue_ids(que),
-        "spark": {"overview": spark(ov), "queue": spark(que), "dashboard": spark(perf)},
+        "spark": {"overview": spark(side), "queue": spark(que), "dashboard": spark(perf)},
     }
 
 
@@ -276,11 +280,11 @@ def check_agreement(snap):
     Returns the agreed numbers (scored, alerts, decided)."""
     ov, lv = snap["overview"], snap["live"]
     scored, alerts, decided = ov["scored"], ov["alerts"], ov["decided"]
-    assert (lv["scored"], lv["alerts"], lv["decided"]) == (scored, alerts, decided), "live.json vs Overview"
+    assert (lv["scored"], lv["alerts"], lv["decided"]) == (scored, alerts, decided), "live.json vs the shared counts"
     assert snap["funnel"] is not None
     assert (snap["funnel"]["scored"], snap["funnel"]["alerts"], snap["funnel"]["decided"]) == (scored, alerts, decided)
     assert snap["funnel"]["fraud"] == ov["fraud"], "confirmed fraud: funnel vs decisions collected"
-    assert ov["fraud"] + ov["legitimate"] == decided, "decisions collected add up to alerts decided"
+    assert ov["fraud"] + ov["legitimate"] == decided, "confirmed + legitimate add up to alerts decided"
     assert sum(s for _, s, _ in snap["timeline"]) == scored, "alerts-over-time scored column"
     assert sum(a for _, _, a in snap["timeline"]) == alerts, "alerts-over-time alerts column"
     assert snap["histogram"] == scored, "probability histogram"
@@ -419,4 +423,4 @@ def rules(html):
 
 
 def test_helpers_import():
-    assert VERSION == "nb-v3" and len(ALL_PAGES) == 7
+    assert VERSION == "nb-v3" and len(ALL_PAGES) == 5

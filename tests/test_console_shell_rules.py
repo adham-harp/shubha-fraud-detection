@@ -15,8 +15,8 @@ from tests.test_console import build_db, login, make_console
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
-PAGES = ["/overview", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about"]
-MAIN_LINKS = ["/overview", "/queue", "/dashboard", "/threshold", "/statistics", "/try", "/about"]
+PAGES = ["/queue", "/dashboard", "/threshold", "/statistics", "/try"]
+MAIN_LINKS = ["/queue", "/dashboard", "/threshold", "/statistics", "/try"]
 SVG_NUMBER_ATTRIBUTES = ("x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "r", "rx", "ry", "width", "height")
 
 

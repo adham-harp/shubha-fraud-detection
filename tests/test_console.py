@@ -80,6 +80,7 @@ class LiveApi:
 
 def make_console(db, api_url="http://127.0.0.1:1", **kw):
     app = create_console(db, api_url, KEY, SECRET, PASSWORD, secure_cookie=False, login_delay=0, **kw)
+    app.shubha_db = db          # the tests read the shared counts (overview.overview_view) of the same database
     return app.test_client()
 
 
@@ -501,7 +502,7 @@ import os, re, sys
 import shubha.console.wsgi as wsgi
 client = wsgi.app.test_client()
 client.post("/login", data={"password": os.environ["SHUBHA_CONSOLE_PASSWORD"]})
-for path in ("/queue", "/threshold", "/try", "/try?example=normal", "/about"):
+for path in ("/queue", "/threshold", "/try", "/try?example=normal"):
     assert client.get(path).status_code == 200, path
 token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/try").get_data(as_text=True)).group(1)
 client.post("/try", data={"csrf_token": token, "type": "TRANSFER", "amount": "5", "sender_before": "5",

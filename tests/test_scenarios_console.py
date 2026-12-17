@@ -533,7 +533,7 @@ def test_a_full_session_over_real_http_with_a_cookie_jar(db):
         assert "Log in" in opener.open(console.url + "/login", timeout=5).read().decode()
         answer = opener.open(console.url + "/login", urllib.parse.urlencode({"password": PASSWORD}).encode(), timeout=5)
         html = answer.read().decode()
-        assert answer.geturl().endswith("/overview")
+        assert answer.geturl().endswith("/review")
         html = opener.open(console.url + "/queue", timeout=5).read().decode()
         assert "6 open alerts" in html
         assert [c.name for c in jar] == [COOKIE] and next(iter(jar)).has_nonstandard_attr("HttpOnly")
@@ -691,7 +691,7 @@ def test_a_thousand_reasons_all_render_and_stay_escaped(tmp_path):
     client = make_console(path)
     login(client)
     html = page(client)
-    assert html.count("<li>") == 1000 + 9                                # the navigation has 9 items (one per page)
+    assert html.count("<li>") == 1000 + 8                                # the navigation has 8 items (one per page)
     assert "<b>" not in html and "&lt;b&gt;999&lt;/b&gt;" in html
 
 
