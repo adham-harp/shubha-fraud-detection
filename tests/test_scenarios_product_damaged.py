@@ -550,7 +550,7 @@ def test_a_broken_database_gives_a_fixed_503_or_an_empty_page_never_a_500_or_a_p
     db = make_broken(tmp_path, kind)
     client = make_console(db, runs_log=tmp_path / "n.jsonl").test_client()
     login(client)
-    for path in ("/queue", "/queue?sort=new", "/dashboard", "/threshold", "/live.json", "/alerts/1",
+    for path in ("/queue", "/queue?sort=new", "/dashboard", "/review", "/live.json", "/alerts/1",
                  "/review?version=nb-v3", "/live.json?after=3"):
         response = client.get(path)
         text = response.get_data(as_text=True)

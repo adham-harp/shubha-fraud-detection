@@ -8,7 +8,7 @@ from shubha.console import overview
 from tests.test_console import build_db, login, make_console
 from tests.test_console_overview import bars
 
-PAGES = ["/queue", "/dashboard", "/threshold", "/statistics", "/try"]
+PAGES = ["/queue", "/dashboard", "/review", "/statistics", "/try"]
 
 
 @pytest.fixture(autouse=True)

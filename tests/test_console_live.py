@@ -589,3 +589,15 @@ def test_a_version_that_gets_its_first_row_is_seen_after_the_next_request(tmp_pa
                      "verdict, reasons) VALUES (1, 'f', 'nb-later', 0.9, 'FRAUD', '[]')")
         conn.commit()
     assert fetch(client, "?version=nb-later")[1]["scored"] == 1                    # an empty answer was never cached
+
+
+def test_queue_connection_refuses_to_read_the_fraud_labels(tmp_path):
+    db = tmp_path / "labels.db"
+    build_db(db, [{"type": "TRANSFER", "amount": 10.0, "step": 1, "verdict": "alert", "probability": 0.9,
+                   "version": "nb-v3", "decision": None, "reasons": ["Rule: x"], "label": 1}])
+    conn = queries.connect(db)
+    try:
+        with pytest.raises(sqlite3.DatabaseError):
+            conn.execute("SELECT is_fraud FROM fraud_labels").fetchall()
+    finally:
+        conn.close()

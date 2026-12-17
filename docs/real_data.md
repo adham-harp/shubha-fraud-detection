@@ -14,7 +14,7 @@ Shubha is one system with one model per dataset. PaySim has the Naive Bayes mode
 | Ranking metrics | `src/shubha/ai/ranking_metrics.py` | PR-AUC (average precision), ROC-AUC with midranks, precision and recall at a threshold, precision and recall of the top 1% of scores, Wilson intervals. Compared with `sklearn.metrics` in the tests. |
 | Registry | `src/shubha/ai/registry.py` | `load_model(path)` reads a saved file and returns the right class: no `model_type` key means Naive Bayes (every file so far, including `nb_v3.json` and the old formats), `"gbm"` means gradient boosting. |
 | Pipeline | `src/shubha/ai/real_data.py`, `train_real.py` | Reads both tables, splits by time, trains Naive Bayes (readable features) and gradient boosting (numeric features), chooses each threshold on validation data, scores the test slice once, writes a model, a report and three log lines. |
-| Dashboard block | `src/shubha/console/real_results.py`, `dashboard.html` | Reads the log lines named `real-ieee-*` defensively and shows a table, or the fixed "not run yet" sentence. |
+| Dashboard block | `src/shubha/ai/real_dashboard.py`, `src/shubha/console/dashboard.py` | The command writes one JSON file from the training report and the analysis summary; the console page reads that file defensively and shows the charts, or a fixed "not generated yet" sentence. |
 
 ## Method
 

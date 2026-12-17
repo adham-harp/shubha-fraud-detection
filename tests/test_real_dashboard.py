@@ -147,3 +147,9 @@ def test_damaged_huge_and_nan_inputs(tmp_path, inputs, monkeypatch, capsys):
     assert not list(tmp_path.glob("o*"))
 
 
+
+
+def test_csv_cells_starting_with_formula_characters_are_quoted():
+    for bad in ("=HYPERLINK(1)", "+1", "-1+2", "@x", "\tx"):
+        assert real_dashboard._cell(bad) == "'" + bad
+    assert real_dashboard._cell(-0.5) == "-0.5" and real_dashboard._cell("gmail.com") == "gmail.com"

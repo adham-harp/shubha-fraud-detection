@@ -379,7 +379,7 @@ def test_rescoring_after_a_decision_the_export_and_the_overview_disagree_by_desi
 
 # ------------------------------------------------------------------ pages that must not change a number
 
-@pytest.mark.parametrize("path", ["/threshold", "/statistics", "/try", "/dashboard", "/queue"])
+@pytest.mark.parametrize("path", ["/review", "/statistics", "/try", "/dashboard", "/queue"])
 def test_looking_at_a_page_changes_nothing_in_the_database(day, path):
     before = sql(day.db, "SELECT prediction_id, analyst_decision, reviewed_at FROM predictions_log ORDER BY 1")
     for _ in range(2):

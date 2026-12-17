@@ -677,10 +677,10 @@ def queue_page(c):
 
 
 def threshold_page(c):
-    return text_of(c.get("/threshold?t=0.5"))
+    return text_of(c.get("/dashboard"))
 
 
-def test_a_try_check_changes_neither_the_queue_nor_the_threshold_counts(real):
+def test_a_try_check_changes_neither_the_queue_nor_the_dashboard(real):
     c, path = real
     queue_before = re.sub(r'value="[^"]+"', "", queue_page(c))
     threshold_before = re.sub(r'value="[^"]+"', "", threshold_page(c))

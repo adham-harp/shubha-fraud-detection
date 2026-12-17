@@ -60,6 +60,8 @@ def _slice(report, key, part):
     value = block.get(part)
     if value is not None and not isinstance(value, dict):
         raise DataError("The report file is missing a required part.")
+    if part == "validation" and value is None:
+        raise DataError("The report file is missing a required part.")
     return _clean(value) if value is not None else None
 
 
@@ -131,6 +133,8 @@ def _cell(value):
         return int(value)
     if isinstance(value, float):
         return format(value, ".12g") if abs(value) >= 1e-4 or value == 0 else format(value, ".10f").rstrip("0")
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
     return value
 
 
@@ -222,7 +226,7 @@ def main(argv=None) -> int:
     except DataError as err:
         print(f"Cannot build the dashboard file: {err}")
         return 2
-    except (OSError, KeyError, TypeError, ValueError):
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
         print("Cannot build the dashboard file: an input or output file could not be used.")
         return 2
     print(f"Wrote {args.out}")
