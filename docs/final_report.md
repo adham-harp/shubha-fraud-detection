@@ -267,7 +267,7 @@ A test checks that the console package does not import the model packages. The l
 
 ### 8.1 The pages
 
-The console has seven pages in the menu, the login page and the case file of one alert. Every page except the login page needs the login. The sidebar groups them as Work (Overview, Alerts), Analysis (Performance, What-if, Evidence) and Learn (Try it, How it works); the page titles below are the headings on the pages.
+The console has nine pages in the menu, the login page and the case file of one alert. Every page except the login page needs the login. The sidebar groups them as Work (Review, Alerts, Overview), Analysis (Performance, What-if, Real data, Evidence) and Learn (Try it, How it works); the page titles below are the headings on the pages.
 
 | Page | Requirement | What it does |
 | ------------ | ---- | ------------------------------------------------------------ |
@@ -307,7 +307,7 @@ The console has seven pages in the menu, the login page and the case file of one
 
 ### 8.3 Testing: three levels
 
-1. **Automated tests (pytest).** 93 test files. A full run on 2026-12-16 (Python 3.12, Linux) gave **7,309 passed, 1 skipped, 4 xfailed** in 327 seconds (the one skipped test checks file permissions and cannot run as the root user that ran the suite; the number of skipped tests depends on the machine, because tests that need node, docker compose, git or a pip that can build wheels are skipped where those tools are missing). They cover cleaning, sampling, the loader and schema, the model, features, rules and explanations, training and evaluation, the statistics functions (against `scipy` and `statsmodels`, hand values and seeded simulations), the API (key, validation, decisions, concurrent decisions, fuzzed bodies), every console page (login, CSRF, hostile inputs, the security headers), the Docker files, and repository hygiene (no data files, no secrets, `nb_v3.json` unchanged). Four tests are strict `xfail` and document known limits of the console; a strict `xfail` fails as soon as its bug is fixed.
+1. **Automated tests (pytest).** 95 test files. A full run on 2026-12-16 (Python 3.12, Linux) gave **7,309 passed, 1 skipped, 4 xfailed** in 327 seconds (the one skipped test checks file permissions and cannot run as the root user that ran the suite; the number of skipped tests depends on the machine, because tests that need node, docker compose, git or a pip that can build wheels are skipped where those tools are missing). They cover cleaning, sampling, the loader and schema, the model, features, rules and explanations, training and evaluation, the statistics functions (against `scipy` and `statsmodels`, hand values and seeded simulations), the API (key, validation, decisions, concurrent decisions, fuzzed bodies), every console page (login, CSRF, hostile inputs, the security headers), the Docker files, and repository hygiene (no data files, no secrets, `nb_v3.json` unchanged). Four tests are strict `xfail` and document known limits of the console; a strict `xfail` fails as soon as its bug is fixed.
 2. **Smoke test of a running API** (`python -m shubha.web.smoke`): the scenarios listed in `docs/testing.md` (wrong key, bad body, second decision and others), played over HTTP, such as a wrong key (401), an invalid body (400), a second decision on the same prediction (409).
 3. **By hand:** `curl` against the API and clicking through every page.
 

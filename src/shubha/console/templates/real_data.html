@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Real data - Shubha console{% endblock %}
+{% macro hbars(c, label, desc) %}
+<div class="chart-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+<svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}">
+  <title>{{ label }}</title><desc>{{ desc }}</desc>
+  {% for t in c.ticks %}<line class="grid" x1="{{ t.x }}" x2="{{ t.x }}" y1="0" y2="{{ c.axis_y }}"/>
+  <text class="tick" x="{{ t.x }}" y="{{ c.tick_y }}" text-anchor="middle">{{ t.text }}</text>{% endfor %}
+  {% for r in c.rows %}
+  <text class="label" x="{{ c.label_x }}" y="{{ r.text_y }}" text-anchor="end">{{ r.label }}</text>
+  <rect class="bar s1" x="{{ c.left }}" y="{{ r.y }}" width="{{ r.width }}" height="{{ c.bar_h }}"/>
+  <text class="value" x="{{ r.value_x }}" y="{{ r.text_y }}">{{ r.text }}</text>
+  {% endfor %}
+  <line class="axis" x1="{{ c.left }}" x2="{{ c.left }}" y1="0" y2="{{ c.axis_y }}"/>
+</svg>
+</div>
+{% endmacro %}
+{% macro vbars(c, label, desc) %}
+<div class="chart-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+<svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}">
+  <title>{{ label }}</title><desc>{{ desc }}</desc>
+  <line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="10" y2="10"/>
+  <text class="tick" x="{{ c.left - 6 }}" y="14" text-anchor="end">{{ c.top_text }}</text>
+  <text class="tick" x="{{ c.left - 6 }}" y="{{ c.bottom }}" text-anchor="end">0%</text>
+  {% for b in c.bars %}<rect class="bar s1" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"><title>{{ b.label }}: {{ b.text }}</title></rect>{% endfor %}
+  <line class="axis" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.bottom }}" y2="{{ c.bottom }}"/>
+  <text class="tick" x="{{ c.left }}" y="{{ c.bottom + 16 }}">{{ c.first }}</text>
+  <text class="tick" x="{{ c.right }}" y="{{ c.bottom + 16 }}" text-anchor="end">{{ c.last }}</text>
+</svg>
+</div>
+{% endmacro %}
+{% block body %}
+<h1>Real data</h1>
+{% if view is none %}
+<section class="alert">
+  <h2>Not generated yet</h2>
+  <p>{{ empty_text }}</p>
+  <p>This page describes the real IEEE-CIS tables. The numbers are computed once by the project's own code and saved in a file the console reads. Create it from the project root with:</p>
+  <p><code>{{ command }}</code></p>
+  <p class="note">The command needs the two IEEE-CIS tables on your own computer (see docs/real_data.md). Reload this page afterwards.</p>
+</section>
+{% else %}
+<p class="note">IEEE-CIS is real, anonymised card-not-present payment data from one processor. Every number here comes from the project's analysis code and describes only the first {{ (view.share * 100) | round | int }}% of the time line (training and validation). The last 15% is left out so the test slice is not studied here; the cut can differ from the model's split by a single row at most.</p>
+<section class="cards" aria-label="Key figures">
+  {% for title, figure, sub in d.tiles %}
+  <div class="card"><h3>{{ title }}</h3><p class="figure">{{ figure }}</p><p class="note">{{ sub }}</p></div>
+  {% endfor %}
+</section>
+<section class="says">
+  <h2>What the data says</h2>
+  <ul class="prose">{% for f in d.findings %}<li>{{ f }}</li>{% endfor %}</ul>
+</section>
+
+<section class="chart-card">
+  <h2>Fraud rate by group</h2>
+  <p class="note">Each bar is the share of fraud inside one group of transactions. Groups with fewer than 200 rows are left out. The overall rate is {{ d.overall }}.</p>
+  {% for g in d.group_charts %}
+  <h3>{{ g.title }}</h3>
+  {{ hbars(g.chart, 'Fraud rate by ' ~ g.title, 'Horizontal bars of the fraud rate for each value of ' ~ g.title ~ '; the table below has the same numbers.') }}
+  <details><summary>Show the numbers</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="{{ g.title }} (same numbers as the chart)">
+  <table><caption>{{ g.title }}</caption><thead><tr><th scope="col">Value</th><th scope="col">Rows</th><th scope="col">Fraud rate</th></tr></thead>
+  <tbody>{% for v, n, r in d.group_tables[g.key] %}<tr><td>{{ v }}</td><td>{{ n }}</td><td>{{ r }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  </details>
+  {% endfor %}
+</section>
+
+<section class="chart-card">
+  <h2>When fraud happens</h2>
+  <h3>By hour of the day</h3>
+  <p class="note">The clock starts at an unknown moment, so the hours are relative. {{ d.hour_note }}</p>
+  {{ vbars(d.hours, 'Fraud rate by hour of the day', 'Vertical bars, one for each of the 24 hours.') }}
+  <h3>By day</h3>
+  {{ vbars(d.days, 'Fraud rate by day', 'Vertical bars, one for each day of the analysed period.') }}
+</section>
+
+<section class="chart-card">
+  <h2>Amounts</h2>
+  <p class="note">Fraud rate inside each amount range. {{ d.amount_note }}</p>
+  {{ hbars(d.bands, 'Fraud rate by amount range', 'Horizontal bars of the fraud rate for each amount range.') }}
+  <details><summary>Show the numbers</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Amount ranges (same numbers as the chart)">
+  <table><caption>Amount ranges</caption><thead><tr><th scope="col">Range</th><th scope="col">Rows</th><th scope="col">Fraud rate</th></tr></thead>
+  <tbody>{% for a, n, r in d.band_table %}<tr><td>{{ a }}</td><td>{{ n }}</td><td>{{ r }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  </details>
+  <details><summary>Show the numbers</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Amount percentiles">
+  <table><caption>Amount percentiles</caption><thead><tr><th scope="col">Percentile</th><th scope="col">Legitimate</th><th scope="col">Fraud</th></tr></thead>
+  <tbody>{% for q, lg, fr in d.quantile_rows %}<tr><td>{{ q }}</td><td>{{ lg }}</td><td>{{ fr }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  </details>
+</section>
+
+<section class="chart-card">
+  <h2>Missing values</h2>
+  <p class="note">The 15 emptiest columns. {{ view.over_50 }} of {{ view.columns }} columns are more than half empty.</p>
+  {{ hbars(d.missing, 'Share of empty cells in the 15 emptiest columns', 'Horizontal bars on a 0 to 100% scale.') }}
+  <details><summary>Show the numbers</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Missing values (same numbers as the chart)">
+  <table><caption>Emptiest columns</caption><thead><tr><th scope="col">Column</th><th scope="col">Empty</th></tr></thead>
+  <tbody>{% for c, s in d.missing_table %}<tr><td>{{ c }}</td><td>{{ s }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  </details>
+</section>
+<p class="note">Limits: one processor, one period, anonymised columns. The numbers describe this sample, not another bank.</p>
+{% endif %}
+{% endblock %}

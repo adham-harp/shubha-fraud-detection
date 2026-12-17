@@ -488,7 +488,7 @@ def test_odd_account_names_render(tmp_path, name):
 def test_a_thousand_reasons_all_render(tmp_path):
     _, client = make(tmp_path, [{"p": 0.95, "reasons": [f"Rule: r{n}" for n in range(1000)]}])
     html = get(client, "/alerts/1")
-    assert html.count("<li>") == 1000 + 8
+    assert html.count("<li>") == 1000 + 9
 
 
 def test_reason_text_that_is_not_json_gives_a_page_without_reasons(tmp_path):
