@@ -36,7 +36,7 @@ flowchart LR
 
 ## Class diagram (as built)
 
-Boxes marked `module` are Python modules with functions, not classes; `NaiveBayes` and `ScoringModel` are real classes. The API receives the scoring model as a parameter (`create_app(db_path, model)`). The console never imports the model: it reads the database read-only and talks to the API over HTTP. Only `metrics.py` may read label counts (two columns of `fraud_labels`).
+Boxes marked `module` are Python modules with functions, not classes; `NaiveBayes` and `ScoringModel` are real classes. The API receives the scoring model as a parameter (`create_app(db_path, model)`). The console never imports the model: it reads the database read-only and talks to the API over HTTP. No console file reads label counts: the connection refuses `fraud_labels`.
 
 ```mermaid
 classDiagram
