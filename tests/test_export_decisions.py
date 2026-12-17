@@ -163,7 +163,7 @@ def test_a_bad_database_creates_no_out_file(tmp_path, capsys):
 
 # ---------------------------------------------------------------- arguments
 
-@pytest.mark.parametrize("bad", ["", "a b", "x" * 101, "<script>", "nb;v", "nb\nv", "nb'v", "../x", "nb/v", "١"])
+@pytest.mark.parametrize("bad", ["", "a b", "x" * 101, "<script>", "nb;v", "nb\nv", "nb'v", "../x", "nb/v", "\u0661"])
 def test_a_bad_model_version_is_refused_without_echo(db, tmp_path, capsys, bad):
     out = tmp_path / "v.csv"
     code, text, err = run(capsys, "--db", str(db), "--model-version", bad, "--out", str(out))

@@ -26,7 +26,7 @@ PAYLOADS = [
     "<script>alert(1)</script>", "\"><img src=x onerror=alert(1)>", "' OR 1=1 --", "'; DROP TABLE predictions_log;--",
     "{{ 'EVALMARK' ~ 'EVALMARK2' }}", "${7*7}", "{% for x in y %}{% endfor %}", "../../etc/passwd", "..\\..\\windows",
     "\x00", "a\x00b", "A" * 5000, "ünïcödé✓", "\U0001d573\U0001d58a\U0001d591\U0001d591\U0001d594",
-    "‮evil", "\r\nSet-Cookie: x=y", "\n\n", " ", "", "nan", "inf", "-1", "1e999", "0x10", "٣", "9" * 40,
+    "‮evil", "\r\nSet-Cookie: x=y", "\n\n", " ", "", "nan", "inf", "-1", "1e999", "0x10", "\u0663", "9" * 40,
     "javascript:alert(1)", "http://evil.example/x", "file:///etc/passwd", "%s%s%s%n", "﻿", "0.1.2", "-0", "+1",
     "\t", "null", "true", "[]", "{}", "\\", "'", '"', "`id`", "$(id)", ";id", "|id", "&#x3c;script&#x3e;",
 ]
@@ -108,7 +108,7 @@ def test_a_valid_looking_version_that_does_not_exist_is_an_empty_page_not_an_err
 @pytest.mark.parametrize("path", ["/queue/0/decision", "/queue/-1/decision",
                                  "/queue/1.5/decision", "/queue/%00/decision",
                                   "/queue/" + "9" * 40 + "/decision", "/queue/9223372036854775808/decision",
-                                  "/queue/9223372036854775807/decision", "/queue/٣/decision",
+                                  "/queue/9223372036854775807/decision", "/queue/\u0663/decision",
                                   "/queue/1/decision/extra", "//queue", "/queue//1", "/static/../app.py",
                                   "/static/%2e%2e/app.py", "/static/..%2fsettings.py",
                                   "/static/", "/%00", "/" + "a" * 5000,
@@ -226,7 +226,8 @@ def test_try_a_transaction_id_in_the_form_never_links_the_check_to_a_stored_row(
     assert day.predictions()[-1][1] is None
 
 
-@pytest.mark.parametrize("value", ["0", "0.00", "00", "-5", "+5", "1,000", "1 000", "1e3", "5.", ".5", "5.555", "١٢٣",
+@pytest.mark.parametrize("value", ["0", "0.00", "00", "-5", "+5", "1,000", "1 000", "1e3", "5.",
+    ".5", "5.555", "\u0661\u0662\u0663",
                                    "１２３", "10000000001", "99999999999999",
                                    "123456789012345", "0x1F", "NaN", "Infinity"])
 def test_try_amount_must_be_a_strict_positive_ascii_number(day, value):

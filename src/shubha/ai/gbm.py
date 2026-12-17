@@ -11,7 +11,6 @@ strings, finite numbers only, children after their parent, and fixed error sente
 """
 import json
 import math
-import os
 
 import numpy as np
 
@@ -499,7 +498,3 @@ class GradientBoosting:
                 "nan_left": np.array(t["nan_left"], dtype=np.int64), "left": np.array(t["left"], dtype=np.int64),
                 "right": np.array(t["right"], dtype=np.int64), "value": np.array(t["value"], dtype=np.float64)}
 
-
-def model_file_size_ok(path) -> bool:
-    """True when the file is small enough to load."""
-    return os.path.getsize(path) <= MAX_BYTES

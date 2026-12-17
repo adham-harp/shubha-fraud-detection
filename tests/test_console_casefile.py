@@ -477,7 +477,7 @@ def test_hostile_names_reasons_and_types_are_escaped_everywhere(tmp_path):
     assert not re.search(r'\son[a-z]+="', html)
 
 
-@pytest.mark.parametrize("name", ["أحمد", "C‮evil", "\U0001F4B0 wallet", "<img src=x onerror=1>",
+@pytest.mark.parametrize("name", ["\u0623\u062d\u0645\u062f", "C‮evil", "\U0001F4B0 wallet", "<img src=x onerror=1>",
                                   "a&b", "'; DROP TABLE accounts;--", "x" * 5000])
 def test_odd_account_names_render(tmp_path, name):
     path, client = make(tmp_path, [{"p": 0.95, "sender": name, "receiver": name + "r"}])

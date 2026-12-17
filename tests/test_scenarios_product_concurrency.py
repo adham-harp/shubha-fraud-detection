@@ -1,7 +1,7 @@
 """Scenario 4: concurrency where state is written.
 
-A real replay_score run scores through the real API while pollers read /live.json, the Overview, the queue, the
-Performance page and case files, and while an analyst thread decides alerts; decisions are also double-submitted
+A real replay_score run scores through the real API while pollers read /live.json, the queue,
+the Dashboard and case files, and while an analyst thread decides alerts; decisions are also double-submitted
 from two sessions at once. No poller may see a 5xx, a number that goes backwards, or a broken answer, and the final
 numbers must agree on every page.
 """

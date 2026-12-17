@@ -272,10 +272,11 @@ def test_crlf_line_endings_read(tmp_path):
 
 def test_very_long_and_unicode_strings_in_categories(tmp_path):
     df, ident = make_tables(extra={"P_emaildomain": lambda d: np.where(d.index % 2 == 0, "x" * 50_000,
-                                                                       "محمد\U0001f600'; DROP--")})
+                                                                       "\u0645\u062d\u0645\u062f\U0001f600'; DROP--")})
     report, out = go(tmp_path, *write(tmp_path, df, ident))
     cats = report["preprocessing"]["categories"]["P_emaildomain"]
-    assert cats == ["محمد\U0001f600'; DROP--"]      # the 50,000-character value is never kept (it becomes "other")
+    # the 50,000-character value is never kept (it becomes "other")
+    assert cats == ["\u0645\u062d\u0645\u062f\U0001f600'; DROP--"]
     assert "x" * 100 not in json.dumps(report)
     assert GradientBoosting.load(out).model_version == "v1"
 

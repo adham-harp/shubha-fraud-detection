@@ -54,16 +54,6 @@ LATEST_TYPED_SQL = ("SELECT model_version FROM predictions_log GROUP BY model_ve
 # become the default of every page while the older version holds all the stored data
 LATEST_VERSION_SQL = ("SELECT model_version FROM predictions_log WHERE transaction_id IS NOT NULL "
                       "GROUP BY model_version ORDER BY MAX(prediction_id) DESC LIMIT 200")
-# bin i holds the probabilities from i/20 up to (but not including) (i+1)/20; 1.0 is in the last
-HISTOGRAM_BINS = 20
-# the dashboard histogram: only a real number from 0 to 1 is counted (a damaged cell never lands in a bin), and
-# the bin number is worked out inside SQLite, so no row is fetched into Python
-HISTOGRAM_SQL = (
-    "SELECT CAST(MIN(p.fraud_probability * ?, ? - 0.5) AS INTEGER) AS bin, COUNT(*) "
-    "FROM predictions_log p JOIN transactions t ON t.transaction_id = p.transaction_id "
-    "WHERE t.step BETWEEN ? AND ? AND p.transaction_id IS NOT NULL "
-    "AND typeof(p.fraud_probability) IN ('real', 'integer') AND p.fraud_probability BETWEEN 0 AND 1 AND "
-    + SLICE_FILTER + " GROUP BY bin ORDER BY bin")
 ALERT_FIELDS = ("prediction_id", "model_version", "probability", "reasons", "created_at", "transaction_id", "step",
                 "type", "amount", "sender", "old_sender", "new_sender", "receiver", "old_receiver", "new_receiver")
 
@@ -196,19 +186,3 @@ def is_open_alert(db_path, prediction_id, version):
     with closing(connect(db_path)) as conn:
         return conn.execute(OPEN_ALERT_SQL, (prediction_id, version, version, *CONSOLE_STEPS)).fetchone() is not None
 
-
-def probability_histogram(db_path, version, first_step, last_step):
-    """How many scored transactions of this version fall in each of the HISTOGRAM_BINS equal probability bins.
-
-    Only steps first_step to last_step (the console range) are counted, a transaction scored twice counts once
-    (its latest prediction), typed predictions and damaged probability cells are left out. Uses the connection
-    that cannot read the fraud labels. Returns a list of HISTOGRAM_BINS counts.
-    """
-    params = (HISTOGRAM_BINS, HISTOGRAM_BINS, first_step, last_step, version, version)
-    with closing(connect(db_path)) as conn:
-        found = conn.execute(HISTOGRAM_SQL, params).fetchall()
-    counts = [0] * HISTOGRAM_BINS
-    for bin_number, count in found:
-        if bin_number is not None and 0 <= bin_number < HISTOGRAM_BINS:
-            counts[bin_number] = int(count)
-    return counts

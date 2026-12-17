@@ -212,7 +212,7 @@ def test_fuzzed_i_version_and_cookies_never_500(tmp_path):
     c = make_console(db)
     login(c)
     rnd = random.Random(1234)
-    alphabet = "0123456789-+.e %\x00'\";<>/\\٣é\n"
+    alphabet = "0123456789-+.e %\x00'\";<>/\\\u0663é\n"
     for _ in range(300):
         i = "".join(rnd.choice(alphabet) for _ in range(rnd.randint(0, 12)))
         v = rnd.choice(["nb-t1", "nb-none", "".join(rnd.choice(alphabet + "abc") for _ in range(rnd.randint(0, 120)))])

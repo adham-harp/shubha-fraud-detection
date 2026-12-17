@@ -134,7 +134,8 @@ def test_the_held_out_step_decided_wrong_version_and_not_fraud_never_show(client
     assert "CHELD" not in page(client, "?version=nb-t1")
 
 
-@pytest.mark.parametrize("value", ["", "x", "-1", "1.5", " 1", "1 ", "٣", "١", "1234567", "9" * 40, "%00", "1e3", "+1"])
+@pytest.mark.parametrize("value", ["", "x", "-1", "1.5", " 1", "1 ", "\u0663", "\u0661", "1234567",
+    "9" * 40, "%00", "1e3", "+1"])
 def test_bad_positions_count_as_zero_and_never_fail(client, value):
     response = client.get("/review", query_string={"i": value})
     assert response.status_code == 200 and shown(response.get_data(as_text=True)) == ["CHIGH"]
@@ -147,7 +148,7 @@ def test_a_repeated_position_counts_as_zero(client):
 
 def test_the_position_parser_and_the_drain_helper():
     assert parse_position("12") == 12 and parse_position("123456") == 123456 and parse_position("1234567") == 0
-    assert parse_position(None) == 0 and parse_position("٣") == 0
+    assert parse_position(None) == 0 and parse_position("\u0663") == 0
     assert drain_view(100, 0) == "100.0" and drain_view(100, 25) == "75.0" and drain_view(0, 0) is None
     assert drain_view(100, 150) == "0.0" and drain_view(float("nan"), 1) is None and drain_view("x", 1) is None
 
@@ -222,7 +223,7 @@ def test_the_queue_decision_still_redirects_to_the_queue(db):
         assert response.headers["Location"] == "/queue?version=nb-t1"
 
 
-@pytest.mark.parametrize("i, expected", [("5", "5"), ("", "0"), ("x", "0"), ("٣", "0"), ("1234567", "0")])
+@pytest.mark.parametrize("i, expected", [("5", "5"), ("", "0"), ("x", "0"), ("\u0663", "0"), ("1234567", "0")])
 def test_the_redirect_position_is_validated(db, i, expected):
     with LiveApi(db) as api:
         c = make_console(db, api.url)
@@ -261,7 +262,7 @@ def test_csrf_and_input_errors_are_400_and_make_no_api_call(db):
     assert rows(db)[1][1] is None
 
 
-@pytest.mark.parametrize("prediction_id", ["0", "-1", str(2**63), str(10**30), "٣", "abc", "1.5"])
+@pytest.mark.parametrize("prediction_id", ["0", "-1", str(2**63), str(10**30), "\u0663", "abc", "1.5"])
 def test_odd_ids_are_404_and_make_no_api_call(db, prediction_id):
     c = make_console(db, opener=Spy())
     login(c)

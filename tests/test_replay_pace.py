@@ -55,7 +55,8 @@ def test_parse_pace_accepts_plain_numbers_from_0_to_5(text, value):
 
 @pytest.mark.parametrize("text", ["-1", "-0.1", "5.1", "5.000001", "6", "10", "99", "nan", "NaN", "inf", "-inf",
                                   "Infinity",
-                                  "1e0", "1e-3", "", " ", " 1", "1 ", "0,2", "abc", "0.2s", "0x1", "١", "1_0", "+1",
+                                  "1e0", "1e-3", "", " ", " 1", "1 ", "0,2", "abc", "0.2s", "0x1",
+                                      "\u0661", "1_0", "+1",
                                   ".5", "5.", "0.1234567", "100", "1.5.2", "--1", "None", "True"])
 def test_parse_pace_refuses_everything_else(text):
     with pytest.raises(UsageError):
