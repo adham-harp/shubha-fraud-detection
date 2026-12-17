@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Alerts - investigation #{{ view.prediction_id }} - Shubha console{% endblock %}
+{% block body %}
+<p class="crumb"><a href="{{ url_for('casefile', prediction_id=view.prediction_id, version=view.version) }}">Back to the case file</a> | <a href="{{ url_for('queue', version=view.version) }}">Back to the alerts</a></p>
+<h1>Investigation: alert #{{ view.prediction_id }}</h1>
+<p class="lead">Suggestion: {{ view.suggestion }} (confidence: {{ view.confidence }}, points: {{ view.score }}).</p>
+{% for line in disclaimers %}<p class="note">{{ line }}</p>
+{% endfor %}
+
+<section aria-labelledby="inv-evidence">
+  <h2 id="inv-evidence">Evidence</h2>
+  <ol class="reasons">{% for item in view.evidence %}<li id="E{{ item.n }}">E{{ item.n }}: {{ item.text }}</li>{% endfor %}</ol>
+</section>
+
+<section aria-labelledby="inv-points">
+  <h2 id="inv-points">Points</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Points tally">
+  <table>
+    <caption>Points tally (total {{ view.score }}); {{ view.usable }} evidence items usable</caption>
+    <thead><tr><th>Evidence</th><th>Points</th></tr></thead>
+    <tbody>{% for n, pts, text in view.points %}<tr><td>E{{ n }}</td><td>{{ '%+d' | format(pts) }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="help">The rule: {{ rule_text }}</p>
+</section>
+
+<section aria-labelledby="inv-story">
+  <h2 id="inv-story">In words</h2>
+  <ul class="reasons">{% for line in view.narrative %}<li>{{ line }}</li>{% endfor %}</ul>
+</section>
+{% endblock %}

@@ -22,6 +22,7 @@ from shubha.console import (
     about,
     casefile,
     dashboard,
+    investigate,
     live,
     overview,
     queries,
@@ -187,6 +188,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     statistics_page.register(app, needs_login)
     about.register(app, needs_login)
     casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
+    investigate.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
 
     def save_decision(prediction_id):
         """Check and save one decision through the API; flash a fixed sentence. Returns (version, None) when it
