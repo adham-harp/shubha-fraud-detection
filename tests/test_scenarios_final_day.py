@@ -1,7 +1,6 @@
 """Scenario 1: a whole analyst day across every page, on the real pipeline (demo data, loader, replay_score,
 the real API with models/nb_v3.json, the real console). Everything lives in tmp_path."""
 import json
-import math
 import re
 
 import pytest
@@ -15,13 +14,10 @@ from tests.test_scenarios_final_helpers import (  # noqa: F401  (fixtures are us
     csrf,
     day,
     decide,
-    histogram_rows,
     open_count,
     scored_template,
     sql,
     text,
-    threshold_alerts,
-    type_rows,
 )
 
 EMPTYING = {"type": "TRANSFER", "amount": "25000.00", "sender_before": "25000.00", "receiver_before": "0"}
@@ -155,109 +151,23 @@ def test_deciding_every_alert_empties_the_queue(day):
     assert decided == len(ids)
 
 
-# ------------------------------------------------------------------ dashboard
-
-def test_dashboard_histogram_counts_every_logged_prediction_once(day):
-    html = text(day.client, "/dashboard")
-    rows = histogram_rows(html)
-    assert len(rows) == 20 and rows[-1][0].endswith("(including 1.00)")
-    logged = sql(day.db, "SELECT COUNT(*), COUNT(DISTINCT transaction_id) FROM predictions_log")[0]
-    assert logged[0] == logged[1]
-    assert sum(c for _, c in rows) == logged[0]
-    expected = [0] * 20
-    for _, _, p, _ in reference_slice(day):
-        expected[min(math.floor(p * 20), 19)] += 1
-    assert [c for _, c in rows] == expected
-
-
-def test_dashboard_fraud_counts_match_the_labels(day):
-    html = text(day.client, "/dashboard")
-    found = type_rows(html)
-    reference = {}
-    for kind, label, _, _ in reference_slice(day):
-        scored, fraud = reference.get(kind, (0, 0))
-        reference[kind] = (scored + 1, fraud + label)
-    assert found == reference
-    assert sum(f for _, f in found.values()) == sql(
-        day.db, "SELECT COUNT(*) FROM fraud_labels f JOIN predictions_log p "
-                "ON p.transaction_id = f.transaction_id WHERE f.is_fraud = 1")[0][0]
-
-
-def test_deciding_alerts_does_not_change_the_dashboard(day):
-    before = text(day.client, "/dashboard")
-    for prediction_id in alert_ids(text(day.client, "/queue"))[:3]:
-        decide(day.client, prediction_id, "fraud")
-    after = text(day.client, "/dashboard")
-
-    def without_decision_counts(page):
-        """Drop the lead sentence and the workload panel, the only two places that count analyst decisions."""
-        page = re.sub(r'<p class="lead">.*?</p>', "", page, flags=re.S)
-        page = re.sub(r'<section class="panel">.*?</section>', "", page, count=1, flags=re.S)
-        return re.sub(r'value="[^"]+"', "", page)
-
-    assert without_decision_counts(after) == without_decision_counts(before)
-    assert "No analyst has decided an alert yet" in before
-    assert "Analysts have decided 3 alerts and confirmed 3 of them as fraud" in after
-
-
-def test_a_transaction_scored_twice_still_counts_once_in_the_histogram(day):
-    """The API accepts a second score for the same stored transaction; the page counts its latest prediction only."""
+def test_a_transaction_scored_twice_still_counts_once_in_the_live_count(day):
+    """The API accepts a second score for the same stored transaction; the console counts its latest prediction only."""
     from shubha.replay_score import request_json
     tid, step, kind, amount, sender, ob, nb, receiver, od, nd = sql(
         day.db, "SELECT t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, "
                 "t.new_balance_orig, r.account_name, t.old_balance_dest, t.new_balance_dest FROM transactions t "
                 "JOIN transaction_types tt ON tt.type_id = t.type_id JOIN accounts s ON s.account_id = t.sender_id "
                 "JOIN accounts r ON r.account_id = t.receiver_id WHERE t.step = 1 LIMIT 1")[0]
-    before = sum(c for _, c in histogram_rows(text(day.client, "/dashboard")))
+    before = day.client.get("/live.json").get_json()["scored"]
     body = {"step": step, "type": kind, "amount": amount, "nameOrig": sender, "oldbalanceOrg": ob,
             "newbalanceOrig": nb, "nameDest": receiver, "oldbalanceDest": od, "newbalanceDest": nd,
             "transaction_id": tid}
     status, _ = request_json(__import__("shubha.replay_score", fromlist=["x"]).make_opener(), "POST",
                              day.api_url + "/score", KEY, body)
     assert status == 200
-    assert sum(c for _, c in histogram_rows(text(day.client, "/dashboard"))) == before
+    assert day.client.get("/live.json").get_json()["scored"] == before
     assert sql(day.db, "SELECT COUNT(*) FROM predictions_log WHERE transaction_id = ?", (tid,)) == [(2,)]
-
-
-def test_chart_three_comes_from_the_run_log_not_from_the_database(day):
-    html = text(day.client, "/dashboard")
-    assert "held-out" in html.lower() or "Held-out" in html
-    assert "not recomputed" in html
-
-
-# ------------------------------------------------------------------ threshold page against the queue
-
-def test_threshold_alerts_at_the_models_threshold_equal_the_queue(day):
-    queue_total = open_count(text(day.client, "/queue"))
-    alerts, real = threshold_alerts(text(day.client, "/threshold?t=0.9"))
-    assert alerts == queue_total and 0 <= real <= alerts
-
-
-@pytest.mark.parametrize("t", ["0", "0.5", "0.7", "0.9", "0.95", "0.99", "1", "1.0", "0.05"])
-def test_threshold_page_counts_match_an_independent_count(day, t):
-    html = text(day.client, f"/threshold?t={t}")
-    alerts, real = threshold_alerts(html)
-    rows = reference_slice(day)
-    expected = [(p, label) for _, label, p, _ in rows if p >= float(t)]
-    assert (alerts, real) == (len(expected), sum(label for _, label in expected))
-
-
-def test_threshold_counts_are_monotone_over_the_grid(day):
-    counts = [threshold_alerts(text(day.client, f"/threshold?t={t / 20:g}"))[0] for t in range(0, 21)]
-    assert counts == sorted(counts, reverse=True)
-
-
-def test_deciding_does_not_change_the_threshold_page(day):
-    before = text(day.client, "/threshold?t=0.9")
-    for prediction_id in alert_ids(text(day.client, "/queue"))[:2]:
-        decide(day.client, prediction_id, "legitimate")
-    assert text(day.client, "/threshold?t=0.9") == before
-
-
-def test_threshold_counts_only_the_scored_rows_not_all_two_thousand(day):
-    html = text(day.client, "/threshold?t=0.5")
-    rows = int(re.search(r"Counts come from (\d+) scored", html).group(1))
-    assert rows == len(day.predictions()) < 2000
 
 
 # ------------------------------------------------------------------ Try the AI
@@ -272,8 +182,8 @@ def test_a_try_check_logs_a_row_without_a_transaction_link(day):
     assert last[1] is None and last[2] == VERSION and last[4] == "FRAUD" and last[6] is None
 
 
-def test_a_try_check_never_reaches_the_queue_or_the_threshold_or_the_dashboard(day):
-    pages = {p: text(day.client, p) for p in ("/queue", "/threshold?t=0.9", "/dashboard")}
+def test_a_try_check_never_reaches_the_queue_or_the_dashboard(day):
+    pages = {p: text(day.client, p) for p in ("/queue", "/dashboard")}
     for fields in (EMPTYING, NORMAL, EMPTYING):
         assert try_check(day, **fields).status_code == 302
     def strip(h):
@@ -322,7 +232,7 @@ def test_every_page_has_the_navigation_with_the_current_page_marked(day):
     for path in PAGES:
         html = text(day.client, path)
         assert html.count('aria-current="page"') == 1, path
-        for link in ("/queue", "/dashboard", "/threshold", "/statistics", "/try"):
+        for link in ("/queue", "/dashboard", "/statistics", "/try"):
             assert f'href="{link}"' in html, (path, link)
 
 
@@ -331,7 +241,7 @@ def test_every_page_has_the_navigation_with_the_current_page_marked(day):
 def test_logout_then_every_page_redirects_to_login(day):
     tok = csrf(day.client)
     assert day.client.post("/logout", data={"csrf_token": tok}).status_code == 302
-    for path in ("/", *PAGES, "/threshold?t=0.5", "/queue?version=nb-v3", "/dashboard?version=nb-v3"):
+    for path in ("/", *PAGES, "/queue?version=nb-v3", "/dashboard?version=nb-v3"):
         response = day.client.get(path)
         assert response.status_code == 302 and response.headers["Location"].endswith("/login"), path
 
@@ -357,15 +267,15 @@ def test_the_whole_day_in_one_go(day):
     """The brief's story in order, with the numbers that must hold between the steps."""
     queue = text(day.client, "/queue")
     alerts, first = open_count(queue), alert_ids(queue)[0]
-    assert alerts == threshold_alerts(text(day.client, "/threshold?t=0.9"))[0] > 0
-    hist_before = histogram_rows(text(day.client, "/dashboard"))
+    assert alerts == day.client.get("/live.json").get_json()["alerts"] > 0
+    scored_before = day.client.get("/live.json").get_json()["scored"]
     assert decide(day.client, first, "fraud").status_code == 302
     assert decide(day.client, first, "fraud").status_code == 404
     assert open_count(text(day.client, "/queue")) == alerts - 1
     assert try_check(day).status_code == 302
     assert open_count(text(day.client, "/queue")) == alerts - 1
-    assert histogram_rows(text(day.client, "/dashboard")) == hist_before
-    assert threshold_alerts(text(day.client, "/threshold?t=0.9"))[0] == alerts
+    assert day.client.get("/live.json").get_json()["scored"] == scored_before
+    assert day.client.get("/live.json").get_json()["alerts"] == alerts
     assert "Cohen" in text(day.client, "/statistics")
     day.client.post("/logout", data={"csrf_token": csrf(day.client)})
     assert all(day.client.get(p).status_code == 302 for p in PAGES)

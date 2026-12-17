@@ -25,7 +25,7 @@ def no_cache(monkeypatch):
     yield from fresh_cache(monkeypatch)
 
 
-SCRIPTS = {"/queue": ["/static/live.js"], "/threshold": ["/static/slider.js"]}
+SCRIPTS = {"/queue": ["/static/live.js"]}
 HIDDEN_TEXT = re.compile(r"\b(None|NaN|nan|Infinity)\b")
 SIZES = ("empty", "no_predictions", "one", "thousand", "hundred_thousand")
 
@@ -80,7 +80,7 @@ def check_page(path, html, demo):
     others = [c for c in page.aria_current if c[1] != "page"]
     assert all(c[1] == "true" for c in others) and (not others or path.startswith("/queue")), (path, others)
     allowed = SCRIPTS.get(path.split("?")[0], [])
-    assert page.scripts == allowed or (path == "/threshold" and page.scripts == []), (path, page.scripts)
+    assert page.scripts == allowed, (path, page.scripts)
     assert page.styles == 0 and page.handlers == [], (path, page.styles, page.handlers)
     assert page.svg_bad == [], (path, page.svg_bad[:3])
     assert all(page.tables) and len(page.ids) == len(set(page.ids)), (path, page.ids)
@@ -141,7 +141,7 @@ def test_the_sparkline_never_draws_more_than_sixty_bars_and_the_strip_never_more
 
 @pytest.mark.parametrize("demo", [False, True], ids=["plain", "demo"])
 @pytest.mark.parametrize("path,status", [
-    ("/queue?version=bad%20version", 400), ("/queue?version=%00", 400), ("/dashboard?version=a&version=b", 400),
+    ("/queue?version=bad%20version", 400), ("/queue?version=%00", 400),
     ("/alerts/999999999", 404), ("/alerts/0", 404), ("/nope", 404), ("/alerts/5/extra", 404),
     ("/alerts/99999999999999999999999", 404), ("/alerts/1?version=x%20y", 400),
 ])

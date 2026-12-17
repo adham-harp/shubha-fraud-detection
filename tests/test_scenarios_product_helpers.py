@@ -3,7 +3,7 @@
 What is here
 - DbBuilder: builds a small invented database from the project's real schema (or a "loose" copy of it without
   NOT NULL / CHECK, to put damaged values where the real schema would refuse them).
-- Page readers: every number a page shows (Overview figures, /live.json, the Performance funnel, the sidebar
+- Page readers: every number a page shows (Overview figures, /live.json, the sidebar
   sparkline, the queue count, the case file) is read back from the HTML with plain regular expressions.
 - PageRules: an HTML parser that collects the layout facts (headings, landmarks, aria-current, scripts, inline
   styles, SVG numbers) so one function can check them on every page.
@@ -44,7 +44,7 @@ CONSOLE = ROOT / "src" / "shubha" / "console"
 TYPES = ("PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "DEBIT")
 SECURITY_HEADERS = ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy",
                     "Cache-Control")
-ALL_PAGES = ("/queue", "/dashboard", "/threshold", "/statistics", "/try")
+ALL_PAGES = ("/queue", "/dashboard", "/statistics", "/try")
 
 
 def loose_schema():
@@ -222,39 +222,6 @@ def queue_ids(html):
     return [int(x) for x in re.findall(r"<span>Alert</span> #(\d+),", html)]
 
 
-def funnel(html):
-    """{'scored','alerts','decided','fraud'} from the Performance funnel table, or None."""
-    rows = dict(re.findall(r"<tr><td>(Transactions scored|Alerts raised|Alerts decided by an analyst|"
-                           r"Decisions that confirmed fraud)</td><td>([\d,]+)</td>", html))
-    if not rows:
-        return None
-    keys = {"Transactions scored": "scored", "Alerts raised": "alerts", "Alerts decided by an analyst": "decided",
-            "Decisions that confirmed fraud": "fraud"}
-    return {keys[k]: num(v) for k, v in rows.items()}
-
-
-def timeline(html):
-    """[(step, scored, alerts)] from the 'per step' table of the Performance page."""
-    table = re.search(r"<caption>Scored transactions and alerts per step.*?</table>", html, re.S)
-    if not table:
-        return []
-    return [(int(a), int(b), int(c)) for a, b, c in re.findall(r"<tr><td>(\d+)</td><td>(\d+)</td><td>(\d+)</td></tr>",
-                                                               table.group(0))]
-
-
-def histogram_total(html):
-    table = re.search(r"<caption>Logged fraud probabilities.*?</table>", html, re.S)
-    if not table:
-        return 0
-    return sum(int(c) for c in re.findall(r"<td>\d\.\d\d to \d\.\d\d[^<]*</td><td>(\d+)</td>", table.group(0)))
-
-
-def rate_rows(html):
-    """[(type, scored, fraud)] from the fraud-rate table."""
-    return [(t, int(n), int(f)) for t, n, f in re.findall(
-        r"<tr><td>([A-Z_]+)</td><td>(\d+)</td><td>(\d+)</td><td>[^<]*</td><td>[^<]*</td></tr>", html)]
-
-
 def live(client, query=""):
     response = client.get("/live.json" + query)
     assert response.status_code == 200, (query, response.status_code)
@@ -267,8 +234,7 @@ def snapshot(client, version=None):
     side, perf, que = body(client, "/statistics" + q), body(client, "/dashboard" + q), body(client, "/queue" + q)
     data = live(client, q)
     return {
-        "overview": overview_figures(client, q), "live": data, "funnel": funnel(perf), "timeline": timeline(perf),
-        "histogram": histogram_total(perf), "rates": rate_rows(perf),
+        "overview": overview_figures(client, q), "live": data,
         "queue_total": queue_total(que), "queue_ids": queue_ids(que),
         "spark": {"overview": spark(side), "queue": spark(que), "dashboard": spark(perf)},
     }
@@ -281,14 +247,7 @@ def check_agreement(snap):
     ov, lv = snap["overview"], snap["live"]
     scored, alerts, decided = ov["scored"], ov["alerts"], ov["decided"]
     assert (lv["scored"], lv["alerts"], lv["decided"]) == (scored, alerts, decided), "live.json vs the shared counts"
-    assert snap["funnel"] is not None
-    assert (snap["funnel"]["scored"], snap["funnel"]["alerts"], snap["funnel"]["decided"]) == (scored, alerts, decided)
-    assert snap["funnel"]["fraud"] == ov["fraud"], "confirmed fraud: funnel vs decisions collected"
     assert ov["fraud"] + ov["legitimate"] == decided, "confirmed + legitimate add up to alerts decided"
-    assert sum(s for _, s, _ in snap["timeline"]) == scored, "alerts-over-time scored column"
-    assert sum(a for _, _, a in snap["timeline"]) == alerts, "alerts-over-time alerts column"
-    assert snap["histogram"] == scored, "probability histogram"
-    assert sum(n for _, n, _ in snap["rates"]) == scored, "fraud-rate table rows"
     assert snap["queue_total"] == alerts - decided, "queue = alerts - decided"
     assert len(snap["queue_ids"]) == min(alerts - decided, 50)
     assert ov["bars"] == ov["table_rows"] == min(scored, 150), "pulse strip bars"
@@ -423,4 +382,4 @@ def rules(html):
 
 
 def test_helpers_import():
-    assert VERSION == "nb-v3" and len(ALL_PAGES) == 5
+    assert VERSION == "nb-v3" and len(ALL_PAGES) == 4

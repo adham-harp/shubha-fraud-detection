@@ -8,15 +8,15 @@ Status: decided at M3 (Phase 0). The cut is by `step`; the row and fraud counts 
 
 | Range | Steps | Used for |
 | --- | --- | --- |
-| Console / replay range | 1 to 250 | The alert queue, the threshold slider and replay mode show these rows. The analysts' decisions on them are stored in `predictions_log` and may later be used to retrain the model, except decisions made after the analyst looked at the threshold page (`/threshold`) or at the fraud-rate chart of the dashboard (`/dashboard`): those two show label counts, so those decisions are not independent of the labels. The rows of this range belong to the test split, so if their decisions are used for training (`python -m shubha.export_decisions` writes them to a CSV), those rows are no longer unseen: use a fresh split, or keep them out of any later final evaluation. |
+| Console / replay range | 1 to 250 | The alert queue and replay mode show these rows. The analysts' decisions on them are stored in `predictions_log` and may later be used to retrain the model, (the console no longer shows any label count since the PaySim Performance and What-if pages were removed on 2026-12-17; the Dashboard draws the real IEEE-CIS data only). The rows of this range belong to the test split, so if their decisions are used for training (`python -m shubha.export_decisions` writes them to a CSV), those rows are no longer unseen: use a fresh split, or keep them out of any later final evaluation. |
 | Held-out range | 251 to 743 | Final evaluation only. These rows are not shown in the console, not replayed and not used for training, tuning or choosing a threshold. The one exception is descriptive: the Statistics page and `docs/statistics_tables.md` show aggregates (counts, correlations, a regression) computed over all 6,362,620 rows of `clean.csv`, both test ranges included. They are never used for features, balancing, training or thresholds. |
 
 The cut is by time, so the held-out range is "the future" for anything learned from the console range, as it would be for a real wallet operator.
 
 ## Rules
 
-1. The threshold is chosen only on the validation split of the training sample (`shubha.ai.train`). It is never chosen from the slider and never from test rows, in either range.
-2. The slider only shows what a threshold would do on the console range. Moving it does not change the model's threshold.
+1. The threshold is chosen only on the validation split of the training sample (`shubha.ai.train`). It is never chosen from the Dashboard's what-if control and never from test rows, in either range.
+2. The Dashboard's what-if control only shows what a threshold would do on the saved curve of the real data. Moving it does not change the model's threshold.
 3. Balancing and synthetic rows are for training data only (see [`extras.md`](extras.md)). Neither range is balanced.
 4. Rows from the held-out range are only scored for the final evaluation report.
 5. `notebooks/03_model_results.ipynb`, cell 5, scores the whole test set (steps 1 to 743) with a model refit from the training sample. To stop "Run All" or a headless re-run from doing that by accident, the cell refuses to run (it raises `RuntimeError`) unless the environment variable `SHUBHA_ALLOW_TEST_SCORING=1` is set. The variable only lifts that guard. It must never be used to score steps 251 to 743 again: the held-out range has already been scored three times (see the last section of this page) and no further model may be scored on it. Leave the variable unset.

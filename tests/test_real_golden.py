@@ -9,7 +9,8 @@ from tests.ieee_fixture import make_ieee
 
 MODEL_HASH = "49a2baa325bd83a205e58d3d5ec1a92d62467444e84cb698c82665713f6130ad"
 REPORT_HASH = "dc61ed781c867d91ed7ca8bb7a3081fc6b983f270291295ceb5dd24a096292a5"
-VOLATILE = ("transaction_sha256", "repeat", "notes", "test_scored_once")      # added or reworded after b5d9079
+# added or reworded after b5d9079
+VOLATILE = ("transaction_sha256", "repeat", "notes", "test_scored_once", "curves", "feature_set")
 
 
 def test_model_and_report_are_unchanged_by_the_memory_refactoring(tmp_path):

@@ -31,7 +31,7 @@ SECRET = "console-secret-0123456789abcdef0123456789"
 PASSWORD = "analyst-password-1"
 VERSION = "nb-v3"
 DEMO_ROWS, DEMO_SEED, LAST_REPLAY_STEP = 2000, 7, 24
-PAGES = ("/queue", "/dashboard", "/threshold", "/statistics", "/try")
+PAGES = ("/queue", "/dashboard", "/statistics", "/try")
 
 
 class Served:
@@ -103,22 +103,6 @@ def open_count(html):
     return int(re.search(r"(\d+) open alerts?", html).group(1))
 
 
-def threshold_alerts(html):
-    """(alerts, real fraud among them) of the 'At t' block."""
-    return (int(re.search(r"<span>Alerts</span> (\d+)", html).group(1)),
-            int(re.search(r"<span>Real fraud among them</span> (\d+)", html).group(1)))
-
-
-def histogram_rows(html):
-    return [(a, int(b)) for a, b in re.findall(r"<tr><td>(\d\.\d\d to \d\.\d\d[^<]*)</td><td>(\d+)</td></tr>", html)]
-
-
-def type_rows(html):
-    """{type: (scored, fraud)} from the dashboard's chart 1 table."""
-    return {t: (int(n), int(f)) for t, n, f in re.findall(
-        r"<tr><td>([A-Z_]+)</td><td>(\d+)</td><td>(\d+)</td><td>[^<]*</td><td>[^<]*</td></tr>", html)}
-
-
 def decide(client, prediction_id, decision="fraud", version=VERSION, tok=None):
     return client.post(f"/queue/{prediction_id}/decision",
                        data={"decision": decision, "version": version, "csrf_token": tok or csrf(client)})
@@ -164,7 +148,7 @@ class Day:
 
 @pytest.fixture
 def day(scored_template, tmp_path):
-    from tests.test_dashboard import GOOD_RUNS
+    from tests.dashboard_helpers import GOOD_RUNS
     db = tmp_path / "day.db"
     shutil.copy(scored_template, db)
     log = tmp_path / "runs.jsonl"
@@ -180,7 +164,7 @@ def day(scored_template, tmp_path):
 def viewer(scored_template, tmp_path_factory):
     """A logged-in console on a private copy of the scored database, with NO API behind it (port 1). For tests that
     only read pages: it is shared by the tests of one module, so a test using it must not rely on a changed database."""
-    from tests.test_dashboard import GOOD_RUNS
+    from tests.dashboard_helpers import GOOD_RUNS
     folder = tmp_path_factory.mktemp("viewer")
     db = folder / "viewer.db"
     shutil.copy(scored_template, db)

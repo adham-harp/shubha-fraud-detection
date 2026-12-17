@@ -1,5 +1,5 @@
-"""Scenarios 2 and 8: the layer rules (console never imports the model, the API or the analysis libraries, only
-metrics.py reads labels, no inline script or style, CSP everywhere) and the held-out safety (no code path scores
+"""Scenarios 2 and 8: the layer rules (console never imports the model, the API or the analysis libraries, no
+console file reads labels, no inline script or style, CSP everywhere) and the held-out safety (no code path scores
 steps 251-743; replay_score refuses a database that has them). Everything lives in tmp_path."""
 import ast
 import io
@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 from shubha import replay_score
-from shubha.console import metrics, queries
+from shubha.console import queries
 from shubha.db.load import load_csv
 from tests.test_scenarios_final_helpers import (  # noqa: F401
     CONSOLE_SRC,
@@ -69,7 +69,7 @@ client = wsgi.app.test_client()
 client.get("/login")
 client.post("/login", data={"password": "wrong password"})
 client.post("/login", data={"password": os.environ["SHUBHA_CONSOLE_PASSWORD"]})
-for path in ("/queue", "/dashboard", "/threshold", "/threshold?t=0.7", "/statistics", "/try", "/try?example=emptying",
+for path in ("/queue", "/dashboard", "/dashboard?i=3&slice=test", "/statistics", "/try", "/try?example=emptying",
              "/queue?version=nb-v3", "/nope"):
     client.get(path)
 page = client.get("/try").get_data(as_text=True)
@@ -115,19 +115,17 @@ def string_constants(path):
             if isinstance(n, ast.Constant) and isinstance(n.value, str)]
 
 
-def test_only_metrics_py_has_sql_that_reads_labels():
+def test_no_console_file_has_sql_that_reads_labels():
     mentioning = []
     for path in CONSOLE_FILES:
         for value in string_constants(path):
             if SQL_WORDS.search(value) and re.search(r"fraud_labels|is_fraud", value):
                 mentioning.append(path.name)
-    assert sorted(set(mentioning)) == ["metrics.py"]
+    assert sorted(set(mentioning)) == []
 
 
-def test_the_word_fraud_labels_outside_metrics_is_only_the_denied_table_name():
+def test_the_word_fraud_labels_in_the_console_is_only_the_denied_table_name():
     for path in CONSOLE_FILES:
-        if path.name == "metrics.py":
-            continue
         for value in string_constants(path):
             if "fraud_labels" in value and not SQL_WORDS.search(value):
                 assert path.name == "queries.py" and value == "fraud_labels" or len(value) > 40 or " " in value, \
@@ -166,24 +164,7 @@ def test_the_queue_connection_cannot_read_the_label_table_in_any_form(scored_tem
             conn.execute(query).fetchall()
 
 
-@pytest.mark.parametrize("query", ["SELECT * FROM fraud_labels", "SELECT is_flagged_fraud FROM fraud_labels",
-                                   "SELECT is_fraud, is_flagged_fraud FROM fraud_labels",
-                                   "SELECT COUNT(is_flagged_fraud) FROM fraud_labels"])
-def test_the_metrics_connection_cannot_read_the_flagged_column(scored_template, query):
-    with closing(metrics._connect(scored_template)) as conn:
-        with pytest.raises(sqlite3.DatabaseError):
-            conn.execute(query).fetchall()
-
-
-@pytest.mark.parametrize("query", ["SELECT transaction_id, is_fraud FROM fraud_labels LIMIT 3",
-                                   "SELECT SUM(is_fraud) FROM fraud_labels",
-                                   "SELECT COUNT(is_fraud) FROM fraud_labels"])
-def test_the_metrics_connection_can_read_the_two_allowed_columns(scored_template, query):
-    with closing(metrics._connect(scored_template)) as conn:
-        assert conn.execute(query).fetchall()
-
-
-@pytest.mark.parametrize("connect", [queries.connect, metrics._connect])
+@pytest.mark.parametrize("connect", [queries.connect])
 @pytest.mark.parametrize("statement", ["INSERT INTO accounts (account_name) VALUES ('x')",
                                        "UPDATE predictions_log SET analyst_decision = 'fraud'",
                                        "DELETE FROM transactions", "DROP TABLE accounts",
@@ -196,12 +177,11 @@ def test_both_console_connections_are_read_only(scored_template, connect, statem
     assert scored_template.read_bytes() == before
 
 
-def test_the_authorizer_module_names_are_the_only_two_connection_factories():
+def test_the_authorizer_module_names_are_the_only_connection_factory():
     sources = {p.name: p.read_text(encoding="utf-8") for p in CONSOLE_FILES}
     holders = sorted(name for name, body in sources.items() if "sqlite3.connect(" in body)
-    assert holders == ["metrics.py", "queries.py", "settings.py"]          # settings.py: the start-up check only
-    assert "mode=ro" in sources["settings.py"] and "set_authorizer" in sources["queries.py"] \
-        and "set_authorizer" in sources["metrics.py"]
+    assert holders == ["queries.py", "settings.py"]          # settings.py: the start-up check only
+    assert "mode=ro" in sources["settings.py"] and "set_authorizer" in sources["queries.py"]
 
 
 # ------------------------------------------------------------------ 2. rendered pages and templates
@@ -211,7 +191,6 @@ FORBIDDEN_IN_PAGE = re.compile(r"<style|\sstyle\s*=|\son[a-z]+\s*=|javascript:|h
 
 
 def strip_allowed(html):
-    html = re.sub(r"<script src=\"/static/slider\.js\"></script>", "", html)
     html = re.sub(r"<script src=\"/static/live\.js\" defer></script>", "", html)
     return re.sub(r"<link rel=\"stylesheet\" href=\"/static/console\.css\">", "", html)
 
@@ -220,24 +199,22 @@ def test_every_template_is_free_of_inline_script_style_handlers_and_external_url
     assert len(TEMPLATES) >= 9
     for path in TEMPLATES:
         body = path.read_text(encoding="utf-8")
-        body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='slider\.js'\) \}\}\"></script>", "", body)
         body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='live\.js'\) \}\}\" defer></script>", "", body)
         body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='review\.js'\) \}\}\" defer></script>", "", body)
         assert not re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://|javascript:|\|\s*safe|Markup",
                              body, re.I), path.name
 
 
-def test_only_three_pages_load_a_script_and_each_loads_only_its_own_local_file(viewer):
+def test_only_the_alerts_page_loads_a_script_and_each_loads_only_its_own_local_file(viewer):
     day = viewer
     for path in PAGES:
         html = text(day.client, path)
         scripts = re.findall(r"<script[^>]*>", html)
-        expected = {"/threshold": ['<script src="/static/slider.js">'],
-                    "/queue": ['<script src="/static/live.js" defer>']}.get(path, [])
+        expected = {"/queue": ['<script src="/static/live.js" defer>']}.get(path, [])
         assert scripts == expected, path
 
 
-@pytest.mark.parametrize("path", [*PAGES, "/threshold?t=0.99", "/try?example=normal", "/try?example=emptying",
+@pytest.mark.parametrize("path", [*PAGES, "/dashboard?i=3&slice=test", "/try?example=normal", "/try?example=emptying",
                                   "/queue?version=nb-v3", "/dashboard?version=nb-v3"])
 def test_rendered_pages_have_no_inline_style_handler_or_external_url(viewer, path):
     day = viewer
@@ -290,7 +267,7 @@ def check_headers(response, static=False):
 
 def test_csp_is_on_every_page_when_logged_in_200(viewer):
     day = viewer
-    for path in (*PAGES, "/threshold?t=0.3", "/try?example=normal"):
+    for path in (*PAGES, "/dashboard?i=3", "/try?example=normal"):
         response = day.client.get(path)
         assert response.status_code == 200
         check_headers(response)
@@ -298,7 +275,7 @@ def test_csp_is_on_every_page_when_logged_in_200(viewer):
 
 def test_csp_on_redirects_302():
     client = make_console("/nonexistent.db").test_client()
-    for path in ("/", "/queue", "/dashboard", "/threshold", "/statistics", "/try"):
+    for path in ("/", "/queue", "/dashboard", "/statistics", "/try"):
         response = client.get(path)
         assert response.status_code == 302
         check_headers(response)
@@ -315,8 +292,7 @@ def test_csp_on_the_login_page_and_a_wrong_password_401(viewer):
 
 
 @pytest.mark.parametrize("path", ["/queue?version=bad%20version", "/queue?version=" + "a" * 101,
-                                  "/threshold?t=2", "/threshold?t=abc", "/threshold?t=0.5&t=0.6",
-                                  "/dashboard?version=a&version=b", "/try?example=nothing",
+                                  "/try?example=nothing",
                                   "/try?example=normal&example=emptying"])
 def test_csp_on_bad_requests_400(viewer, path):
     day = viewer
@@ -341,7 +317,7 @@ def test_csp_on_a_decision_for_an_alert_that_is_not_there_404(viewer):
     check_headers(response)
 
 
-@pytest.mark.parametrize("method,path", [("delete", "/queue"), ("put", "/dashboard"), ("post", "/threshold"),
+@pytest.mark.parametrize("method,path", [("delete", "/queue"), ("put", "/dashboard"), ("post", "/dashboard"),
                                          ("post", "/review"), ("post", "/statistics"), ("get", "/logout"),
                                          ("patch", "/try"), ("get", "/queue/1/decision")])
 def test_csp_on_wrong_method_405(viewer, method, path):
@@ -384,7 +360,7 @@ def test_csp_on_a_busy_database_503(day, monkeypatch):
 
 def test_csp_on_static_files(viewer):
     day = viewer
-    for name in ("console.css", "slider.js"):
+    for name in ("console.css", "live.js"):
         response = day.client.get(f"/static/{name}")
         assert response.status_code == 200
         check_headers(response, static=True)

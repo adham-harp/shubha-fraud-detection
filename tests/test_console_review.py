@@ -101,14 +101,14 @@ def test_a_logged_out_visit_to_a_removed_page_is_a_404_or_the_login_never_a_page
     assert response.status_code in (302, 404) and "Overview" not in response.get_data(as_text=True)
 
 
-def test_the_menu_has_exactly_the_eight_pages_in_order_under_three_groups(client):
+def test_the_menu_has_exactly_the_six_pages_in_order_under_three_groups(client):
     html = page(client)
     nav = re.search(r'<nav class="nav".*?</nav>', html, re.S).group(0)
     assert re.findall(r'<p class="nav-label">([^<]+)</p>', nav) == ["Work", "Analysis", "Learn"]
     assert re.findall(r"<span>([^<]+)</span></a></li>", nav) == [
-        "Review", "Alerts", "Performance", "What-if", "Real data", "Evidence", "Try it", "About"]
+        "Review", "Alerts", "Dashboard", "Evidence", "Try it", "About"]
     assert re.findall(r'<li><a href="([^"]+)"', nav) == [
-        "/review", "/queue", "/dashboard", "/threshold", "/real-data", "/statistics", "/try", "/about"]
+        "/review", "/queue", "/dashboard", "/statistics", "/try", "/about"]
     assert "How it works" not in html and "/overview" not in html
 
 
@@ -435,7 +435,7 @@ def test_the_short_about_page_has_the_three_sections_and_no_numbers(client):
     assert re.findall(r"<h2>([^<]+)</h2>", html) == ["How it works", "What not to trust", "The data is synthetic"]
     body = re.search(r'<div class="prose">(.*?)</div>', html, re.S).group(1)
     assert not re.search(r"\d", re.sub(r"<[^>]+>", " ", body))
-    assert 'href="/real-data"' in body and "<script" not in html and "<svg" not in body
+    assert 'href="/dashboard"' in body and "<script" not in html and "<svg" not in body
 
 
 def test_the_about_page_needs_the_login(db):

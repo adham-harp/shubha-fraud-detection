@@ -5,7 +5,7 @@ The answer has one fixed shape and nothing else:
      "recent": [{"id": int, "tx": int, "step": int, "p": float (3 digits), "alert": bool}, ...]}
 - Login is required, the answer is never cached (the app adds Cache-Control: no-store).
 - The counts and the list come from overview.live_view(): the same slice rules, the same console-range join
-  (metrics.CONSOLE_STEPS) and the same 3 second cache as the Overview, so a held-out step or a typed prediction can
+  (queries.CONSOLE_STEPS) and the same 3 second cache as the Overview, so a held-out step or a typed prediction can
   never appear, no label is read, and no id is shown that the pages did not show before.
 - recent holds at most overview.PULSE_BARS items, oldest first, the latest prediction of each transaction; with
   ?after=<id> only the items newer than that id.

@@ -215,12 +215,12 @@ def test_runs_log_may_be_missing_but_not_a_folder(small_db, tmp_path):
     assert console_settings.load_runs_log({"SHUBHA_RUNS_LOG": "  "}) == Path("experiments/runs.jsonl")
 
 
-def test_a_missing_runs_log_gives_a_dashboard_that_says_nothing_is_logged(small_db, tmp_path):
-    app = console_settings.app_from_env(console_env(small_db, SHUBHA_RUNS_LOG=str(tmp_path / "none.jsonl")))
+def test_a_missing_dashboard_file_gives_the_fixed_not_generated_page(small_db, tmp_path):
+    app = console_settings.app_from_env(console_env(small_db))
+    app.config["REAL_DASHBOARD_PATH"] = tmp_path / "none.json"
     client = app.test_client()
-    login_response = client.post("/login", data={"password": PASSWORD})
-    assert login_response.status_code == 302
-    assert "No usable final test result" in client.get("/dashboard").get_data(as_text=True)
+    assert client.post("/login", data={"password": PASSWORD}).status_code == 302
+    assert "The dashboard file has not been generated yet." in client.get("/dashboard").get_data(as_text=True)
 
 
 @pytest.mark.parametrize("value,banner", [("1", True), ("0", False), ("", False), (" 1 ", True)])

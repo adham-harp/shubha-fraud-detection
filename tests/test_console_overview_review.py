@@ -15,9 +15,9 @@ from tests.test_console import build_db, login, make_console
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
 CSS = (CONSOLE / "static" / "console.css").read_text(encoding="utf-8")
-PAGES = ["/review", "/queue", "/dashboard", "/threshold", "/real-data", "/statistics", "/try"]
-NAV_LABELS = {"/review": "Review", "/queue": "Alerts", "/dashboard": "Performance", "/threshold": "What-if",
-              "/real-data": "Real data", "/statistics": "Evidence", "/try": "Try it"}
+PAGES = ["/review", "/queue", "/dashboard", "/statistics", "/try"]
+NAV_LABELS = {"/review": "Review", "/queue": "Alerts", "/dashboard": "Dashboard", "/statistics": "Evidence",
+              "/try": "Try it"}
 
 
 @pytest.fixture(autouse=True)
@@ -279,7 +279,7 @@ def two_versions(tmp_path):
     return make(tmp_path, rows)[1]
 
 
-@pytest.mark.parametrize("path", ["/queue", "/dashboard", "/threshold"])
+@pytest.mark.parametrize("path", ["/queue", "/dashboard"])
 def test_the_sparkline_uses_the_version_of_the_page(tmp_path, path):
     client = two_versions(tmp_path)
     assert "Last 1 scored, 1 alert<" in get(client, path)
@@ -340,15 +340,6 @@ def test_headings_never_skip_a_level(tmp_path, path):
     levels = heading_levels(get(client, path))
     assert levels and levels[0] == 1 and levels.count(1) == 1
     assert all(b - a <= 1 for a, b in zip(levels, levels[1:])), levels
-
-
-def test_the_dashboard_chart_titles_are_h2(tmp_path):
-    _, client = make(tmp_path, [{"p": 0.9}])
-    html = get(client, "/dashboard")
-    assert re.findall(r"<h2>([^<]+)</h2>", html) == [
-        "How many transactions need a person?", "How does the model compare with the simple rules?", "Real data check",
-        "When do the alerts happen?", "Which transaction types are fraud?",
-        "What probabilities does the model give?"] and "<h3" not in html
 
 
 # ---------------------------------------------------------------- CSS and template rules of the review

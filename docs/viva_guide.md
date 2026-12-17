@@ -90,7 +90,7 @@ If you have time: why is a model saved as JSON counts and not as a pickle file (
 
 ## Area 3: database and web
 
-Files: `src/shubha/db/schema.sql`, `db/load.py`, `src/shubha/web/app.py`, `web/scorer.py`, `web/settings.py`, `web/wsgi.py`, `web/smoke.py`, `web/benchmark.py`, `src/shubha/console/app.py`, `console/queries.py`, `console/metrics.py`, `console/threshold.py`, `console/dashboard.py`, `console/results.py`, `console/try_ai.py`, `console/statistics_page.py`, `console/settings.py`, `console/templates/`, `console/static/`, `src/shubha/console_range.py`, `src/shubha/replay_score.py`, `src/shubha/replay.py`, `docs/er_diagram.mmd`, `docs/3nf_explanation.md`, `docs/design.md`, tests `test_schema.py`, `test_load.py`, `test_web.py`, `test_web_settings.py`, `test_scenarios_api.py`, `test_console.py`, `test_scenarios_console.py`, `test_threshold.py`, `test_dashboard.py`, `test_try_ai.py`, `test_statistics_page.py`.
+Files: `src/shubha/db/schema.sql`, `db/load.py`, `src/shubha/web/app.py`, `web/scorer.py`, `web/settings.py`, `web/wsgi.py`, `web/smoke.py`, `web/benchmark.py`, `src/shubha/console/app.py`, `console/queries.py`, `console/dashboard.py`, `console/try_ai.py`, `console/statistics_page.py`, `console/settings.py`, `console/templates/`, `console/static/`, `src/shubha/console_range.py`, `src/shubha/replay_score.py`, `src/shubha/replay.py`, `docs/er_diagram.mmd`, `docs/3nf_explanation.md`, `docs/design.md`, tests `test_schema.py`, `test_load.py`, `test_web.py`, `test_web_settings.py`, `test_scenarios_api.py`, `test_console.py`, `test_scenarios_console.py`, `test_console_dashboard_real.py`, `test_try_ai.py`, `test_statistics_page.py`.
 
 Can you explain this in plain words?
 
@@ -117,7 +117,7 @@ Questions:
 | 9 | What is CSRF? Show where the console creates the token, where it checks it, and which requests need it. What do `SameSite=Strict`, `HttpOnly` and the Content-Security-Policy each add? | `console/app.py` (`csrf_token`, `csrf_ok`, `decide`, session config, `CSP`) |
 | 10 | Why does the console never import the model, and why does it save decisions only through the API? What does the analyst see if the API is down, and what still works? | `console/app.py` (`decide`, the `except` and `SAVE_FAILED`); `console/settings.warn_if_api_down`; `README.md` "Analyst console" |
 
-If you have time: how does the console stop the queue from reading `fraud_labels` (`queries._deny_label_reads`), and why is `metrics.py` the only exception and why only two columns (`metrics._label_authorizer`)? What does the login do against session fixation (`session.clear()`) and guessing (the one-second delay)? Why are there two databases (`data/shubha.db` and `data/console.db`)?
+If you have time: how does the console stop the queue from reading `fraud_labels` (`queries._deny_label_reads`), and why does no console file read the labels at all since 2026-12-17 (the Dashboard draws a saved file)? What does the login do against session fixation (`session.clear()`) and guessing (the one-second delay)? Why are there two databases (`data/shubha.db` and `data/console.db`)?
 
 ---
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from shubha.console import live, metrics, overview, queries
+from shubha.console import live, overview, queries
 from shubha.console.app import create_console
 from tests.test_console import BAD, KEY, PASSWORD, SECRET, LiveApi, build_db, login, make_console, token
 
@@ -192,7 +192,7 @@ def test_a_held_out_prediction_never_appears_in_the_counts_the_list_or_the_lates
     _, data = fetch(client)
     assert data["scored"] == 6 and data["alerts"] == 3 and data["latest_id"] == 6
     assert max(i["id"] for i in data["recent"]) == 6
-    assert all(1 <= i["step"] <= metrics.CONSOLE_STEPS[1] for i in data["recent"])
+    assert all(1 <= i["step"] <= queries.CONSOLE_STEPS[1] for i in data["recent"])
     assert fetch(client, "?after=6")[1]["recent"] == []
     text = client.get("/live.json").get_data(as_text=True)
     assert '"id":7' not in text and '"id": 7' not in text and "251" not in text and "743" not in text
@@ -341,10 +341,9 @@ def test_a_writer_and_eight_pollers_never_get_a_503(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- where the script is loaded
 
-PAGES = ["/queue", "/dashboard", "/threshold", "/statistics", "/try", "/alerts/1",
+PAGES = ["/queue", "/dashboard", "/statistics", "/try", "/alerts/1",
          "/nope", "/login"]
 LIVE_TAG = '<script src="/static/live.js" defer>'
-SLIDER_TAG = '<script src="/static/slider.js">'
 
 
 def test_each_page_loads_only_its_own_script(tmp_path):
@@ -352,7 +351,7 @@ def test_each_page_loads_only_its_own_script(tmp_path):
     for path in PAGES:
         response = client.get(path)
         scripts = re.findall(r"<script[^>]*>", response.get_data(as_text=True))
-        expected = {"/queue": [LIVE_TAG], "/threshold": [SLIDER_TAG]}.get(path, [])
+        expected = {"/queue": [LIVE_TAG]}.get(path, [])
         assert scripts == expected, (path, response.status_code)
 
 
@@ -369,7 +368,7 @@ def test_the_empty_states_load_live_js_too_and_nothing_else(tmp_path):
 
 
 def test_a_version_with_rows_only_outside_the_console_range_is_an_empty_state_with_the_script(tmp_path):
-    _, client = make(tmp_path, [{"p": 0.97, "step": metrics.CONSOLE_STEPS[1] + 1}])
+    _, client = make(tmp_path, [{"p": 0.97, "step": queries.CONSOLE_STEPS[1] + 1}])
     html = client.get("/queue?version=nb-t1").get_data(as_text=True)
     assert re.findall(r"<script[^>]*>", html) == [LIVE_TAG]
     assert "The queue is empty." in html
@@ -385,14 +384,13 @@ def test_no_template_has_an_inline_script_or_any_script_but_the_two_files():
     for template in sorted((CONSOLE / "templates").rglob("*.html")):
         text = template.read_text(encoding="utf-8")
         for tag in re.findall(r"<script[^>]*>.*?</script>", text, re.S):
-            allowed = ("<script src=\"{{ url_for('static', filename='slider.js') }}\"></script>",
-                       "<script src=\"{{ url_for('static', filename='live.js') }}\" defer></script>",
+            allowed = ("<script src=\"{{ url_for('static', filename='live.js') }}\" defer></script>",
                        "<script src=\"{{ url_for('static', filename='review.js') }}\" defer></script>")
             assert tag in allowed, template.name
 
 
 def test_the_static_folder_holds_exactly_these_scripts():
-    assert sorted(p.name for p in (CONSOLE / "static").glob("*.js")) == ["live.js", "review.js", "slider.js"]
+    assert sorted(p.name for p in (CONSOLE / "static").glob("*.js")) == ["live.js", "review.js"]
 
 
 # ---------------------------------------------------------------- live.js as text
@@ -591,3 +589,15 @@ def test_a_version_that_gets_its_first_row_is_seen_after_the_next_request(tmp_pa
                      "verdict, reasons) VALUES (1, 'f', 'nb-later', 0.9, 'FRAUD', '[]')")
         conn.commit()
     assert fetch(client, "?version=nb-later")[1]["scored"] == 1                    # an empty answer was never cached
+
+
+def test_queue_connection_refuses_to_read_the_fraud_labels(tmp_path):
+    db = tmp_path / "labels.db"
+    build_db(db, [{"type": "TRANSFER", "amount": 10.0, "step": 1, "verdict": "alert", "probability": 0.9,
+                   "version": "nb-v3", "decision": None, "reasons": ["Rule: x"], "label": 1}])
+    conn = queries.connect(db)
+    try:
+        with pytest.raises(sqlite3.DatabaseError):
+            conn.execute("SELECT is_fraud FROM fraud_labels").fetchall()
+    finally:
+        conn.close()

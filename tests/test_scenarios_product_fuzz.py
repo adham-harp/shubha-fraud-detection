@@ -94,7 +94,7 @@ def check_answer(response, value, statuses, json_answer=False, baseline=""):
 VALID_VERSION = re.compile(r"[A-Za-z0-9._-]{1,100}", re.ASCII)
 
 
-@pytest.mark.parametrize("path", ["/queue", "/dashboard", "/threshold", "/alerts/1"])
+@pytest.mark.parametrize("path", ["/queue", "/alerts/1"])
 @pytest.mark.parametrize("value", HOSTILE, ids=[f"v{n}" for n in range(len(HOSTILE))])
 def test_a_hostile_version_is_a_fixed_400_on_every_page(db, client, path, value):
     before = table_state(db)
@@ -118,23 +118,19 @@ def test_a_hostile_version_is_a_fixed_json_400_on_live_json(client, value):
     assert json.loads(response.get_data(as_text=True)) == {"error": "The model version is not valid."}
 
 
-@pytest.mark.parametrize("path", ["/queue", "/dashboard", "/threshold", "/live.json", "/alerts/1"])
+@pytest.mark.parametrize("path", ["/queue", "/live.json", "/alerts/1"])
 def test_the_raw_percent_encoded_version_is_refused_the_same_way(client, path):
     for raw in ("nb-v3%00", "nb%2Dv3%0A", "%E0%A4%A", "%FF%FE", "nb-v3%20", "%C0%AE%C0%AE", "%ED%A0%80"):
         assert client.get(f"{path}?version={raw}").status_code == 400, (path, raw)
 
 
-@pytest.mark.parametrize("path", ["/queue", "/live.json", "/threshold", "/alerts/1"])
+@pytest.mark.parametrize("path", ["/queue", "/live.json", "/alerts/1"])
 def test_a_second_version_value_never_breaks_the_page(client, path):
     for query in ("version=nb-v3&version=x%00", "version=x%00&version=nb-v3", "version=nb-v3&version=nb-v3",
                   "version=&version=nb-v3", "version[]=nb-v3", "version=nb-v3&version"):
         response = client.get(f"{path}?{query}")
         assert response.status_code in (200, 400, 404), (path, query, response.status_code)
         assert b"Traceback" not in response.data
-
-
-def test_the_dashboard_refuses_two_version_values_with_a_400(client):
-    assert client.get("/dashboard?version=nb-v3&version=nb-v3").status_code == 400
 
 
 # ------------------------------------------------------------------ ?sort=
