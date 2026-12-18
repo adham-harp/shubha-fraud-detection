@@ -14,4 +14,4 @@ Rules:
 
 Final report: number of new tests, run time, and every SUSPECTED BUG with test name, observed vs expected behaviour and src file:line.
 
-Hard limits: never commit, push or switch branches; never set SHUBHA_ALLOW_TEST_SCORING; never read, score or replay steps 251-743; never run the loader with --rebuild on anything under data/.
+Hard limits: never commit, push or switch branches; never read, score or replay a test file or the held-out range (steps 241-720 of the test set, docs/data_split.md); never run the loader with --rebuild on anything under data/.

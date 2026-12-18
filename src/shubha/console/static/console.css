@@ -1,6 +1,6 @@
 /* Shubha console. Two self-hosted font families (static/fonts), no external file: the page policy only allows this
    site. Colours are tokens in the first two blocks (light, then dark); everything below uses the tokens.
-   Indigo (--brand) is for actions and focus only; red (--alert) is for fraud and for the drain strip only. */
+   Indigo (--brand) is for actions and focus only; red (--alert) is for fraud only. */
 @font-face {
   font-family: "Schibsted Grotesk";
   font-style: normal; font-weight: 400 900; font-display: swap;
@@ -226,9 +226,6 @@ main > p.note { border-left: 3px solid var(--line); padding-left: .9rem; max-wid
   content: ""; position: absolute; left: -1.5rem; top: 1.1rem; width: .6rem; height: .6rem;
   border-top: 2px solid var(--muted); border-right: 2px solid var(--muted); transform: rotate(45deg);
 }
-.drain-bar { display: block; width: 100%; height: .5rem; margin: .9rem 0 .25rem; border-radius: 99px; overflow: hidden; }
-.drain-bar .track { fill: var(--line); }
-.drain-bar .left { fill: var(--brand); }
 .reasons { margin: .9rem 0 0; padding: .1rem 1rem .1rem 2.1rem; border-left: 3px solid var(--line); }
 .reasons + .reasons { margin-top: .4rem; }
 .reasons li { margin: .3rem 0; }
@@ -254,17 +251,6 @@ main > p.note { border-left: 3px solid var(--line); padding-left: .9rem; max-wid
 .facts-grid > div { display: flex; flex-direction: column-reverse; min-width: 0; overflow-wrap: anywhere; }
 .facts-grid dt { color: var(--muted); font-size: .875rem; }
 .facts-grid dd { margin: 0; font-weight: 600; font-size: 1.0625rem; }
-.balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.5rem 2.5rem; }
-.balance { margin: 0; }
-.balance figcaption { font: 600 1.125rem/1.3 var(--display); margin-bottom: .4rem; }
-.balance-body { display: grid; grid-template-columns: minmax(6rem, 1fr) auto; gap: 1rem; align-items: center; }
-.balance-bars { display: block; width: 100%; height: 3rem; border-left: 1px solid var(--axis); }
-.bbar.before { fill: var(--s3); }
-.bbar.after { fill: var(--brand); }
-.balance-values { margin: 0; }
-.balance-values > div { display: flex; gap: .75rem; justify-content: space-between; min-height: 1.5rem; line-height: 1.5rem; }
-.balance-values dt { color: var(--muted); }
-.balance-values dd { margin: 0; font-weight: 600; text-align: right; }
 .history { margin-top: .5rem; }
 .history .role { margin: 0 0 1.25rem; }
 .history .role-title { margin: 1rem 0 .5rem; font-weight: 600; color: var(--muted); }
@@ -349,12 +335,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .entry-story .brand-mark .beat { stroke: #0d1230; }
 .entry-story h1 { font: 600 clamp(2rem, 4.2vw, 3rem)/1.08 var(--display); margin: 0; max-width: 16ch; letter-spacing: -.025em; }
 .entry-story .lead { font-size: 1.125rem; color: #b4bccd; margin: 0; }
-.drain { margin: 1.5rem 0 0; max-width: 28rem; }
-.drain svg { width: 100%; display: block; }
-.drain .track { fill: rgba(255,255,255,.12); }
-.drain .before { fill: #8d98ff; }
-.drain .after { fill: #ff6b81; transform-box: fill-box; transform-origin: left center; transform: scaleX(0.015); }
-.drain figcaption { margin-top: .6rem; font-size: .9rem; color: #b4bccd; }
 .entry-form { background: var(--ground); padding: clamp(1.5rem, 5vw, 4.5rem); display: flex; flex-direction: column; justify-content: center; }
 .entry-form > * { width: 100%; max-width: 24rem; margin-left: auto; margin-right: auto; }
 .entry-form h2 { font: 600 2rem/1.1 var(--display); margin-block: 0 1.25rem; }
@@ -367,7 +347,7 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 52rem) {
   .entry-grid { grid-template-columns: 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
   .entry-story { padding-bottom: 1.5rem; }
-  .entry-story .lead, .drain { display: none; }
+  .entry-story .lead { display: none; }
   .entry-story h1 { font-size: 1.75rem; }
   .entry-form { justify-content: flex-start; }
 }
@@ -480,7 +460,6 @@ ul.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; pad
   .figures > div:nth-child(2) { animation-delay: 770ms; }
   .figures > div:nth-child(3) { animation-delay: 840ms; }
   .figures > div:nth-child(4) { animation-delay: 910ms; }
-  .drain .after { animation: drain 2.4s .5s ease-in forwards; }
   button, .button, .nav a { transition: background-color .15s, border-color .15s, filter .15s; }
   button:active { transform: translateY(1px); }
   .pulse-svg .bar.new, .pulse-svg .cap.new { transform-box: fill-box; transform-origin: bottom; animation: arrive 450ms cubic-bezier(.3, .6, .3, 1) both; }
@@ -490,7 +469,6 @@ ul.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; pad
 @keyframes sweep { 0% { left: 0; opacity: 1; } 90% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(.6rem); } to { opacity: 1; transform: none; } }
 @keyframes arrive { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0.015); } }
 
 /* Analysis pages: the tab strip, panels with a finding, charts that never shrink below readable text */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -536,7 +514,7 @@ svg.chart .flow { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 svg.chart .flow.loop { stroke: var(--brand); stroke-dasharray: 5 4; }
 svg.chart .arrow-fill { fill: var(--ink); }
 
-/* Review mode: one centred card; its drain strip (how much of the sender's balance left) is the one loud element */
+/* Review mode: one centred card with the alert's signs, the reasons and the decision buttons */
 .review-progress { margin: 0 0 1rem; color: var(--muted); max-width: 44rem; }
 .review-progress strong { color: var(--ink); }
 .review-card {
@@ -547,12 +525,6 @@ svg.chart .arrow-fill { fill: var(--ink); }
 .review-kind { margin: 0; font: 600 1rem/1.3 var(--body); color: var(--muted); }
 .review-amount { margin: .1rem 0 .4rem; font: 800 2.99rem/1.05 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; }
 .review-prob { margin: 0; color: var(--muted); font-size: .9rem; max-width: 60ch; }
-.drain-strip { margin: 1.5rem 0 1.25rem; }
-.drain-strip svg { display: block; width: 100%; height: 1.75rem; border-radius: var(--radius-control); overflow: hidden; }
-.drain-strip .track { fill: var(--line); }
-.drain-strip .gone { fill: var(--alert); }
-.drain-strip figcaption { margin-top: .5rem; font-size: 1.0625rem; max-width: 60ch; }
-.drain-strip figcaption strong { color: var(--alert); font-weight: 800; }
 .review-parties { margin: 0 0 1rem; display: grid; gap: .6rem; }
 .review-parties > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .75rem; }
 .review-parties dt { color: var(--muted); }
@@ -563,10 +535,6 @@ svg.chart .arrow-fill { fill: var(--ink); }
 .review-actions button, .review-actions .button { flex: 1 1 9rem; }
 .review-actions button:disabled { opacity: .55; cursor: progress; }
 kbd { font: 700 .8125rem/1 var(--body); padding: .2rem .4rem; border: 1px solid currentColor; border-radius: var(--radius-control); opacity: .85; }
-@media (prefers-reduced-motion: no-preference) {
-  .drain-strip .gone { transform-box: fill-box; transform-origin: left center; animation: fill 700ms cubic-bezier(.3, .6, .3, 1) both; }
-}
-@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* Visual polish and motion layer (CSS only: the page policy allows no inline script, and the Dashboard page has none).
    Everything that moves is inside prefers-reduced-motion: no-preference, so the final state is the plain state. */
@@ -629,3 +597,12 @@ svg.chart .bar:hover { filter: brightness(1.15); }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dashin { from { stroke-dashoffset: 600; } to { stroke-dashoffset: 0; } }
 @media print { * { animation: none !important; } }
+
+/* The signs of a transaction in plain words (queue, review and case file); a line marked unusual is bold */
+.signs { margin: .9rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .35rem 1.5rem; }
+.signs > div { padding-left: .75rem; border-left: 3px solid var(--line); }
+.signs > div.flag { border-left-color: var(--alert); }
+.signs dt { color: var(--muted); font-size: .875rem; }
+.signs dd { margin: 0; }
+.signs .flag dd { font-weight: 600; }
+.sign-mark { color: var(--alert); font-weight: 700; }

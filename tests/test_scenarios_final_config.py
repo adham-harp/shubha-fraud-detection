@@ -218,16 +218,16 @@ def test_runs_log_may_be_missing_but_not_a_folder(small_db, tmp_path):
 
 def test_a_missing_dashboard_file_gives_the_fixed_not_generated_page(small_db, tmp_path):
     app = console_settings.app_from_env(console_env(small_db))
-    app.config["REAL_DASHBOARD_PATH"] = tmp_path / "none.json"
+    app.config["STATISTICS_PATH"] = tmp_path / "none.json"
     client = app.test_client()
     assert client.post("/login", data={"password": PASSWORD}).status_code == 302
-    assert "The dashboard file has not been generated yet." in client.get("/dashboard").get_data(as_text=True)
+    assert "Not generated yet" in client.get("/dashboard").get_data(as_text=True)
 
 
 @pytest.mark.parametrize("value,banner", [("1", True), ("0", False), ("", False), (" 1 ", True)])
 def test_demo_flag_values(small_db, value, banner):
     app = console_settings.app_from_env(console_env(small_db, SHUBHA_DEMO=value))
-    assert ("DEMO DATA - not PaySim" in app.test_client().get("/login").get_data(as_text=True)) is banner
+    assert ("DEMO DATA - invented rows" in app.test_client().get("/login").get_data(as_text=True)) is banner
 
 
 @pytest.mark.parametrize("value,secure", [("1", False), ("0", True), ("", True), ("true", True), ("yes", True)])
@@ -304,9 +304,7 @@ BAD_API = [
     ("SHUBHA_THRESHOLD", "abc"), ("SHUBHA_THRESHOLD", "nan"), ("SHUBHA_THRESHOLD", "inf"), ("SHUBHA_THRESHOLD", "-inf"),
     ("SHUBHA_THRESHOLD", "-0.1"), ("SHUBHA_THRESHOLD", "1.1"),
     ("SHUBHA_THRESHOLD", "0,5"), ("SHUBHA_THRESHOLD", "1e999"),
-    ("SHUBHA_THRESHOLD", "50%"), ("SHUBHA_TRUE_PRIOR", "0"), ("SHUBHA_TRUE_PRIOR", "1"), ("SHUBHA_TRUE_PRIOR", "-0.1"),
-    ("SHUBHA_TRUE_PRIOR", "abc"), ("SHUBHA_TRUE_PRIOR", "nan"),
-    ("SHUBHA_TRUE_PRIOR", "inf"), ("SHUBHA_TRUE_PRIOR", "1.5"),
+    ("SHUBHA_THRESHOLD", "50%"),
     ("SHUBHA_DB", "/no/such.db"), ("SHUBHA_MODEL", ""), ("SHUBHA_MODEL", "/no/such/model.json"),
 ]
 
@@ -346,13 +344,6 @@ def test_a_key_wins_over_the_no_auth_switch(small_db):
 def test_threshold_values_that_are_accepted(small_db, value, expected):
     path, model_path, threshold = api_settings.read_settings(api_env(small_db, SHUBHA_THRESHOLD=value))
     assert threshold == pytest.approx(expected)
-
-
-@pytest.mark.parametrize("value", ["0.0001", "0.5", "0.999"])
-def test_true_prior_values_that_are_accepted(small_db, value):
-    assert api_settings.read_true_prior(api_env(small_db, SHUBHA_TRUE_PRIOR=value)) == float(value)
-    assert api_settings.app_from_env(
-        api_env(small_db, SHUBHA_TRUE_PRIOR=value)).test_client().get("/health").status_code == 200
 
 
 def test_the_threshold_override_changes_the_verdict_and_nothing_else(small_db, tmp_path):

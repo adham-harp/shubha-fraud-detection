@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from shubha.console import try_ai
 from shubha.console.queries import VERSION_PATTERN
 from tests.test_scenarios_final_helpers import (  # noqa: F401
     KEY,
@@ -179,8 +180,8 @@ def test_login_cannot_be_bypassed_by_json_or_headers(day):
 
 # ------------------------------------------------------------------ POST /try
 
-TRY_FIELDS = ("type", "amount", "sender_before", "receiver_before")
-GOOD_TRY = {"type": "TRANSFER", "amount": "100", "sender_before": "500", "receiver_before": "0"}
+GOOD_TRY = dict(try_ai.EXAMPLES["takeover"], amount="100")
+TRY_FIELDS = tuple(try_ai.FIELDS)
 
 
 def try_post(day, **fields):
@@ -214,7 +215,7 @@ def test_try_form_field_missing_or_duplicated_is_refused_and_logs_nothing(day, f
 
 
 def test_try_form_with_extra_unknown_fields_ignores_them(day):
-    response = try_post(day, extra="<script>", sender_after="0", transaction_id="1", nameOrig="X")
+    response = try_post(day, extra="<script>", extra_number="0", transaction_id="1", nameOrig="X")
     assert response.status_code == 302
     last = day.predictions()[-1]
     assert last[1] is None            # a transaction_id typed into the form is never forwarded

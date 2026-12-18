@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from shubha.replay_score import make_opener, request_json
+from tests.sim_helpers import EVERYDAY, sim_body, stored_api_body
 from tests.test_scenarios_final_helpers import (  # noqa: F401
     KEY,
     VERSION,
@@ -22,7 +23,6 @@ from tests.test_scenarios_final_helpers import (  # noqa: F401
     sql,
     text,
 )
-from tests.sim_helpers import EVERYDAY, sim_body, stored_api_body
 
 THREADS = 12
 PAYMENT = sim_body(step=1, kind="PAYMENT", amount=100.0, features=EVERYDAY)

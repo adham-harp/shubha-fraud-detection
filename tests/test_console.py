@@ -13,7 +13,9 @@ from werkzeug.serving import make_server
 from shubha.console import queries
 from shubha.console.app import create_console
 from shubha.console.settings import ConfigError, load_settings
+from shubha.db.load import SIM_COLUMNS
 from shubha.web.app import create_app
+from tests.sim_helpers import TAKEOVER
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "src" / "shubha" / "db" / "schema.sql"
@@ -31,7 +33,8 @@ class FakeModel:
 
 
 def build_db(path, rows):
-    """rows: list of dicts with transaction fields plus verdict, probability, version, decision, reasons, label."""
+    """rows: list of dicts with transaction fields plus verdict, probability, version, decision, reasons, label and
+    optional `features` (changes to the Shubha-Sim features; the default is a takeover-like row)."""
     with closing(sqlite3.connect(path)) as conn:
         conn.executescript(SCHEMA.read_text(encoding="utf-8"))
         conn.executemany("INSERT INTO transaction_types (type_name) VALUES (?)",
@@ -42,14 +45,17 @@ def build_db(path, rows):
             if r.get("transaction_id", True) is None:
                 tid = None
             else:
+                # never from the label: the console never reads labels
+                features = {**TAKEOVER, **r.get("features", {})}
                 cur = conn.execute(
                     "INSERT INTO transactions (step, type_id, amount, sender_id, receiver_id, old_balance_orig, "
-                    "new_balance_orig, old_balance_dest, new_balance_dest) VALUES (?, "
+                    "new_balance_orig, old_balance_dest, new_balance_dest, " + ", ".join(SIM_COLUMNS) + ") VALUES (?, "
                     "(SELECT type_id FROM transaction_types WHERE type_name = ?), ?, "
                     "(SELECT account_id FROM accounts WHERE account_name = ?), "
-                    "(SELECT account_id FROM accounts WHERE account_name = ?), ?, ?, ?, ?)",
+                    "(SELECT account_id FROM accounts WHERE account_name = ?), ?, ?, ?, ?" + ", ?" * len(SIM_COLUMNS)
+                    + ")",
                     (r.get("step", 1), r.get("type", "TRANSFER"), r.get("amount", 100.0), r.get("sender", f"C{n}"),
-                     r.get("receiver", f"D{n}"), 100.0, 0.0, 0.0, 0.0))
+                     r.get("receiver", f"D{n}"), 100.0, 0.0, 0.0, 0.0, *[features[c] for c in SIM_COLUMNS]))
                 tid = cur.lastrowid
                 conn.execute("INSERT INTO fraud_labels (transaction_id, is_fraud) VALUES (?, ?)",
                              (tid, r.get("label", 1)))
@@ -59,7 +65,7 @@ def build_db(path, rows):
                 "INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, verdict, "
                 "reasons, analyst_decision) VALUES (?, 'fake', ?, ?, ?, ?, ?)",
                 (tid, r.get("version", "nb-t1"), r.get("p", 0.9), r.get("verdict", "FRAUD"),
-                 json.dumps(r.get("reasons", ["Rule: account emptied"])), r.get("decision")))
+                 json.dumps(r.get("reasons", ["Rule: account takeover signs"])), r.get("decision")))
         conn.commit()
 
 

@@ -1,46 +1,41 @@
-"""Synthetic PaySim-like data for the statistics tests (never real data, never written into a shipped file)."""
+"""Synthetic Shubha-Sim-like data for the statistics tests (never real data, never written into a shipped file)."""
 import numpy as np
 import pandas as pd
 
-TYPES = ["CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER"]
+TYPES = ["PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "BILL_PAY", "AIRTIME"]
+FRAUD_RATE = {"PAYMENT": 0.35, "TRANSFER": 0.6, "CASH_OUT": 0.55, "CASH_IN": 0.1, "BILL_PAY": 0.3, "AIRTIME": 0.25}
 
 
-def paysim_like(n=6000, seed=7, emptied_leak=True, zero_amount=3, fraud_rate=0.06):
-    """A small table with the five columns the report reads.
+def sim_like(n=6000, seed=7, fraud_signal=True):
+    """A small training-like table with the columns the report reads.
 
-    Fraud only in TRANSFER and CASH_OUT; fraud amounts are larger and fraud usually empties the sender's account
-    (when emptied_leak is False every fraud row empties it, which makes the 'emptied' flag separate the classes).
-    A few rows have amount 0, like the 16 in PaySim.
-    """
+    Fraud rate per type follows the specification; fraud rows have a new device, a new recipient, reported
+    recipients, failed sign-ins, bursts and a larger amount than usual more often than legitimate rows
+    (when fraud_signal is False the features do not depend on the label)."""
     rng = np.random.default_rng(seed)
-    kind = rng.choice(TYPES, size=n, p=[0.22, 0.35, 0.01, 0.34, 0.08])
-    risky = np.isin(kind, ["TRANSFER", "CASH_OUT"])
-    fraud = np.zeros(n, dtype=np.int8)
-    fraud[risky & (rng.random(n) < fraud_rate)] = 1
-    log_amount = np.where(fraud == 1, rng.normal(5.7, 0.8, n), rng.normal(4.9, 0.8, n))
-    amount = np.round(10 ** log_amount, 2)
-    old = np.round(amount * rng.uniform(1.0, 3.0, n), 2)
-    new = np.round(old - amount, 2)
-    empties = fraud == 1
-    if emptied_leak:
-        empties = empties & (rng.random(n) < 0.9)
-    old[empties] = amount[empties]
-    new[empties] = 0.0
-    legit_empties = (fraud == 0) & risky & (rng.random(n) < 0.2)
-    old[legit_empties] = amount[legit_empties]
-    new[legit_empties] = 0.0
-    if zero_amount:
-        zero_rows = np.flatnonzero(fraud == 1)[:zero_amount]
-        amount[zero_rows], old[zero_rows], new[zero_rows] = 0.0, 0.0, 0.0
-    return pd.DataFrame({"type": kind, "amount": amount, "oldbalanceOrg": old, "newbalanceOrig": new,
-                         "isFraud": fraud})
+    kind = rng.choice(TYPES, size=n, p=[0.28, 0.22, 0.16, 0.14, 0.12, 0.08])
+    fraud = (rng.random(n) < np.array([FRAUD_RATE[k] for k in kind])).astype(np.int8)
+    signal = fraud if fraud_signal else np.zeros(n, dtype=np.int8)
+    return pd.DataFrame({
+        "step": rng.integers(1, 721, n).astype(np.int32),
+        "type": kind,
+        "isFraud": fraud,
+        "amount_vs_avg": np.round(np.exp(rng.normal(0.8 * signal, 0.5)), 4),
+        "new_device": (rng.random(n) < np.where(signal == 1, 0.6, 0.05)).astype(np.int8),
+        "location_change": np.where(rng.random(n) < np.where(signal == 1, 0.5, 0.07),
+                                    rng.choice(["other_city", "foreign"], n), "same_city"),
+        "new_recipient": (rng.random(n) < np.where(signal == 1, 0.8, 0.15)).astype(np.int8),
+        "recipient_reports": rng.poisson(np.where(signal == 1, 1.5, 0.03)).astype(np.int32),
+        "failed_logins_24h": rng.poisson(np.where(signal == 1, 1.0, 0.05)).astype(np.int32),
+        "tx_count_1h": rng.poisson(np.where(signal == 1, 1.8, 0.3)).astype(np.int32),
+    })
 
 
 def write_csv(path, frame=None, **kwargs):
-    """Write a PaySim-like CSV with the five needed columns plus two extra ones the reader must skip."""
-    frame = paysim_like(**kwargs) if frame is None else frame
+    """Write a Shubha-Sim-like CSV with the needed columns plus two extra ones the reader must skip."""
+    frame = sim_like(**kwargs) if frame is None else frame
     full = frame.copy()
     full["nameOrig"] = ["C" + str(i) for i in range(len(full))]
-    full["step"] = 1
+    full["amount"] = 100.0
     full.to_csv(path, index=False)
     return path

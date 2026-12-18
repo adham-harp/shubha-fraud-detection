@@ -13,7 +13,7 @@ import pytest
 from shubha.db.load import load_csv
 from shubha.replay import replay
 from shubha.web.settings import ConfigError, app_from_env
-from tests.old_models import write_v1_model
+from tests.old_models import write_sim_model
 from tests.sim_helpers import API_FIELDS, CSV_COLUMNS, EVERYDAY, TAKEOVER, sim_body, sim_row
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -785,9 +785,10 @@ def settings_options(tmp_path):
     return {
         "SHUBHA_MODEL": {"unset": None, "blank": "  ", "missing": str(tmp_path / "gone.json"),
                          "folder": str(tmp_path / "folder"), "garbage": write_garbage(tmp_path / "bad.json"),
-                         # old format: no saved threshold
-                         "v1": str(write_v1_model(tmp_path / "nb_v1.json", version="nb-v1")),
-                         "v2": str(write_v1_model(tmp_path / "nb_v2.json", version="nb-v2", threshold=0.5)),  # old format, threshold 0.5 inside
+                         # no saved threshold
+                         "v1": str(write_sim_model(tmp_path / "nb_v1.json", version="nb-v1")),
+                         # threshold 0.5 inside
+                         "v2": str(write_sim_model(tmp_path / "nb_v2.json", version="nb-v2", threshold=0.5)),
                          "v4": str(MODELS / "nb_v4.json")},
         "SHUBHA_THRESHOLD": {"unset": None, "blank": " ", "word": "abc", "comma": "0,5", "nan": "nan", "inf": "inf",
                              "negative": "-0.1", "above": "1.01", "zero": "0", "one": "1", "spaced": " 0.4 "},
@@ -795,8 +796,6 @@ def settings_options(tmp_path):
                       "folder": str(tmp_path / "folder"), "garbage": write_garbage(tmp_path / "junk.db", "x" * 500),
                       "empty file": str(tmp_path / "empty.db"), "no predictions_log": str(other_db),
                       "valid": str(valid_db)},
-        "SHUBHA_TRUE_PRIOR": {"unset": None, "blank": " ", "word": "abc", "nan": "nan", "zero": "0", "one": "1",
-                              "negative": "-0.5", "above": "1.5", "inf": "inf", "valid": "0.001"},
         "SHUBHA_API_KEY": {"unset": None, "blank": "   ", "short": "abc-short-1", "spaces": "has a space in it 1234",
                            "non-ascii": "ключ-secret-0123456789", "control": "abcdefghijklmnop\x07q",
                            "valid": KEY},
@@ -811,7 +810,7 @@ def expected_failure(env, tmp_path):
         return env.get(name)
 
     model, threshold, db = get("SHUBHA_MODEL"), get("SHUBHA_THRESHOLD"), get("SHUBHA_DB")
-    prior, key, allow = get("SHUBHA_TRUE_PRIOR"), get("SHUBHA_API_KEY"), get("SHUBHA_ALLOW_NO_AUTH")
+    key, allow = get("SHUBHA_API_KEY"), get("SHUBHA_ALLOW_NO_AUTH")
     model_text = (model or "").strip()
     if not model_text or not Path(model_text).is_file():
         return "SHUBHA_MODEL"
@@ -837,18 +836,13 @@ def expected_failure(env, tmp_path):
         return "SHUBHA_DB"  # the default data/shubha.db does not exist in the temporary working folder
     if not db_text.endswith("ok.db"):
         return "SHUBHA_DB"
-    if (prior or "").strip():
-        try:
-            value = float(prior.strip())
-        except ValueError:
-            return "SHUBHA_TRUE_PRIOR"
-        if not 0 < value < 1:
-            return "SHUBHA_TRUE_PRIOR"
     if (allow or "").strip() not in ("", "1"):
         return "SHUBHA_ALLOW_NO_AUTH"
     key_text = (key or "").strip()
     if not key_text:
-        return None if (allow or "").strip() == "1" else "SHUBHA_API_KEY"
+        if (allow or "").strip() != "1":
+            return "SHUBHA_API_KEY"
+        return None if model_loads else "SHUBHA_MODEL"
     if len(key_text) < 16 or any(ch.isspace() or not ch.isprintable() or ord(ch) > 126 for ch in key_text):
         return "SHUBHA_API_KEY"
     if not model_loads:
@@ -884,7 +878,7 @@ def check_settings_combination(env, tmp_path):
 def test_every_single_setting_changed_from_a_working_baseline_is_reported_by_name(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     options = settings_options(tmp_path)
-    baseline = {"SHUBHA_MODEL": "v2", "SHUBHA_THRESHOLD": "unset", "SHUBHA_DB": "valid", "SHUBHA_TRUE_PRIOR": "unset",
+    baseline = {"SHUBHA_MODEL": "v2", "SHUBHA_THRESHOLD": "unset", "SHUBHA_DB": "valid",
                 "SHUBHA_API_KEY": "valid", "SHUBHA_ALLOW_NO_AUTH": "unset"}
     check_settings_combination(build_settings_env(baseline, options), tmp_path)
     for name, variants in options.items():
@@ -906,10 +900,10 @@ def test_the_api_key_never_appears_in_any_settings_error(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     options = settings_options(tmp_path)
     secret = "the-very-secret-key-987654321"
-    for name in ("SHUBHA_MODEL", "SHUBHA_THRESHOLD", "SHUBHA_DB", "SHUBHA_TRUE_PRIOR"):
+    for name in ("SHUBHA_MODEL", "SHUBHA_THRESHOLD", "SHUBHA_DB"):
         for option, value in options[name].items():
             env = build_settings_env({"SHUBHA_MODEL": "v2", "SHUBHA_THRESHOLD": "unset", "SHUBHA_DB": "valid",
-                                      "SHUBHA_TRUE_PRIOR": "unset", "SHUBHA_API_KEY": "valid",
+                                      "SHUBHA_API_KEY": "valid",
                                       "SHUBHA_ALLOW_NO_AUTH": "unset", name: option}, options)
             env["SHUBHA_API_KEY"] = secret
             try:
@@ -1023,26 +1017,6 @@ def test_extra_fields_such_as_account_names_do_not_change_the_score(env, client)
     base = post(client, "/score", valid_body()).get_json()["probability"]
     other = post(client, "/score", valid_body(nameOrig="C42", nameDest="M7")).get_json()["probability"]
     assert base == other
-
-
-def test_a_true_prior_lowers_probabilities_but_never_changes_the_verdict_on_random_transactions(tmp_path, model_name):
-    (tmp_path / "a").mkdir()
-    plain_env = make_env(tmp_path / "a", model_name)
-    prior_dir = tmp_path / "b"
-    prior_dir.mkdir()
-    prior_env = make_env(prior_dir, model_name, SHUBHA_TRUE_PRIOR="0.3")
-    plain_client = app_from_env(plain_env).test_client()
-    prior_client = app_from_env(prior_env).test_client()
-    with open(plain_env["SHUBHA_MODEL"], encoding="utf-8") as handle:
-        threshold = json.load(handle)["threshold"]
-    rng = random.Random(41)
-    for _ in range(100):
-        body = random_transaction(rng)
-        a = post(plain_client, "/score", body).get_json()
-        b = post(prior_client, "/score", body).get_json()
-        assert b["probability"] <= a["probability"] + 1e-12
-        if abs(a["probability"] - threshold) > 1e-9:
-            assert a["verdict"] == b["verdict"]
 
 
 # ---------------------------------------------------------------------------------------------------------

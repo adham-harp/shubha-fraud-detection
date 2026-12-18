@@ -31,7 +31,7 @@ class NaiveBayes:
         self.feature_values_ = []   # for each feature: list of the values seen in training
         self.feature_counts_ = {}   # label -> one Counter per feature (value -> how many times)
         self.threshold = None       # alert threshold chosen on validation data; saved with the model
-        self.feature_set = "v1"     # which feature function the rows came from (shubha.ai.feature_sets)
+        self.feature_set = "v3"     # which feature function the rows came from (shubha.ai.feature_sets)
 
     def fit(self, X, y) -> "NaiveBayes":
         """Learn from training rows X and labels y by counting (no other training is needed)."""
@@ -135,10 +135,9 @@ class NaiveBayes:
             "feature_counts": {str(label): [dict(counter) for counter in counters]
                                for label, counters in self.feature_counts_.items()},
         }
-        if self.threshold is not None:  # older files (such as the retired nb-v1) have no threshold key
+        data["feature_set"] = self.feature_set
+        if self.threshold is not None:
             data["threshold"] = float(self.threshold)
-        if self.feature_set != "v1":  # older files (nb-v1, nb-v2) have no key and mean "v1"
-            data["feature_set"] = self.feature_set
         Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     @classmethod
@@ -154,7 +153,7 @@ class NaiveBayes:
         model.feature_counts_ = {int(label): [Counter(counts) for counts in counters]
                                  for label, counters in data["feature_counts"].items()}
         model.threshold = data.get("threshold")
-        model.feature_set = data.get("feature_set", "v1")
+        model.feature_set = data.get("feature_set", "v3")
         widths = [len(model.feature_values_)] + [len(c) for c in model.feature_counts_.values()]
         if any(width != model.n_features_ for width in widths):
             raise ValueError("the saved value lists and counts do not match n_features")

@@ -34,8 +34,8 @@ from shubha.console import queries
 from shubha.console.app import create_console
 from shubha.console.settings import ConfigError, app_from_env, load_settings
 from shubha.replay_score import make_opener, request_json
-from tests.sim_helpers import api_body_of, give_everyday_features
 from shubha.web.app import create_app
+from tests.sim_helpers import api_body_of, give_everyday_features
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "src" / "shubha" / "db" / "schema.sql"

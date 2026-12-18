@@ -18,7 +18,7 @@ The cut is by time, so the held-out range is "the future" for anything learned f
 ## Rules
 
 1. The threshold is chosen only on the validation split of the training sample (`shubha.ai.train`), never from test rows in either range.
-2. Balancing and synthetic rows are for training data only (see [`extras.md`](extras.md)). Neither test range is balanced.
+2. Nothing is re-balanced and no synthetic rows are added: the data set itself is balanced by design (see [`sim_spec.md`](sim_spec.md)), so the training sample, the test set and both test ranges all have about the same fraud share.
 3. Rows from the held-out range are only scored for the final evaluation report, once per model version (`shubha.ai.final_eval` refuses a second look at the same file with the same model version unless `allow_repeat` is passed on purpose).
 4. `python -m shubha.console_range` writes a copy of steps 1 to 240 only; it refuses `train_sample.csv`, `clean.csv` and `held_out.csv` as input, refuses to write a file with any other step, and never overwrites. The console database is loaded from that file, never from `test_natural.csv`.
 5. `python -m shubha.replay_score` only sends steps 1 to 240 and refuses a database that holds any other step. Scoring console-range rows with a model through the API is allowed. Do not score the held-out range with it.
@@ -26,6 +26,6 @@ The cut is by time, so the held-out range is "the future" for anything learned f
 
 ## Effect on reported results
 
-The final evaluation is reported on the held-out range (steps 241 to 720), with the whole test set (steps 1 to 720) next to it; `results.md` must say which range each number comes from. The numbers come from `python -m shubha.ai.final_eval` and are logged in `experiments/runs.jsonl`. The earlier PaySim and IEEE-CIS results (nb-v1, nb-v2, nb-v3) are not comparable with Shubha-Sim and stay in the log only as history.
+The final evaluation is reported on the held-out range (steps 241 to 720), with the whole test set (steps 1 to 720) next to it; `final_report.md` (section 6.6) says which range each number comes from. The numbers come from `python -m shubha.ai.final_eval` and are logged in `experiments/runs.jsonl`. Results on the data sets used before 2026-12-18 are in git history only; they are not comparable with Shubha-Sim.
 
-The held-out range is scored once per model version. The features were fixed in `docs/sim_spec.md` before any model was trained, and the threshold came from the training validation split, so the held-out range is not used to choose anything. No further model may be scored on it without a new split.
+The held-out range is scored once per model version. The whole-test run (steps 1 to 720) necessarily includes steps 241 to 720, so it is logged as part of that one look. The features were fixed in `docs/sim_spec.md` before any model was trained, and the threshold came from the training validation split, so the held-out range is not used to choose anything. No further model may be scored on it without a new split.

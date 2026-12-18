@@ -8,7 +8,6 @@ from shubha.ai.rules import (
     RULE_NAMES,
     RULE_REPORTED_RECIPIENT,
     apply_rules,
-    predict_rules,
     rule_hits,
 )
 
@@ -51,11 +50,10 @@ def test_burst_large_amount_boundaries():
     assert rule_hits({**base, "amount_vs_avg": 1.99}) == []
 
 
-def test_multiple_hits_and_binary_predictions():
+def test_multiple_hits_make_one_flag():
     row = transaction(new_device=1, location_change="foreign", failed_logins_24h=2, recipient_reports=3,
                       new_recipient=1, tx_count_1h=4, amount_vs_avg=3.5)
     assert set(rule_hits(row)) == set(RULE_NAMES)
-    assert predict_rules([row, transaction()]) == [1, 0]
     flag, reasons = apply_rules(row)
     assert flag == 1 and len(reasons) == 3
 

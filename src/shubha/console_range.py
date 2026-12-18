@@ -13,7 +13,8 @@ Safety
 
 Usage (from the project root):
     python -m shubha.console_range --out data/processed/sim/console_range_new.csv
-    python -m shubha.console_range --input data/processed/sim/test_natural.csv --out data/processed/sim/console_range_new.csv
+    python -m shubha.console_range --input data/processed/sim/test_natural.csv
+    --out data/processed/sim/console_range_new.csv
 
 Exit codes: 0 done, 1 failure while processing, 2 bad arguments or a refused input/output.
 """

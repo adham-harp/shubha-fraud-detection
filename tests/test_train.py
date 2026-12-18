@@ -7,6 +7,7 @@ import pytest
 
 from shubha.ai import train
 from shubha.ai.naive_bayes import NaiveBayes
+from shubha.sim.generator import generate
 from shubha.tracking import load_runs
 
 
@@ -16,13 +17,12 @@ def work_in_tmp(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
 
-def tiny_train_csv(path, n_fraud=20, n_legit=180):
-    """Write a small PaySim-like training sample: fraud empties the sender's account, legit does not."""
-    fraud = [{"step": 1 + i % 24, "type": "TRANSFER" if i % 2 else "CASH_OUT", "amount": 200_000.0,
-              "oldbalanceOrg": 200_000.0, "oldbalanceDest": 0.0, "isFraud": 1} for i in range(n_fraud)]
-    legit = [{"step": 1 + i % 24, "type": ("PAYMENT", "CASH_IN", "CASH_OUT")[i % 3], "amount": 500.0 + i,
-              "oldbalanceOrg": 50_000.0, "oldbalanceDest": 1_000.0, "isFraud": 0} for i in range(n_legit)]
-    pd.DataFrame(fraud + legit).to_csv(path, index=False)
+def tiny_train_csv(path, n_fraud=80, n_legit=120):
+    """A small Shubha-Sim training sample cut from the project's own generator (fixed seed)."""
+    full = generate(4000, 3)
+    fraud = full[full["isFraud"] == 1].head(n_fraud)
+    legit = full[full["isFraud"] == 0].head(n_legit)
+    pd.concat([fraud, legit]).sample(frac=1.0, random_state=1).to_csv(path, index=False)
     return path
 
 
@@ -31,10 +31,9 @@ def test_select_threshold_uses_a_validation_split_and_the_0_1_grid(tmp_path):
     selected, table = train.select_threshold(sample, seed=42)
     assert [row["threshold"] for row in table] == [step / 10 for step in range(1, 10)]
     assert selected["threshold"] in {row["threshold"] for row in table}
-    # the validation part is 20% of the rows (stratified): 4 fraud + 36 legit
-    assert selected["tp"] + selected["fn"] == 4
-    assert selected["tn"] + selected["fp"] == 36
-    assert selected["recall"] == 1.0  # the toy fraud is perfectly separable
+    # the validation part is 20% of the rows (stratified): 16 fraud + 24 legit
+    assert selected["tp"] + selected["fn"] == 16
+    assert selected["tn"] + selected["fp"] == 24
 
 
 def test_train_model_saves_a_loadable_model_fit_on_all_rows(tmp_path):
@@ -42,8 +41,8 @@ def test_train_model_saves_a_loadable_model_fit_on_all_rows(tmp_path):
     model, selected, table = train.train_model(tiny_train_csv(tmp_path / "train.csv"), out, version="nb-v1")
     loaded = NaiveBayes.load(out)
     assert loaded.model_version == "nb-v1"
-    assert loaded.class_counts_ == {0: 180, 1: 20}  # final fit uses every training row, not only the fit split
-    assert json.loads(out.read_text(encoding="utf-8"))["n_features"] == 4
+    assert loaded.class_counts_ == {0: 120, 1: 80}  # final fit uses every training row, not only the fit split
+    assert json.loads(out.read_text(encoding="utf-8"))["n_features"] == 13
     assert len(table) == 9
 
 
@@ -83,45 +82,30 @@ def test_version_and_threshold_are_saved_inside_the_model(tmp_path):
     loaded = NaiveBayes.load(out)
     assert loaded.model_version == "nb-v9"
     assert loaded.threshold == selected["threshold"]
-    assert selected["strategy"] in train.STRATEGIES
+    assert loaded.feature_set == "v3"
 
 
-def test_every_strategy_and_the_final_model_are_logged(tmp_path):
+def test_the_validation_table_and_the_final_model_are_logged(tmp_path):
     runs_path = tmp_path / "runs.jsonl"
-    train.train_model(tiny_train_csv(tmp_path / "train.csv"), tmp_path / "nb.json", version="nb-v9",
-                      runs_path=runs_path)
+    _, selected, table = train.train_model(tiny_train_csv(tmp_path / "train.csv"), tmp_path / "nb.json",
+                                           version="nb-v9", runs_path=runs_path)
     runs = load_runs(runs_path)
-    assert [r["name"] for r in runs] == [f"validation-{s}" for s in train.STRATEGIES] + ["train-nb-v9"]
-    for run in runs[:-1]:
-        assert {"strategy", "seed", "min_recall", "cost_missed_fraud", "cost_false_alert"} <= set(run["params"])
-        assert {"threshold", "precision", "recall", "f1", "best_f1_threshold", "cost_threshold"} <= set(run["metrics"])
-    assert runs[-1]["model_version"] == "nb-v9"
-    assert runs[-1]["params"]["strategy"] in train.STRATEGIES
+    assert [r["name"] for r in runs] == ["validation-nb-v9", "train-nb-v9"]
+    validation = runs[0]
+    assert {"seed", "min_recall", "feature_set"} <= set(validation["params"])
+    assert validation["metrics"]["threshold"] == selected["threshold"]
+    assert [row["threshold"] for row in validation["metrics"]["table"]] == [step / 10 for step in range(1, 10)]
+    assert validation["metrics"]["table"] == table
+    assert runs[1]["model_version"] == "nb-v9" and runs[1]["params"]["train_rows"] == 200
 
 
-def test_strategies_are_compared_on_the_same_untouched_validation_rows(tmp_path):
+def test_the_threshold_rule_is_the_one_in_evaluate(tmp_path):
     sample = pd.read_csv(tiny_train_csv(tmp_path / "train.csv"))
-    results, chosen = train.compare_strategies(sample, runs_path=None)
-    assert [r["strategy"] for r in results] == list(train.STRATEGIES)
-    for r in results:
-        assert (r["tp"] + r["fn"], r["tn"] + r["fp"]) == (4, 36)  # 20% of 20 fraud / 180 legit, never resampled
-    fit_sizes = {r["strategy"]: r["fit_rows"] for r in results}
-    assert fit_sizes["natural"] == 160 and fit_sizes["balanced"] == 32 and fit_sizes["oversample"] == 288
-    assert chosen in results
-
-
-def test_choose_strategy_prefers_precision_at_the_recall_floor():
-    rows = [
-        {"strategy": "natural", "precision": 0.70, "recall": 0.90, "f1": 0.79},
-        {"strategy": "undersample", "precision": 0.90, "recall": 0.70, "f1": 0.79},  # recall below 0.8
-        {"strategy": "balanced", "precision": 0.80, "recall": 0.85, "f1": 0.82},
-        {"strategy": "oversample", "precision": 0.80, "recall": 0.95, "f1": 0.87},
-    ]
-    assert train.choose_strategy(rows, min_recall=0.8)["strategy"] == "oversample"  # tie on precision -> F1
-    tied = [dict(rows[2], strategy="natural"), rows[2]]
-    assert train.choose_strategy(tied, min_recall=0.8)["strategy"] == "natural"  # full tie -> listed first
-    low = [dict(r, recall=0.5) for r in rows]
-    assert train.choose_strategy(low, min_recall=0.8)["strategy"] == "oversample"  # none eligible -> best F1
+    selected, table = train.select_threshold(sample)
+    eligible = [row for row in table if row["recall"] >= 0.8]
+    if eligible:
+        best = max(eligible, key=lambda row: (row["precision"], row["f1"], row["threshold"]))
+        assert selected["threshold"] == best["threshold"]
 
 
 def test_main_with_version_and_refusal(tmp_path, monkeypatch, capsys):
@@ -130,7 +114,7 @@ def test_main_with_version_and_refusal(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["train", "--train", csv, "--out", str(out), "--version", "nb-v2"])
     train.main()
     assert "version=nb-v2" in capsys.readouterr().out
-    assert len(load_runs(tmp_path / "experiments" / "runs.jsonl")) == len(train.STRATEGIES) + 1
+    assert len(load_runs(tmp_path / "experiments" / "runs.jsonl")) == 2
     with pytest.raises(SystemExit) as stop:
         train.main()  # same --out again
     assert stop.value.code != 0

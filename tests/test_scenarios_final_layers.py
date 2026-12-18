@@ -70,13 +70,12 @@ client = wsgi.app.test_client()
 client.get("/login")
 client.post("/login", data={"password": "wrong password"})
 client.post("/login", data={"password": os.environ["SHUBHA_CONSOLE_PASSWORD"]})
-for path in ("/queue", "/dashboard", "/dashboard?i=3&slice=test", "/statistics", "/try", "/try?example=emptying",
+for path in ("/queue", "/dashboard", "/dashboard?i=3&slice=test", "/statistics", "/try", "/try?example=takeover",
              "/queue?version=nb-v4", "/nope"):
     client.get(path)
 page = client.get("/try").get_data(as_text=True)
 token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
-client.post("/try", data={"csrf_token": token, "type": "TRANSFER", "amount": "5", "sender_before": "5",
-                          "receiver_before": "0"})
+client.post("/try", data={"csrf_token": token, "type": "TRANSFER", "amount": "5", "hour": "3"})
 client.post("/queue/1/decision", data={"csrf_token": token, "decision": "fraud", "version": "nb-v4"})
 client.post("/logout", data={"csrf_token": token})
 names = ("shubha.ai", "shubha.web", "scipy", "pandas", "statsmodels", "numpy", "sklearn", "shubha.stats",
@@ -215,7 +214,7 @@ def test_only_the_alerts_page_loads_a_script_and_each_loads_only_its_own_local_f
         assert scripts == expected, path
 
 
-@pytest.mark.parametrize("path", [*PAGES, "/dashboard?i=3&slice=test", "/try?example=normal", "/try?example=emptying",
+@pytest.mark.parametrize("path", [*PAGES, "/dashboard?i=3&slice=test", "/try?example=normal", "/try?example=takeover",
                                   "/queue?version=nb-v4", "/dashboard?version=nb-v4"])
 def test_rendered_pages_have_no_inline_style_handler_or_external_url(viewer, path):
     day = viewer
@@ -294,7 +293,7 @@ def test_csp_on_the_login_page_and_a_wrong_password_401(viewer):
 
 @pytest.mark.parametrize("path", ["/queue?version=bad%20version", "/queue?version=" + "a" * 101,
                                   "/try?example=nothing",
-                                  "/try?example=normal&example=emptying"])
+                                  "/try?example=normal&example=takeover"])
 def test_csp_on_bad_requests_400(viewer, path):
     day = viewer
     response = day.client.get(path)
@@ -397,7 +396,7 @@ def test_only_final_eval_calls_the_step_range_evaluation():
 
 def test_the_test_set_file_name_appears_only_in_the_documented_tools():
     users = {p.relative_to(SRC).as_posix() for p in python_files() if "test_natural" in p.read_text(encoding="utf-8")}
-    assert users <= {"ai/error_analysis.py", "ai/final_eval.py", "console_range.py", "demo_data.py", "sampling.py",
+    assert users <= {"ai/error_analysis.py", "ai/final_eval.py", "console_range.py", "demo_data.py",
                      "stats_report.py", "replay.py", "sim/prepare.py"}
     assert {"ai/final_eval.py", "console_range.py"} <= users
 

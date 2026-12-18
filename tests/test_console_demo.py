@@ -1,4 +1,4 @@
-"""SHUBHA_DEMO=1: the console shows "DEMO DATA - not PaySim" on every page (the Docker demo's data is invented)."""
+"""SHUBHA_DEMO=1: the console shows "DEMO DATA - invented rows" on every page (the Docker demo's data is invented)."""
 
 import pytest
 
@@ -7,7 +7,7 @@ from shubha.console.settings import ConfigError, app_from_env, read_demo
 from tests.test_console import KEY, PASSWORD, SECRET, build_db, good_env, login
 
 BANNER = 'class="demo-banner"'
-TEXT = "DEMO DATA - not PaySim"
+TEXT = "DEMO DATA - invented rows"
 
 
 @pytest.fixture

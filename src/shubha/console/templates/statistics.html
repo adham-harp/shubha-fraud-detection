@@ -16,14 +16,13 @@
 {% endmacro %}
 {% block body %}
 <h1>Statistics</h1>
-{% if demo_mode %}<p class="note">Demo mode: the numbers on this page come from the real PaySim run, not from the invented demo database.</p>{% endif %}
 {% if view is none %}
 <section class="alert">
   <h2>Not generated yet</h2>
   <p>{{ empty_text }}</p>
-  <p>The numbers on this page are computed once from the full cleaned PaySim data and saved in a file the console reads. Create it from the project root with:</p>
+  <p>The numbers on this page are computed once from the Shubha-Sim training sample and saved in a file the console reads. Create it from the project root with:</p>
   <p><code>{{ command }}</code></p>
-  <p class="note">The command needs the cleaned data (<code>data/processed/clean.csv</code>, see the README) and a few minutes. Reload this page afterwards.</p>
+  <p class="note">The command needs the training sample (<code>data/processed/sim/train_sample.csv</code>, see the README) and under a minute. The Dashboard charts read the same file. Reload this page afterwards.</p>
 </section>
 {% else %}
 {% set g = view.groups %}
@@ -50,7 +49,7 @@
   </div>
   <h3>Odds ratios with their {{ conf }} intervals</h3>
   {% if forest.empty %}
-  <p>No odds ratio is available in the statistics file, so there is nothing to draw. {{ reg.ml.status | fit_status_text }}</p>
+  <p>No odds ratio is available in the statistics file, so there is nothing to draw. {{ reg.fit.status | fit_status_text }}</p>
   {% else %}
   <p class="swipe">Swipe sideways to see the whole chart; the table has every number.</p>
   <div class="chart-scroll" tabindex="0" role="region" aria-label="Odds ratios forest plot">
@@ -63,7 +62,6 @@
     <text class="tick" x="{{ forest.one_x }}" y="{{ forest.one_label_y }}" text-anchor="middle">One means no effect</text>
     {% for r in forest.rows %}
     <text class="label" x="{{ forest.label_x }}" y="{{ r.label_y }}" text-anchor="end">{{ r.label_short }}</text>
-    <text class="tick" x="{{ forest.label_x }}" y="{{ r.fit_y }}" text-anchor="end">{{ r.fit }}</text>
     {% if r.drawn %}<line class="whisker" x1="{{ r.lo }}" x2="{{ r.hi }}" y1="{{ r.mid }}" y2="{{ r.mid }}"/>
     <line class="whisker" x1="{{ r.lo }}" x2="{{ r.lo }}" y1="{{ r.cap_top }}" y2="{{ r.cap_bottom }}"/>
     <line class="whisker" x1="{{ r.hi }}" x2="{{ r.hi }}" y1="{{ r.cap_top }}" y2="{{ r.cap_bottom }}"/>
@@ -77,14 +75,14 @@
   </svg>
   </div>
   <p class="note">Teal dots: the interval does not include one, so the data point to a difference in odds. Grey dots: it includes one. The axis is logarithmic, so equal distances mean equal ratios.
-  The intercept is a baseline, not an effect, and is not drawn. The intervals assume independent rows, which PaySim does not have (see the limits), so they are too narrow.</p>
+  The intercept is a baseline, not an effect, and is not drawn. The intervals assume independent rows, which this data does not have (see the limits), so they are too narrow.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="Odds ratios in the forest plot (same numbers as the chart)">
   <table>
     <caption>Odds ratios in the forest plot (same numbers as the chart)</caption>
-    <thead><tr><th scope="col">Term</th><th scope="col">Fit</th><th scope="col">Odds ratio</th><th scope="col">Lower</th><th scope="col">Upper</th><th scope="col">Interval includes one</th></tr></thead>
+    <thead><tr><th scope="col">Term</th><th scope="col">Odds ratio</th><th scope="col">Lower</th><th scope="col">Upper</th><th scope="col">Interval includes one</th></tr></thead>
     <tbody>
     {% for r in forest.rows %}
-    <tr><td>{{ r.label }}</td><td>{{ r.fit }}</td><td>{{ r.ratio_text }}</td><td>{{ r.low_text }}</td><td>{{ r.high_text }}</td><td>{{ 'n/a' if not r.drawn else ('yes' if r.crosses_one else 'no') }}</td></tr>
+    <tr><td>{{ r.label }}</td><td>{{ r.ratio_text }}</td><td>{{ r.low_text }}</td><td>{{ r.high_text }}</td><td>{{ 'n/a' if not r.drawn else ('yes' if r.crosses_one else 'no') }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -95,52 +93,50 @@
 <section class="alert">
   <h2>Where these numbers come from</h2>
   <div class="facts">
-    <div><span>Source file</span> {{ m.input_file or 'n/a' }}</div>
+    <div><span>Source file</span> {{ m.input_file or 'n/a' }} (training sample)</div>
     <div><span>Generated on</span> {{ m.date or 'n/a' }}</div>
     <div><span>Rows read</span> {{ m.rows | count }}</div>
-    <div><span>Fraud rows (amount above zero)</span> {{ g.fraud_n | count }}</div>
-    <div><span>Legitimate rows (amount above zero)</span> {{ g.legit_n | count }}</div>
-    <div><span>Rows with amount zero</span> {{ g.zero_amount_rows | count }} ({{ g.zero_amount_fraud | count }} fraud)</div>
+    <div><span>Fraud rows</span> {{ g.fraud_n | count }} ({{ g.fraud_rate | pct(1) }} of all rows)</div>
+    <div><span>Legitimate rows</span> {{ g.legit_n | count }}</div>
     <div><span>Fingerprint of the input</span> {{ (m.sha256 or 'n/a')[:12] }}</div>
   </div>
-  <p class="note">PaySim is synthetic data from a simulator, so these results describe the simulator, not real wallet customers.
-  Every number below was computed by <code>shubha.stats_report</code> from the whole file, not from a sample, and is read from the saved file, not recomputed here.
+  <p class="note">Shubha-Sim is synthetic data made by the project team, so these results describe the data generator, not real wallet customers.
+  Every number below was computed by <code>shubha.stats_report</code> from the training sample only (never the test data) and is read from the saved file, not recomputed here.
   Intervals are {{ conf }} intervals.</p>
 </section>
 
 <section class="alert">
   <h2>How to read the results</h2>
   <p>Look at the size of an effect and its interval first. A p-value is the chance of seeing a difference at least this large if there were truly no difference at all.
-  It does not say how big the difference is, how likely the idea is to be true, or whether the difference matters. With millions of rows almost every p-value is tiny, so it is shown last and carries little information here.
-  The rows are also not independent (see the limits at the end), which makes p-values even smaller than they should be.</p>
+  It does not say how big the difference is or whether it matters. With hundreds of thousands of rows almost every p-value is tiny, so it is shown last and carries little information here.
+  The rows are also not independent (see the limits), which makes p-values even smaller than they should be.</p>
   <p class="note">A p-value of zero (too small to store) is written as "below" followed by a very small fixed number.</p>
 </section>
 
 <section class="alert">
-  <h2>Are fraud amounts larger?</h2>
-  <p>Amounts are compared on the base-ten logarithm scale because raw amounts are extremely skewed. Rows with amount zero are left out (the logarithm of zero is undefined).</p>
+  <h2>Is the amount larger than usual when it is fraud?</h2>
+  <p>Each amount is divided by the customer's usual amount for that type of payment ("amount vs usual"). The two classes are compared on the base-ten logarithm of that ratio, because ratios are skewed.</p>
   <div class="facts">
-    <div><span>Typical fraud amount, as a multiple of a typical legitimate amount</span> {{ welch.ratio | num(2) }} times ({{ conf }} interval {{ welch.ratio_lower | num(2) }} to {{ welch.ratio_upper | num(2) }})</div>
+    <div><span>Median amount vs usual</span> {{ g.fraud.median_ratio | num(2) }} times (fraud) against {{ g.legit.median_ratio | num(2) }} times (legitimate)</div>
+    <div><span>Ratio of the typical relative amounts</span> {{ welch.ratio | num(2) }} times ({{ conf }} interval {{ welch.ratio_lower | num(2) }} to {{ welch.ratio_upper | num(2) }})</div>
     <div><span>Difference of the mean logarithms</span> {{ welch.diff | num(4) }} (interval {{ welch.lower | num(4) }} to {{ welch.upper | num(4) }})</div>
     <div><span>Cohen's d</span> {{ eff.cohens_d | num(3) }} ({{ derived.d_label }} effect)</div>
-    <div><span>Chance a random fraud amount is larger than a random legitimate one (CLES)</span> {{ eff.cles | pct(1) }}</div>
+    <div><span>Chance a random fraud is larger than a random legitimate payment (CLES)</span> {{ eff.cles | pct(1) }}</div>
     <div><span>Rank-biserial correlation</span> {{ eff.rank_biserial | num(3) }}</div>
   </div>
-  <p>In plain words: fraud amounts are {{ derived.larger or 'different' }} than legitimate ones, by a factor of about {{ welch.ratio | num(1) }}. That is a {{ derived.d_label }} effect by Cohen's rule of thumb, and the interval shows how precisely the factor is known.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="Tests (two-sided)">
   <table>
     <caption>Tests (two-sided)</caption>
     <thead><tr><th scope="col">Test</th><th scope="col">Statistic</th><th scope="col">Degrees of freedom</th><th scope="col">p-value</th></tr></thead>
     <tbody>
       <tr><td>Welch t-test</td><td>{{ welch.t | num(2) }}</td><td>{{ welch.df | num(1) }}</td><td>{{ welch.p_value | pval }}</td></tr>
-      <tr><td>Student t-test (for comparison only)</td><td>{{ diff.student.t | num(2) }}</td><td>{{ diff.student.df | num(0) }}</td><td>{{ diff.student.p_value | pval }}</td></tr>
       <tr><td>Mann-Whitney U test</td><td>{{ diff.mann_whitney.u | num(1) }}</td><td></td><td>{{ diff.mann_whitney.p_value | pval }}</td></tr>
     </tbody>
   </table>
   </div>
   <ul>
-    <li><strong>Welch instead of Student, assumptions checked:</strong> the spread of the two groups is {{ g.fraud.sd | num(3) }} (fraud) and {{ g.legit.sd | num(3) }} (legitimate), a ratio of {{ diff.sd_ratio | num(3) }}, and the group sizes are very unequal ({{ g.fraud_n | count }} against {{ g.legit_n | count }}). Welch does not assume equal spread, so it is the safe choice; the Student result is printed only for comparison (if the two t values are close, the choice did not matter). Normality is not tested: with this many rows such a test rejects tiny, harmless deviations, and the mean of so many rows is close to normal anyway.</li>
-    <li><strong>Mann-Whitney, assumptions checked:</strong> it needs independent rows and values that can be ranked, which holds. It compares ranks, not means, and the two distributions may differ in shape (compare the fit table), in which case read it as "larger values tend to come from fraud" (the CLES above), not as a shift of the median.</li>
+    <li><strong>Welch, assumptions checked:</strong> the spread of the two groups is {{ g.fraud.sd | num(3) }} (fraud) and {{ g.legit.sd | num(3) }} (legitimate), a ratio of {{ diff.sd_ratio | num(3) }}, and the group sizes differ ({{ g.fraud_n | count }} against {{ g.legit_n | count }}). Welch does not assume equal spread, so it is the safe choice. Normality is not tested: with this many rows such a test rejects tiny, harmless deviations.</li>
+    <li><strong>Mann-Whitney, assumptions checked:</strong> it needs independent rows and values that can be ranked. It compares ranks, not means, so read it as "larger values tend to come from fraud" (the CLES above).</li>
   </ul>
 </section>
 
@@ -157,38 +153,35 @@
     <thead><tr><th scope="col">Type</th><th scope="col">Rows</th><th scope="col">Fraud rows</th><th scope="col">Fraud rate</th><th scope="col">Lower</th><th scope="col">Upper</th></tr></thead>
     <tbody>
     {% for r in view.intervals.wilson %}
-    <tr><td>{{ r.type or 'n/a' }}</td><td>{{ r.n | count }}</td><td>{{ r.fraud | count }}</td><td>{{ r.rate | pct(4) }}</td><td>{{ r.lower | pct(4) }}</td><td>{{ r.upper | pct(4) }}</td></tr>
+    <tr><td>{{ r.type or 'n/a' }}</td><td>{{ r.n | count }}</td><td>{{ r.fraud | count }}</td><td>{{ r.rate | pct(2) }}</td><td>{{ r.lower | pct(2) }}</td><td>{{ r.upper | pct(2) }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  <p>In plain words: the types with at least one fraud row are {{ derived.fraud_types | join(', ') if derived.fraud_types else 'none' }}. A type with no fraud rows still has a non-zero upper limit, because "none seen" is not "impossible"; the Wilson interval keeps that honest where the usual textbook interval would collapse to zero width. Cramer's V measures the strength of the link on a scale from none to complete; it is held down when the outcome is rare overall, even if some types have no fraud at all.</p>
+  <p class="note">The rates per type were chosen by the team when it wrote the data specification; the table shows that the sample follows them.</p>
 </section>
 
 <section class="alert">
-  <h2>How well does a bell curve fit the amounts?</h2>
-  <div class="scroll" tabindex="0" role="region" aria-label="Fits of the base-ten logarithm of the amount (maximum likelihood)">
-  <table>
-    <caption>Fits of the base-ten logarithm of the amount (maximum likelihood)</caption>
-    <thead><tr><th scope="col">Class</th><th scope="col">Curve</th><th scope="col">Rows</th><th scope="col">Centre</th><th scope="col">Spread</th><th scope="col">Shape</th><th scope="col">Largest gap (KS D)</th><th scope="col">KS p-value</th><th scope="col">AIC</th></tr></thead>
-    <tbody>
-    {% for label, key in (('Fraud', 'fraud'), ('Legitimate', 'legit')) %}
-    {% for curve, name in (('normal', 'norm'), ('skew-normal', 'skewnorm')) %}
-    {% set f = view.fits[key][name] %}
-    <tr><td>{{ label }}</td><td>{{ curve }}</td><td>{{ f.n | count }}</td><td>{{ f.params.loc | num(3) }}</td><td>{{ f.params.scale | num(3) }}</td><td>{{ f.params.a | num(3) }}</td><td>{{ f.ks_d | num(4) }}</td><td>{{ f.ks_p | pval }}</td><td>{{ f.aic | num(1) }}</td></tr>
-    {% endfor %}
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  <p>In plain words: the Kolmogorov-Smirnov distance D is the largest gap between the data's cumulative curve and the fitted one (zero is perfect), so it measures how good the fit is. Its p-value is not used to judge the fit, because on millions of rows it rejects even a tiny gap. A lower AIC means a better balance of fit and simplicity between the two curves of the same class.</p>
-</section>
-
-<section class="alert">
-  <h2>Correlation of the amount with fraud</h2>
+  <h2>Are a new device and a changed location linked to fraud?</h2>
   <div class="scroll" tabindex="0" role="region" aria-label="Data table">
   <table>
-    <caption>Correlation of the base-ten logarithm of the amount with the fraud flag ({{ corr.rows | count }} rows, {{ corr.fraud | count }} of them fraud)</caption>
+    <caption>Chi-square tests of independence with the fraud flag</caption>
+    <thead><tr><th scope="col">Variable</th><th scope="col">Chi-square</th><th scope="col">Degrees of freedom</th><th scope="col">p-value</th><th scope="col">Cramer's V</th></tr></thead>
+    <tbody>
+    {% for o in view.association.others %}
+    <tr><td>{{ o.name | term_label }}</td><td>{{ o.statistic | num(1) }}</td><td>{{ o.df | count }}</td><td>{{ o.p_value | pval }}</td><td>{{ o.cramers_v | num(3) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p>The fraud rate in each group is on the Dashboard. Cramer's V runs from zero (no link) to one (complete link); both tests assume independent rows, which is not met.</p>
+</section>
+
+<section class="alert">
+  <h2>Correlation of the amount vs usual with fraud</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Data table">
+  <table>
+    <caption>Correlation of amount vs usual with the fraud flag ({{ corr.rows | count }} rows, {{ corr.fraud | count }} of them fraud)</caption>
     <thead><tr><th scope="col">Coefficient</th><th scope="col">Value</th><th scope="col">Lower</th><th scope="col">Upper</th><th scope="col">p-value</th><th scope="col">Interval method</th></tr></thead>
     <tbody>
     {% for c, word in ((corr.point_biserial, derived.r_label), (corr.spearman, derived.rho_label)) %}
@@ -197,80 +190,38 @@
     </tbody>
   </table>
   </div>
-  <p>In plain words: the point-biserial coefficient is Pearson's correlation between a number and a yes-or-no flag; the Spearman coefficient uses ranks and does not need a straight-line link. The value is {{ derived.r_label }} in size and the amount explains about {{ derived.r_squared | pct(1) }} of the variation of the fraud flag. A rare yes-or-no flag (fraud is {{ g.fraud_rate | pct(3) }} of all rows) limits how large any correlation with it can be, so a small value does not by itself mean that amount is unimportant; compare it with the group comparison above. The Spearman interval is an approximation (the Fisher transformation was derived for Pearson's coefficient).</p>
+  <p>In plain words: the point-biserial coefficient is Pearson's correlation between a number and a yes-or-no flag; the Spearman coefficient uses ranks. The amount vs usual explains about {{ derived.r_squared | pct(1) }} of the variation of the fraud flag. The Spearman interval is an approximation.</p>
 </section>
 
 <section class="alert">
-  <h2>Regression: what predicts fraud?</h2>
-  {% set pop = reg.population %}
-  <p>A logistic regression of the fraud flag on the base-ten logarithm of the amount and on "sender account emptied" (the old balance was above zero and the new balance is zero). It uses only transfers and cash-outs: the other types ({{ pop.rows_other_types | count }} rows) have no fraud, which would separate the classes completely by type. Rows with an amount of zero or less ({{ pop.rows_dropped_nonpositive_amount | count }}) and rows with a missing or infinite value ({{ pop.rows_dropped_non_finite | count }}) were dropped. {{ pop.n | count }} rows were used, {{ pop.fraud | count }} of them fraud. An odds ratio above one means higher odds of fraud.</p>
-  {% set et = reg.emptied_table %}
-  <div class="scroll" tabindex="0" role="region" aria-label="Rows used, by whether the sender's account was emptied">
-  <table>
-    <caption>Rows used, by whether the sender's account was emptied</caption>
-    <thead><tr><td></td><th scope="col">Fraud</th><th scope="col">Legitimate</th></tr></thead>
-    <tbody>
-      <tr><td>Account emptied</td><td>{{ et.emptied_fraud | count }}</td><td>{{ et.emptied_legit | count }}</td></tr>
-      <tr><td>Account not emptied</td><td>{{ et.not_emptied_fraud | count }}</td><td>{{ et.not_emptied_legit | count }}</td></tr>
-    </tbody>
-  </table>
-  </div>
-  {% set ml = reg.ml %}
-  {% if ml.status == 'ok' %}
-  {{ terms_table(ml, 'Maximum-likelihood odds ratios with Wald intervals') }}
-  <p class="note">{{ ml.status | fit_status_text }} Converged in {{ ml.iterations | count }} steps. McFadden pseudo R-squared {{ ml.mcfadden_r2 | num(3) }}. The amount row is the change in odds for a tenfold larger amount, with the account status held fixed.</p>
+  <h2>Regression: which signs predict fraud?</h2>
+  {% set fit = reg.fit %}
+  <p>A logistic regression of the fraud flag on six signs at once: a new device, a new recipient, a recipient with at least one earlier report, at least one failed sign-in, the amount vs usual (per doubling) and two or more transactions in the last hour. An odds ratio above one means higher odds of fraud with the other five held fixed. {{ fit.n | count }} rows were used, {{ fit.events | count }} of them fraud.</p>
+  {% if fit.status == 'ok' %}
+  {{ terms_table(fit, 'Maximum-likelihood odds ratios with Wald intervals') }}
+  <p class="note">{{ fit.status | fit_status_text }} Converged in {{ fit.iterations | count }} steps. McFadden pseudo R-squared {{ fit.mcfadden_r2 | num(3) }}.</p>
   {% else %}
-  <p class="msg bad">{{ ml.status | fit_status_text }}</p>
-  {% if ml.status == 'quasi_separation' %}
-  <p>This happens when one cell of the table above is empty or very small, for example when fraud almost never occurs without the sender's account being emptied. PaySim fraud almost always empties the sender's account, so the data say "fraud empties the account", which is a property of the simulator and not a measurable odds ratio. The honest answer is that the odds ratio of "emptied" is very large and cannot be pinned down; the penalised fit below only gives a finite, shrunken number.</p>
-  {% endif %}
-  {% endif %}
-  {% set pen = reg.penalised %}
-  {% if pen.status == 'ok' %}
-  {{ terms_table(pen, 'Penalised (Firth) odds ratios, approximate Wald intervals') }}
-  <p class="note">Firth's method adds a small penalty that keeps the estimates finite when a table cell is empty. For a yes-or-no predictor it behaves like adding one half to each cell. The intervals are approximate: under separation an interval from the profile likelihood would be more reliable, and it is not computed here.</p>
-  {% elif pen.status %}
-  <p class="msg bad">The penalised fit did not give usable numbers. {{ pen.status | fit_status_text }}</p>
-  {% endif %}
-  {% set within = reg.within_emptied %}
-  {% if within.status == 'ok' and derived.within_amount %}
-  {{ terms_table(within, 'Amount alone, among the rows where the sender account was emptied (maximum likelihood)') }}
-  {% set wa = derived.within_amount %}
-  <p>In plain words: among transactions that empty the account, a tenfold larger amount multiplies the odds of fraud by about {{ wa.odds_ratio | num(2) }} (interval {{ wa.or_lower | num(2) }} to {{ wa.or_upper | num(2) }}). This is the one place where the amount effect can be estimated cleanly when the emptied flag separates the classes.</p>
+  <p class="msg bad">{{ fit.status | fit_status_text }}</p>
   {% endif %}
   <h3>Assumption checks</h3>
   <ul>
-    <li><strong>Overlap between predictors (variance inflation factor):</strong> amount {{ reg.vif.log10_amount | num(2) }} ({{ derived.vif_label.log10_amount }}), emptied {{ reg.vif.account_emptied | num(2) }} ({{ derived.vif_label.account_emptied }}). Values near one mean the two predictors carry separate information; above five would be a warning.</li>
-    <li><strong>Linearity of the log-odds in the logarithm of the amount:</strong> the rows were cut into {{ reg.linearity.bins | length }} groups of about equal size. A straight line through the group log-odds has R-squared {{ reg.linearity.r_squared | num(3) }} and the largest gap between a group and the line is {{ reg.linearity.max_abs_gap | num(2) }} log-odds units
-      {% if derived.straight is none %}(not available){% elif derived.straight %}(consistent with a straight line, by the rule of thumb of R-squared at least {{ derived.straight_cut | num(2) }}){% else %}(the log-odds look curved, so a straight-line term is a rough summary){% endif %}.
-      This check ignores the other predictor.</li>
-    <li><strong>Independence:</strong> not met. Accounts repeat across rows and PaySim fraud comes in pairs, so the intervals above are too narrow. It is not corrected here (a correction would need the account names, which are not used).</li>
+    <li><strong>Overlap between predictors (variance inflation factor):</strong>
+      {% for v in reg.vif %}{{ v.name | term_label }} {{ v.vif | num(2) }} ({{ derived.vif_label[v.name] }}){{ '; ' if not loop.last else '.' }}{% else %}not available.{% endfor %}
+      Values near one mean the predictors carry separate information; above five would be a warning.</li>
+    <li><strong>Independence:</strong> not met. Customers repeat across rows, so the intervals are too narrow. It is not corrected here.</li>
   </ul>
-  {% if reg.linearity.bins %}
-  <div class="scroll" tabindex="0" role="region" aria-label="Linearity check: observed log-odds of fraud per group of amounts">
-  <table>
-    <caption>Linearity check: observed log-odds of fraud per group of amounts</caption>
-    <thead><tr><th scope="col">Amount group (base-ten logarithm, from to)</th><th scope="col">Rows</th><th scope="col">Fraud rows</th><th scope="col">Observed log-odds</th><th scope="col">Straight line</th></tr></thead>
-    <tbody>
-    {% for b in reg.linearity.bins %}
-    <tr><td>{{ b.lower_edge | num(2) }} to {{ b.upper_edge | num(2) }}</td><td>{{ b.n | count }}</td><td>{{ b.events | count }}</td><td>{{ b.log_odds | num(2) }}</td><td>{{ b.line_log_odds | num(2) }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
   {% for code in reg.notes %}{% if code | note_text %}<p class="note">{{ code | note_text }}</p>{% endif %}{% endfor %}
-  <p class="note">This regression is a descriptive, secondary analysis. The two primary questions are the amount comparison and the type association above; the regression and the correlation add no further decision, so no correction for several tests is applied. Odds ratios describe association, not cause.</p>
+  <p class="note">This regression is a descriptive, secondary analysis; no correction for several tests is applied. Odds ratios describe association, not cause.</p>
 </section>
 
 <section class="alert">
   <h2>Limits</h2>
   <ul>
-    <li><strong>Rows are not independent.</strong> The same accounts appear many times and PaySim fraud often comes as a transfer followed by a cash-out of the same amount. Standard errors are too small and p-values too optimistic.</li>
-    <li><strong>The data are synthetic.</strong> PaySim comes from a simulator. Its fraud follows simulator rules (for example, fraud almost always empties the sender's account and appears only in transfers and cash-outs); real wallets will differ.</li>
-    <li><strong>A huge number of rows makes p-values meaningless as evidence of importance.</strong> Use the effect sizes and the intervals.</li>
-    <li><strong>Separation.</strong> When one predictor almost decides the outcome, maximum likelihood fails or gives absurd odds ratios. This page then says so and shows a penalised fit with approximate intervals instead of hiding the problem.</li>
-    <li>These statistics describe the full data; they were not used to tune the model or to choose its threshold.</li>
+    <li><strong>Rows are not independent.</strong> The same customers appear many times. Standard errors are too small and p-values too optimistic.</li>
+    <li><strong>The data are synthetic.</strong> Shubha-Sim was made by the team and its fraud patterns are the ones written in the data specification (docs/sim_spec.md). A model that recovers them proves only that it can learn such patterns; it says nothing about real fraud.</li>
+    <li><strong>The sample is balanced on purpose.</strong> {{ g.fraud_rate | pct(0) }} of the rows are fraud, far more than in real life, so rates and odds ratios here are not real-world rates.</li>
+    <li><strong>A large number of rows makes p-values meaningless as evidence of importance.</strong> Use the effect sizes and the intervals.</li>
+    <li>These statistics describe the training sample only; they were not used to choose the model's threshold, and the test data were never used.</li>
   </ul>
 </section>
 {% endif %}

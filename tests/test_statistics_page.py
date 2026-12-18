@@ -26,13 +26,7 @@ BAD = "<script>alert(1)</script>\"'&<img src=x onerror=alert(1)>"
 
 @pytest.fixture(scope="module")
 def good_doc(tmp_path_factory):
-    return R.build_report(write_csv(tmp_path_factory.mktemp("page") / "clean.csv", n=8000, seed=21))
-
-
-@pytest.fixture(scope="module")
-def quasi_doc(tmp_path_factory):
-    return R.build_report(write_csv(tmp_path_factory.mktemp("pageq") / "clean.csv", n=8000, seed=22,
-                                    emptied_leak=False))
+    return R.build_report(write_csv(tmp_path_factory.mktemp("page") / "train_sample.csv", n=8000, seed=21))
 
 
 def make_app(tmp_path, stats_path):
@@ -106,19 +100,18 @@ def test_missing_file_shows_the_not_generated_yet_state_with_the_command(show):
     response = show(None)
     text = text_of(response)
     assert response.status_code == 200 and "Not generated yet" in text
-    assert ("python -m shubha.stats_report --input data/processed/clean.csv "
-            "--out src/shubha/console/data/statistics.json") in text
+    assert P.COMMAND in text and "data/processed/sim/train_sample.csv" in text
     assert "Traceback" not in text
 
 
 @pytest.mark.parametrize("raw,reason", [
     ("", "malformed"), ("not json", "malformed"), ("[1, 2, 3]", "malformed"), ('"text"', "malformed"), ("null",
     "malformed"),
-    ('{"schema_version": 1, "x": NaN}', "malformed"), ('{"schema_version": Infinity}', "malformed"),
-    ('{"schema_version": 1, "x": -Infinity}', "malformed"), ('{"schema_version": 1, "x": 1e999}', "malformed"),
-    ('{"schema_version": 1', "malformed"), ('{"schema_version": true}', "malformed"),
-    ('{"schema_version": "1"}', "malformed"), ("{}", "malformed"), ('{"schema_version": 2}', "version"),
-    ('{"schema_version": 1}', "incomplete"), ('{"schema_version": 1, "meta": {}, "groups": {}}', "incomplete"),
+    ('{"schema_version": 2, "x": NaN}', "malformed"), ('{"schema_version": Infinity}', "malformed"),
+    ('{"schema_version": 2, "x": -Infinity}', "malformed"), ('{"schema_version": 2, "x": 1e999}', "malformed"),
+    ('{"schema_version": 2', "malformed"), ('{"schema_version": true}', "malformed"),
+    ('{"schema_version": "2"}', "malformed"), ("{}", "malformed"), ('{"schema_version": 1}', "version"),
+    ('{"schema_version": 2}', "incomplete"), ('{"schema_version": 2, "meta": {}, "groups": {}}', "incomplete"),
     ("[" * 100000, "malformed"), ("0" * 5000, "malformed"),
 ])
 def test_unusable_files_give_the_empty_state_never_an_error_page(show, raw, reason):
@@ -160,21 +153,18 @@ def test_a_good_file_shows_the_meta_block_and_every_section(show, good_doc):
     meta = good_doc["meta"]
     assert meta["input_file"] in text and meta["date"] in text and f"{meta['rows']:,}" in text
     assert meta["sha256"][:12] in text and meta["sha256"] not in text
-    for heading in ("Are fraud amounts larger?", "Is the transaction type linked to fraud?",
-                    "How well does a bell curve fit",
-                    "Correlation of the amount with fraud", "Regression: what predicts fraud?", "Limits",
-                    "How to read the results"):
+    for heading in ("What the data says", "Is the amount larger than usual when it is fraud?",
+                    "Is the transaction type linked to fraud?", "Regression: which signs predict fraud?",
+                    "Limits", "How to read the results"):
         assert heading in text
     assert "synthetic" in text.lower()
 
 
-def test_the_page_shows_at_least_three_confidence_intervals_and_the_three_tests_with_assumption_lines(show, good_doc):
+def test_the_page_shows_the_intervals_and_the_tests(show, good_doc):
     text = text_of(show(good_doc))
     assert text.count("interval") >= 5 and "Wilson" in text
     for test in ("Welch t-test", "Mann-Whitney U test", "Chi-square test of independence"):
         assert test in text
-    assert text.count("assumptions checked") >= 2 and "Assumptions checked" in text
-    assert "Welch instead of Student" in text and "expected count" in text
 
 
 def test_numbers_on_the_page_come_from_the_json_not_from_the_template(show, good_doc):
@@ -183,29 +173,24 @@ def test_numbers_on_the_page_come_from_the_json_not_from_the_template(show, good
     changed["difference"]["welch"]["ratio"] = 4321.5
     changed["association"]["chi_square"]["statistic"] = 777777.7
     changed["correlation"]["point_biserial"]["r"] = 0.4242
-    changed["regression"]["population"]["n"] = 55555555
     text = text_of(show(changed))
-    for shown in ("987,654,321", "4321.5", "777777.7", "0.4242", "55,555,555"):
+    for shown in ("987,654,321", "4321.5", "777777.7", "0.4242"):
         assert shown in text
     assert "987,654,321" not in text_of(show(good_doc))
 
 
-def test_the_page_prints_the_values_of_the_file_with_the_documented_formats(show, good_doc):
+def test_the_page_prints_the_values_of_the_file(show, good_doc):
     text = text_of(show(good_doc))
     welch = good_doc["difference"]["welch"]
     assert f"{welch['ratio']:.2f}" in text and f"{welch['t']:.2f}" in text
-    assert f"{good_doc['difference']['effect_sizes']['cohens_d']:.3f}" in text
     row = good_doc["intervals"]["wilson"][0]
     assert row["type"] in text and f"{row['n']:,}" in text
 
 
-def test_the_template_has_no_literal_digit_in_its_text(show):
-    source = (CONSOLE / "templates" / "statistics.html").read_text(encoding="utf-8")
-    source = re.sub(r"\{#.*?#\}", "", source, flags=re.S)
-    source = re.sub(r"\{%.*?%\}", "", source, flags=re.S)
-    source = re.sub(r"\{\{.*?\}\}", "", source, flags=re.S)
-    source = re.sub(r"<[^>]*>", "", source, flags=re.S)           # tags and attributes (ids, classes) may hold digits
-    assert re.findall(r"[0-9]", source) == []
+def test_the_page_has_no_paysim_leftovers(show, good_doc):
+    text = text_of(show(good_doc)).lower()
+    for word in ("paysim", "emptied", "balance after", "6,362,620"):
+        assert word not in text
 
 
 def test_the_python_side_has_no_hidden_statistics():
@@ -218,22 +203,22 @@ def test_the_python_side_has_no_hidden_statistics():
     assert "shubha.stats_report" not in imported and "shubha.stats" not in imported
 
 
-def test_the_console_package_never_imports_the_report_or_the_analysis_libraries():
+def test_the_console_package_never_imports_the_report_the_analysis_libraries_or_the_model():
     for path in CONSOLE.glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             names = ([a.name for a in node.names] if isinstance(node, ast.Import)
                      else [node.module or ""] + [f"{node.module}.{a.name}" for a in node.names]
                      if isinstance(node, ast.ImportFrom) else [])
             for name in names:
-                assert not name.startswith(("shubha.stats_report", "shubha.stats.", "statsmodels", "scipy",
-                                            "pandas")), (path.name, name)
+                assert not name.startswith(("shubha.stats_report", "shubha.stats.", "shubha.ai", "statsmodels",
+                                            "scipy", "pandas")), (path.name, name)
                 assert name != "shubha.stats", (path.name, name)
 
 
 def test_serving_the_page_does_not_load_the_analysis_code():
     code = ("import sys, shubha.console.app, shubha.console.statistics_page as p\n"
-            "bad = [m for m in ('shubha.stats_report', 'shubha.stats', 'statsmodels', 'scipy', 'pandas') "
-            "if m in sys.modules]\n"
+            "bad = [m for m in ('shubha.stats_report', 'shubha.stats', 'shubha.ai', 'statsmodels', 'scipy', "
+            "'pandas') if m in sys.modules]\n"
             "print(bad)")
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                           env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")})
@@ -243,34 +228,20 @@ def test_serving_the_page_does_not_load_the_analysis_code():
 
 # ---------- the regression section ----------
 
-def test_a_converged_fit_shows_the_maximum_likelihood_table(show, good_doc):
+def test_a_converged_fit_shows_the_odds_ratio_table(show, good_doc):
     text = text_of(show(good_doc))
-    assert good_doc["regression"]["ml"]["status"] == "ok"
-    assert "Maximum-likelihood odds ratios with Wald intervals" in text and "Quasi-separation" not in text
-    assert "Amount, per tenfold increase" in text and "Sender account emptied" in text
-
-
-def test_quasi_separation_is_reported_honestly_and_the_penalised_fit_is_shown(show, quasi_doc):
-    text = text_of(show(quasi_doc))
-    assert "Quasi-separation" in text and "maximum-likelihood odds ratios are not reported" in text
-    assert "Maximum-likelihood odds ratios with Wald intervals" not in text
-    assert "Penalised (Firth) odds ratios" in text and "approximate" in text
-    assert "Amount alone, among the rows where the sender account was emptied" in text
-    assert "Account not emptied" in text
+    assert good_doc["regression"]["fit"]["status"] == "ok"
+    assert P.FIT_STATUS_TEXT["ok"] in text and "Odds ratios with their" in text
 
 
 @pytest.mark.parametrize("status", list(P.FIT_STATUS_TEXT) + ["something else"])
 def test_every_fit_status_has_a_fixed_sentence(show, good_doc, status):
     doc = copy.deepcopy(good_doc)
-    doc["regression"]["ml"].update(status=status, terms=[] if status != "ok" else doc["regression"]["ml"]["terms"])
+    doc["regression"]["fit"]["status"] = status
+    if status != "ok":
+        doc["regression"]["fit"]["terms"] = []
     text = text_of(show(doc))
-    expected = P.FIT_STATUS_TEXT.get(status, "The fit status is not recognised.")
-    assert expected in text
-
-
-def test_the_regression_is_described_as_secondary_without_a_correction(show, good_doc):
-    text = text_of(show(good_doc))
-    assert "descriptive, secondary analysis" in text and "no correction for several tests" in text
+    assert P.FIT_STATUS_TEXT.get(status, "The fit status is not recognised.") in text
 
 
 def test_a_missing_regression_block_does_not_break_the_rest_of_the_page(show, good_doc):
@@ -278,7 +249,7 @@ def test_a_missing_regression_block_does_not_break_the_rest_of_the_page(show, go
     del doc["regression"]
     response = show(doc)
     text = text_of(response)
-    assert response.status_code == 200 and "Are fraud amounts larger?" in text and "n/a" in text
+    assert response.status_code == 200 and "Is the transaction type linked to fraud?" in text
 
 
 # ---------- hostile and strange values ----------
@@ -337,15 +308,15 @@ def test_extra_keys_are_ignored_and_never_shown(show, good_doc):
     doc["unknown"] = BAD
     doc["meta"]["extra"] = BAD
     doc["intervals"]["wilson"][0]["comment"] = BAD
-    doc["regression"]["ml"]["terms"][0]["extra"] = BAD
+    doc["regression"]["fit"]["terms"][0]["extra"] = BAD
     response = show(doc)
     assert response.status_code == 200 and "alert(1)" not in response.get_data(as_text=True)
 
 
 @pytest.mark.parametrize("where", [
     ("meta", "input_file"), ("meta", "date"), ("intervals", "wilson", 0, "type"), ("correlation", "spearman", "method"),
-    ("correlation", "spearman", "ci_method"), ("regression", "ml", "terms", 1, "name"),
-    ("regression", "ml", "status"), ("regression", "notes", 0), ("association", "table", 0, "type"),
+    ("correlation", "spearman", "ci_method"), ("regression", "fit", "terms", 1, "name"),
+    ("regression", "fit", "status"), ("regression", "notes", 0), ("association", "table", 0, "type"),
 ])
 def test_text_from_the_file_is_escaped(show, good_doc, where):
     doc = copy.deepcopy(good_doc)
@@ -381,7 +352,7 @@ def test_lists_are_capped(show, good_doc):
 
 # ---------- security headers and markup rules ----------
 
-@pytest.mark.parametrize("name", ["good_doc", "quasi_doc"])
+@pytest.mark.parametrize("name", ["good_doc"])
 def test_no_inline_style_or_script_no_event_handler_and_no_external_url(show, request, name):
     html = show(request.getfixturevalue(name)).get_data(as_text=True)
     for forbidden in ("<style", "<script", " style=", "javascript:", "http://", "https://", "<iframe",
@@ -498,23 +469,3 @@ def test_a_huge_integer_is_not_a_number_for_the_page(tmp_path):
     for formatter in (schema.format_number, schema.format_count, schema.format_percent, schema.format_p,
                       schema.format_ratio):
         assert formatter(huge) == "n/a"
-
-
-def test_the_shipped_real_data_file_says_the_log_odds_look_curved(tmp_path):
-    """The real R-squared is 0.56 (docs/statistics.md says the straight line is not well met); the page must say so."""
-    shipped = ROOT / "src/shubha/console/data/statistics.json"
-    if not shipped.exists():
-        pytest.skip("no shipped statistics file")
-    html = logged_in_client(make_app(tmp_path, shipped)).get("/statistics").get_data(as_text=True)
-    assert "look curved" in html and "consistent with a straight line" not in html
-
-
-def test_the_page_says_in_demo_mode_that_its_numbers_are_the_real_run(tmp_path, good_doc):
-    path = tmp_path / "statistics.json"
-    path.write_text(json.dumps(good_doc), encoding="utf-8")
-    app = make_app(tmp_path, path)
-    app.jinja_env.globals["demo_mode"] = True
-    html = logged_in_client(app).get("/statistics").get_data(as_text=True)
-    assert "Demo mode: the numbers on this page come from the real PaySim run" in html
-    app.jinja_env.globals["demo_mode"] = False
-    assert "Demo mode:" not in logged_in_client(app).get("/statistics").get_data(as_text=True)

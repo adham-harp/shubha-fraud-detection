@@ -1,59 +1,12 @@
-"""Tests for balancing, synthetic fraud, experiment tracking, thresholds and replay."""
+"""Tests for experiment tracking and replay."""
 
 import sqlite3
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
 import pytest
 
-from shubha.ai.balancing import LABEL, resample, smote
-from shubha.ai.thresholds import ClientThresholds, best_f1_threshold, confusion, cost_threshold
-from shubha.replay import replay, replay_by_step
-from shubha.tracking import best_run, load_runs, log_run
-
-
-def toy(n_fraud=20, n_legit=400):
-    rng = np.random.default_rng(0)
-    fraud = pd.DataFrame({"amount": rng.normal(500, 50, n_fraud), "type": "TRANSFER", LABEL: 1})
-    legit = pd.DataFrame({"amount": rng.normal(100, 30, n_legit), "type": "PAYMENT", LABEL: 0})
-    return pd.concat([fraud, legit], ignore_index=True)
-
-
-def test_balanced_is_half_fraud_and_keeps_all_fraud():
-    out = resample(toy(), "balanced")
-    assert out[LABEL].mean() == pytest.approx(0.5)
-    assert out[LABEL].sum() == 20
-
-
-def test_oversample_reaches_target_share():
-    out = resample(toy(), "oversample", fraud_share=0.5)
-    assert out[LABEL].mean() == pytest.approx(0.5, abs=0.01)
-
-
-def test_synthetic_rows_lie_between_real_fraud_rows():
-    df = toy()
-    df["step"] = np.arange(len(df)) % 24 + 1
-    out = resample(df, "synthetic", fraud_share=0.5)
-    real = df[df[LABEL] == 1]
-    new = out[out[LABEL] == 1]
-    assert len(new) > len(real)
-    assert new["amount"].min() >= real["amount"].min() - 1e-9
-    assert new["amount"].max() <= real["amount"].max() + 1e-9
-    assert set(new["type"]) == {"TRANSFER"}              # text copied from real fraud rows
-    assert pd.api.types.is_integer_dtype(new["step"])    # whole hours stay whole
-
-
-def test_smote_is_repeatable_and_validates_input():
-    X = np.arange(20, dtype=float).reshape(10, 2)
-    assert np.allclose(smote(X, 5, seed=1), smote(X, 5, seed=1))
-    with pytest.raises(ValueError):
-        smote(X[:1], 3)
-
-
-def test_resample_rejects_unknown_strategy():
-    with pytest.raises(ValueError):
-        resample(toy(), "magic")
+from shubha.replay import replay
+from shubha.tracking import load_runs, log_run
 
 
 def test_tracking_roundtrip_and_best(tmp_path):
@@ -63,36 +16,8 @@ def test_tracking_roundtrip_and_best(tmp_path):
     log_run("b", {"strategy": "balanced"}, {"f1": 0.7}, path, model_version="nb-v1")
     runs = load_runs(path)
     assert [r["name"] for r in runs] == ["a", "b"]
-    assert best_run("f1", path)["name"] == "b"
     with pytest.raises(ValueError):
         log_run("", {}, {}, path)
-
-
-def test_confusion_and_best_f1():
-    y = [1, 1, 0, 0]
-    p = [0.9, 0.6, 0.4, 0.1]
-    assert confusion(y, p, 0.5) == (2, 0, 0, 2)
-    assert best_f1_threshold(y, p) == 0.6
-    with pytest.raises(ValueError):
-        best_f1_threshold([], [])
-
-
-def test_cost_threshold_moves_with_costs():
-    y = [1, 1, 0, 0, 0, 0]
-    p = [0.9, 0.3, 0.35, 0.2, 0.1, 0.05]
-    cheap_miss = cost_threshold(y, p, cost_missed_fraud=1, cost_false_alert=10)
-    dear_miss = cost_threshold(y, p, cost_missed_fraud=100, cost_false_alert=1)
-    assert dear_miss < cheap_miss
-
-
-def test_client_thresholds_default_override_save_load(tmp_path):
-    t = ClientThresholds(0.5, {"bank_a": 0.2})
-    assert t.get("bank_a") == 0.2 and t.get("other") == 0.5
-    t.set("other", 0.8)
-    t.save(tmp_path / "t.json")
-    assert ClientThresholds.load(tmp_path / "t.json").get("other") == 0.8
-    with pytest.raises(ValueError):
-        t.set("x", 1.5)
 
 
 def test_replay_in_step_order(tmp_path):
@@ -108,7 +33,6 @@ def test_replay_in_step_order(tmp_path):
     conn.commit()
     conn.close()
     assert [t["step"] for t in replay(db)] == [1, 2, 2, 3]
-    assert [(s, len(b)) for s, b in replay_by_step(db)] == [(1, 1), (2, 2), (3, 1)]
     assert [t["step"] for t in replay(db, 2, 2)] == [2, 2]
 
 
@@ -167,7 +91,6 @@ def test_replay_stops_at_the_console_range_by_default(tmp_path):
     db = _replay_db(tmp_path, [1, 240, 241, 720])
     assert CONSOLE_LAST_STEP == 240
     assert [t["step"] for t in replay(db)] == [1, 240]
-    assert [step for step, _ in replay_by_step(db)] == [1, 240]
 
 
 def test_replay_of_a_missing_database_fails_and_creates_nothing(tmp_path):

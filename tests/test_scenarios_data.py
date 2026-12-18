@@ -9,7 +9,7 @@ import pytest
 
 from shubha.db import load
 from shubha.db.load import load_csv
-from shubha.replay import CONSOLE_LAST_STEP, replay, replay_by_step
+from shubha.replay import CONSOLE_LAST_STEP, replay
 
 COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
            "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud"]
@@ -207,11 +207,6 @@ def test_replay_refuses_a_start_after_the_end(db_path, start, end):
         list(replay(db_path, start, end))
 
 
-def test_replay_by_step_also_refuses_a_start_after_the_end(db_path):
-    with pytest.raises(ValueError):
-        list(replay_by_step(db_path, 9, 2))
-
-
 def test_replay_start_and_end_are_both_inclusive(db_path):
     assert {t["step"] for t in replay(db_path, 2, 3)} == {2, 3}
     assert [t["step"] for t in replay(db_path, 3, 3)] == [3, 3]
@@ -220,18 +215,6 @@ def test_replay_start_and_end_are_both_inclusive(db_path):
 def test_replay_of_an_empty_range_is_empty(db_path):
     assert list(replay(db_path, 100, 200)) == []
     assert list(replay(db_path, 0, 0)) == []
-
-
-def test_replay_by_step_groups_each_hour_in_order(db_path):
-    groups = list(replay_by_step(db_path))
-    assert [step for step, _ in groups] == [1, 2, 3, 240]
-    assert [len(batch) for _, batch in groups] == [3, 1, 2, 1]
-    for step, batch in groups:
-        assert all(t["step"] == step for t in batch)
-
-
-def test_replay_by_step_on_an_empty_range_yields_nothing(db_path):
-    assert list(replay_by_step(db_path, 500, 600)) == []
 
 
 def test_replay_rows_have_the_type_name_and_the_stored_numbers(db_path):
@@ -244,7 +227,6 @@ def test_replay_rows_have_the_type_name_and_the_stored_numbers(db_path):
 def test_replay_changes_nothing_in_the_database(db_path):
     before = db_path.read_bytes()
     list(replay(db_path, 1, 720))
-    list(replay_by_step(db_path, 1, 720))
     assert db_path.read_bytes() == before
     assert sorted(p.name for p in db_path.parent.iterdir() if p.name.startswith("tiny.db")) == ["tiny.db"]
 

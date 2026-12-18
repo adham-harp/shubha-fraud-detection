@@ -1,4 +1,3 @@
-import hashlib
 import subprocess
 from pathlib import Path
 
@@ -10,7 +9,6 @@ from shubha.ai.features_v3 import FEATURE_NAMES_V3, extract_features_v3
 from shubha.ai.naive_bayes import NaiveBayes
 
 ROOT = Path(__file__).resolve().parents[1]
-NB_V3_SHA256 = "595af56f9118553b9027e2b9227265b99756bac9b9b290b85fbbd830c5026eb9"
 
 ROW = {"step": 1, "type": "TRANSFER", "amount_vs_avg": 2.0, "sender_account_age_days": 10,
        "recipient_account_age_days": 400, "new_device": 1, "location_change": "foreign", "tx_count_1h": 3,
@@ -62,10 +60,11 @@ def test_balance_columns_are_ignored():
     assert extract_features_v3(with_balance) == extract_features_v3(ROW)
 
 
-def test_registry_keeps_old_sets():
-    assert get_extractor("v1") and get_extractor("v2") and get_extractor("v3") is extract_features_v3
-    with pytest.raises(ValueError):
-        get_extractor("v9")
+def test_registry_has_only_the_sim_set():
+    assert get_extractor("v3") is extract_features_v3
+    for other in ("v1", "v2", "v9"):
+        with pytest.raises(ValueError):
+            get_extractor(other)
 
 
 def test_v3_model_round_trips_and_records_feature_set(tmp_path):
@@ -89,11 +88,7 @@ def test_explain_words_every_v3_value():
     reasons = explain_reasons(model, extract_features_v3(ROW))
     assert reasons and all(r.startswith("The ") for r in reasons)
     assert describe_feature(4, "yes", "v3") == "The sender used a device never seen on this account."
-    assert describe_feature(0, "TRANSFER", "v1") == "The transaction is a TRANSFER to another account."
-
-
-def test_nb_v3_model_file_is_unchanged():
-    assert hashlib.sha256((ROOT / "models" / "nb_v3.json").read_bytes()).hexdigest() == NB_V3_SHA256
+    assert describe_feature(0, "TRANSFER", "v3") == "The transaction is a TRANSFER to another account."
 
 
 def test_data_files_are_not_tracked_by_git():

@@ -1,14 +1,14 @@
 classDiagram
     direction TB
-    class Cleaning {
-        <<module cleaning.py>>
-        +clean(df) DataFrame
+    class Generator {
+        <<module sim/generator.py>>
+        +generate(rows, seed) DataFrame
     }
-    class Sampling {
-        <<module sampling.py>>
+    class Prepare {
+        <<module sim/prepare.py>>
+        +check_and_clean(df)
         +stratified_split(df, test_fraction, seed)
-        +undersample(pool, n_legit, seed)
-        +build_sample(df, n_legit, test_fraction, seed)
+        +prepare(df) train, test, console, held-out
     }
     class DatabaseLoader {
         <<module db/load.py>>
@@ -32,10 +32,9 @@ classDiagram
         +apply_rules(transaction)
     }
     class FeatureSets {
-        <<module ai/feature_sets.py>>
+        <<module ai/feature_sets.py, features_v3.py>>
         +extractor_for(model)
-        +extract_features(tx) v1
-        +extract_features_v2(tx) v2
+        +extract_features_v3(tx) 13 categories
     }
     class Explain {
         <<module ai/explain.py>>
@@ -64,7 +63,8 @@ classDiagram
     class PageModules {
         <<console pages>>
         +/dashboard
-        +/threshold
+        +/review
+        +/about
         +/statistics
         +/try
     }
@@ -80,8 +80,8 @@ classDiagram
         fraud_labels
         predictions_log
     }
-    Cleaning --> Sampling : clean.csv
-    Sampling --> DatabaseLoader : sample CSV
+    Generator --> Prepare : shubha_sim.csv
+    Prepare --> DatabaseLoader : console_range.csv
     DatabaseLoader --> SQLiteDatabase : fills
     ScoringModel --> NaiveBayes : uses
     ScoringModel --> Rules : uses

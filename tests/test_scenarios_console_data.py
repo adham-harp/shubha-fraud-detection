@@ -43,7 +43,8 @@ SKIPPED = "skipped (already scored with this model version)"
 # ---------------------------------------------------------------- helpers
 
 def make_rows(steps, per_step=2, fraud_every=7):
-    """Rows for the given steps (22 Shubha-Sim columns): all six types; takeover-like fraud only in TRANSFER / CASH_OUT."""
+    """Rows for the given steps (22 Shubha-Sim columns): all six types;
+    takeover-like fraud only in TRANSFER / CASH_OUT."""
     rows, n = [], 0
     for step in steps:
         for k in range(per_step):

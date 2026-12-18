@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}">
 </head>
 <body class="{% block bodyclass %}app{% endblock %}">
-{% if demo_mode %}<div class="demo-banner" role="status">DEMO DATA - not PaySim</div>{% endif %}
+{% if demo_mode %}<div class="demo-banner" role="status">DEMO DATA - invented rows</div>{% endif %}
 {% block shell %}
 <a class="skip-link" href="#content">Skip to the content</a>
 <div class="shell{% if not session.get('user') %} bare{% endif %}">

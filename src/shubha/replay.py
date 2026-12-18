@@ -31,16 +31,3 @@ def replay(db_path, start_step: int = 1, end_step: int = CONSOLE_LAST_STEP):
             yield dict(row)
     finally:
         conn.close()
-
-
-def replay_by_step(db_path, start_step: int = 1, end_step: int = CONSOLE_LAST_STEP):
-    """Yield (step, [transactions of that hour]) so a console can refresh once per simulated hour."""
-    current, batch = None, []
-    for tx in replay(db_path, start_step, end_step):
-        if current is not None and tx["step"] != current:
-            yield current, batch
-            batch = []
-        current = tx["step"]
-        batch.append(tx)
-    if batch:
-        yield current, batch

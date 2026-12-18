@@ -1,10 +1,10 @@
 """A tiny experiment log: one JSON line per training/evaluation run (no extra libraries).
 
-Every run records WHEN it happened, WHAT it was (name, parameters such as the balancing
-strategy, the seed, the threshold) and HOW it did (metrics). Because the file only grows,
+Every run records WHEN it happened, WHAT it was (name, parameters such as the feature set,
+the seed, the threshold) and HOW it did (metrics). Because the file only grows,
 any result in a report can be traced back to the run that produced it.
 
-    log_run("nb-balanced", {"strategy": "balanced", "seed": 42}, {"recall": 0.97})
+    log_run("nb-example", {"seed": 42}, {"recall": 0.97})
     for run in load_runs(): print(run["name"], run["metrics"])
 """
 
@@ -41,12 +41,6 @@ def load_runs(path=DEFAULT_PATH) -> list:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def best_run(metric: str, path=DEFAULT_PATH):
-    """Return the run with the highest value of `metric`, or None if no run has it."""
-    runs = [r for r in load_runs(path) if metric in r["metrics"]]
-    return max(runs, key=lambda r: r["metrics"][metric]) if runs else None
-
-
 PERCENT_KEYS = ("precision", "recall", "f1", "fit_fraud_share", "train_fraud_share")
 
 
@@ -69,7 +63,7 @@ def runs_table(path=DEFAULT_PATH, prefix: str = "", columns=()) -> str:
     """Return a Markdown table of the logged runs whose name starts with `prefix`, in log order.
 
     columns: list of (header, 'params.key' | 'metrics.key' | top-level key such as 'model_version').
-    Used to write docs/experiments.md straight from experiments/runs.jsonl (no numbers typed by hand).
+    Builds a markdown table straight from experiments/runs.jsonl (no numbers typed by hand).
     """
     runs = [r for r in load_runs(path) if r["name"].startswith(prefix)]
     if not runs:

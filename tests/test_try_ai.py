@@ -1,6 +1,5 @@
 """Tests for the console's "Try the AI" page (FR7): login, CSRF, strict number parsing, the request the page
 sends, every kind of API trouble, Post/Redirect/Get, the examples, and a run through the REAL model and API."""
-from decimal import Decimal
 import json
 import re
 import socket
@@ -25,9 +24,13 @@ HOSTILE = "<script>alert(1)</script>\"'&"
 LEAK = "LEAK-FROM-THE-API-9f3"
 FIXED = try_ai.API_MESSAGES
 GOOD_ANSWER = {"prediction_id": 7, "probability": 0.875, "verdict": "FRAUD", "model_version": "nb-stub",
-               "reasons": ["Rule: The sender moved 99% to 100% of their balance in a transfer or cash-out.",
-                           "Model: The transaction is a TRANSFER to another account."]}
-VALID = {"type": "TRANSFER", "amount": "100", "sender_before": "500", "receiver_before": "0"}
+               "reasons": ["Rule: The sender used a new device from another city or country, "
+                       "after failed sign-in attempts.",
+                           "Model: The sender used a new device."]}
+VALID = {"type": "TRANSFER", "hour": "10", "amount": "100", "amount_vs_avg": "2.5", "new_device": "1",
+         "location_change": "other_city", "tx_count_1h": "1", "new_recipient": "1", "recipient_reports": "0",
+         "failed_logins_24h": "1", "sender_account_age_days": "200", "recipient_account_age_days": "40",
+         "channel": "ussd", "kyc_level": "basic"}
 
 
 # ---------------------------------------------------------------- a stub of the scoring API
@@ -127,10 +130,14 @@ def test_a_login_redirect_does_not_reveal_the_form(db, stub):
 def test_get_shows_an_empty_form_with_plain_words(client):
     page = text_of(client.get("/try"))
     assert 'name="csrf_token"' in page and "Check this payment" in page
-    for label in ("What kind of payment is it?", "How much money is moved?", "How much did the sender have before?",
-                  "How much did the receiver have before?"):
+    for label in ("What kind of payment is it?", "How much money is moved?", "At what hour of the day?",
+                  "How many times bigger is it than this customer usually pays?", "Is it a new device?",
+                  "Where is the customer?", "How many transactions did the sender make in the last hour?",
+                  "Is the recipient new to the sender?", "How many fraud reports exist against the recipient?",
+                  "How many failed sign-ins in the last 24 hours?", "How old is the sender account, in days?",
+                  "How old is the recipient account, in days?", "How was it sent?", "How was the sender identified?"):
         assert label in page
-    assert "the model itself does not use this number" in page
+    assert "balance" not in page.lower()
     assert 'id="result-title"' not in page
 
 
@@ -229,14 +236,13 @@ def test_parse_number_refuses_non_text(value):
     assert try_ai.parse_number(value) is None
 
 
-@pytest.mark.parametrize("field", ["amount", "sender_before", "receiver_before"])
 @pytest.mark.parametrize("text", [t for t in GOOD_NUMBERS if t.strip(" ") not in ("0",)])
-def test_good_numbers_reach_the_api(client, stub, field, text):
-    response = submit(client, **{field: text})
+def test_good_numbers_reach_the_api(client, stub, text):
+    response = submit(client, amount=text)
     assert response.status_code == 302 and len(stub.requests) == 1
 
 
-@pytest.mark.parametrize("field", ["amount", "sender_before", "receiver_before"])
+@pytest.mark.parametrize("field", ["amount", "amount_vs_avg"])
 @pytest.mark.parametrize("text", BAD_NUMBERS)
 def test_bad_numbers_get_one_fixed_sentence_and_nothing_is_sent(client, stub, field, text):
     response = submit(client, **{field: text})
@@ -249,18 +255,38 @@ def test_bad_numbers_get_one_fixed_sentence_and_nothing_is_sent(client, stub, fi
 
 
 @pytest.mark.parametrize("text", ["0", "0.0", "0.00", "000"])
-def test_an_amount_of_zero_is_refused_but_a_zero_balance_is_fine(client, stub, text):
+def test_an_amount_of_zero_is_refused_but_a_usual_ratio_of_zero_is_fine(client, stub, text):
     assert submit(client, amount=text).status_code == 400
     assert stub.requests == []
-    assert submit(client, sender_before=text).status_code == 302
-    assert submit(client, receiver_before=text).status_code == 302
+    assert submit(client, amount_vs_avg=text).status_code == 302
+    assert len(stub.requests) == 1
+
+
+def test_the_bounds_are_exact(client, stub):
+    assert submit(client, amount="10000000000.00").status_code == 302
+    assert submit(client, amount="10000000000.01").status_code == 400
+    assert submit(client, amount_vs_avg="1000").status_code == 302
+    assert submit(client, amount_vs_avg="1000.01").status_code == 400
     assert len(stub.requests) == 2
 
 
-def test_the_bound_is_exact(client, stub):
-    assert submit(client, amount="10000000000.00").status_code == 302
-    assert submit(client, amount="10000000000.01").status_code == 400
+@pytest.mark.parametrize("field, limit", [("hour", 23), ("tx_count_1h", 10_000), ("recipient_reports", 10_000),
+                                          ("failed_logins_24h", 10_000), ("sender_account_age_days", 100_000),
+                                          ("recipient_account_age_days", 100_000)])
+def test_whole_number_fields_have_exact_bounds(client, stub, field, limit):
+    assert submit(client, **{field: str(limit)}).status_code == 302
+    for bad in (str(limit + 1), "-1", "1.5", "1e2", "", " ", "abc", "\u0663", "1,0", HOSTILE, "9" * 30):
+        response = submit(client, **{field: bad})
+        assert response.status_code == 400 and HOSTILE not in text_of(response)
     assert len(stub.requests) == 1
+
+
+@pytest.mark.parametrize("field", ["new_device", "new_recipient", "location_change", "channel", "kyc_level"])
+@pytest.mark.parametrize("bad", ["", "2", "yes", "app ", "FOREIGN", "x" * 3000, HOSTILE])
+def test_a_choice_outside_the_list_is_refused(client, stub, field, bad):
+    response = submit(client, **{field: bad})
+    assert response.status_code == 400 and stub.requests == [] and try_ai.CHOICE_ERROR in text_of(response)
+    assert HOSTILE not in text_of(response)
 
 
 @pytest.mark.parametrize("kind", ["", "payment", "Transfer", "TRANSFER ", " TRANSFER", "TRANSFER\n", "ATM", "WIRE",
@@ -269,27 +295,27 @@ def test_a_bad_type_is_refused_with_a_fixed_sentence(client, stub, kind):
     response = submit(client, type=kind)
     page = text_of(response)
     assert response.status_code == 400 and stub.requests == []
-    assert try_ai.TYPE_ERROR in page and HOSTILE not in page and "x" * 100 not in page
+    assert try_ai.FIELD_ERRORS["type"] in page and HOSTILE not in page and "x" * 100 not in page
 
 
-@pytest.mark.parametrize("field", ["type", "amount", "sender_before", "receiver_before"])
+@pytest.mark.parametrize("field", try_ai.FIELDS)
 def test_a_missing_field_is_refused(client, stub, field):
     response = submit(client, **{field: None})
     assert response.status_code == 400 and stub.requests == []
-    assert try_ai.FIELD_ERRORS[field] in text_of(response).replace("&#39;", "'")
+    assert text_of(response).count('class="field-error"') == 1
 
 
 def test_several_bad_fields_each_get_their_own_sentence(client, stub):
-    page = text_of(submit(client, type="x", amount="-1", sender_before="nan", receiver_before=""))
+    page = text_of(submit(client, type="x", amount="-1", amount_vs_avg="nan", hour="99"))
     assert page.count('class="field-error"') == 4 and stub.requests == []
 
 
 def test_valid_fields_come_back_normalised_when_another_field_is_bad(client):
-    page = text_of(submit(client, amount="7.5", sender_before="bad"))
+    page = text_of(submit(client, amount="7.5", hour="bad"))
     assert 'value="7.50"' in page and 'value="bad"' not in page
 
 
-@pytest.mark.parametrize("field", ["type", "amount", "sender_before", "receiver_before"])
+@pytest.mark.parametrize("field", try_ai.FIELDS)
 def test_a_repeated_field_is_refused(client, stub, field):
     data = {"csrf_token": token(client, "/try"), **VALID, field: [VALID[field], VALID[field]]}
     assert client.post("/try", data=data).status_code == 400
@@ -301,41 +327,26 @@ def test_extra_fields_are_ignored_and_never_forwarded(client, stub):
                       newbalanceOrig="123", oldbalanceOrg="1", extra="1")
     assert response.status_code == 302
     sent = stub.requests[0]["body"]
-    assert "transaction_id" not in sent and sent["step"] == 1 and "oldbalanceOrg" not in sent
+    assert "transaction_id" not in sent and sent["step"] == 11 and "oldbalanceOrg" not in sent
     assert "nameOrig" not in sent and "isFraud" not in sent and "extra" not in sent
 
 
 # ---------------------------------------------------------------- the request the page sends
 
 def test_the_request_is_exactly_what_the_page_promises(client, stub):
-    submit(client, type="CASH_OUT", amount="120.5", sender_before="1000", receiver_before="3")
+    submit(client, type="CASH_OUT", hour="0", amount="120.5")
     request = stub.requests[0]
     assert request["path"] == "/score" and request["auth"] == "Bearer " + KEY
-    assert request["body"] == {"step": 1, "type": "CASH_OUT", "amount": 120.5, **try_ai.EVERYDAY_FEATURES}
+    assert request["body"] == {"step": 1, "type": "CASH_OUT", "amount": 120.5, "amount_vs_avg": 2.5, "new_device": 1,
+                               "location_change": "other_city", "tx_count_1h": 1, "new_recipient": 1,
+                               "recipient_reports": 0, "failed_logins_24h": 1, "sender_account_age_days": 200,
+                               "recipient_account_age_days": 40, "channel": "ussd", "kyc_level": "basic"}
+    assert validate(request["body"])[1] is None
 
 
 def test_the_key_never_reaches_the_browser(client):
     page = text_of(submit(client, follow=True))
     assert KEY not in page
-
-
-@pytest.mark.parametrize("amount, before, after", [
-    ("100", "500", 400.0), ("500", "500", 0.0), ("501", "500", 0.0), ("10000000000", "1", 0.0),
-    ("0.1", "0.3", 0.2), ("0.01", "0.02", 0.01), ("33.33", "100", 66.67), ("1", "0", 0.0),
-])
-def test_sender_balance_after_is_max_before_minus_amount_or_zero(amount, before, after):
-    # the balance is shown on the result page only (the request no longer carries it, see try_ai.EVERYDAY_FEATURES)
-    assert float(try_ai.sender_balance_after(Decimal(amount), Decimal(before))) == after
-
-
-def test_sender_balance_after_is_shown_on_the_result(client):
-    page = text_of(submit(client, amount="100", sender_before="1500.5", follow=True))
-    assert "Sender balance after" in page and "1,400.50" in page
-
-
-def test_sender_balance_after_is_zero_when_the_amount_is_larger(client):
-    page = text_of(submit(client, amount="900", sender_before="500", follow=True))
-    assert re.search(r"Sender balance after</span>\s*0\.00", page)
 
 
 def test_the_console_type_list_equals_the_apis():
@@ -349,17 +360,12 @@ def test_the_page_offers_exactly_the_five_types(client):
 
 
 @pytest.mark.parametrize("kind", ALLOWED_TYPES)
-def test_the_placeholders_pass_the_real_api_validation(kind):
-    from decimal import Decimal
-    body = try_ai.api_body({"type": kind, "amount": Decimal("10.00"), "sender_before": Decimal("5.00"),
-                            "receiver_before": Decimal("0.00")})
-    clean, error = validate(body)
-    assert error is None and clean["step"] == 1 and "transaction_id" not in clean
-
-
-@pytest.mark.parametrize("name", [try_ai.PLACEHOLDER_SENDER, try_ai.PLACEHOLDER_RECEIVER])
-def test_the_placeholder_names_are_short_and_say_where_they_come_from(name):
-    assert 0 < len(name) <= 100 and name.startswith("TRY_PAGE")
+def test_every_type_and_both_examples_pass_the_real_api_validation(kind):
+    for values in [{**VALID, "type": kind}, *[{**e, "type": kind} for e in try_ai.EXAMPLES.values()]]:
+        parsed, errors = try_ai.read_form(values)
+        assert errors == {}
+        clean, error = validate(try_ai.api_body(parsed))
+        assert error is None and "transaction_id" not in clean
 
 
 # ---------------------------------------------------------------- results and Post/Redirect/Get
@@ -382,18 +388,18 @@ def test_a_refresh_after_the_redirect_never_submits_again(client, stub):
 
 
 def test_the_form_is_filled_again_after_a_result(client):
-    page = text_of(submit(client, type="BILL_PAY", amount="12.3", sender_before="45", receiver_before="6", follow=True))
-    assert 'value="12.30"' in page and 'value="45.00"' in page and 'value="6.00"' in page
-    assert re.search(r'<option value="BILL_PAY" selected>', page)
+    page = text_of(submit(client, type="BILL_PAY", amount="12.3", hour="7", new_device="0", follow=True))
+    assert 'value="12.30"' in page and 'name="hour"' in page and 'value="7"' in page
+    assert re.search(r'<option value="BILL_PAY" selected>', page) and re.search(r'<option value="0" selected>', page)
 
 
 def test_the_result_card_has_everything_the_analyst_needs(client):
     page = text_of(submit(client, follow=True))
     assert "FRAUD" in page and "Flagged as possible fraud" in page
     assert "87.5%" in page
-    assert "inflated" in page and "PaySim is synthetic" in page
-    assert "A screening rule fired: The sender moved 99% to 100% of their balance in a transfer or cash-out." in page
-    assert "The model noticed: The transaction is a TRANSFER to another account." in page
+    assert "ranking aid" in page and "synthetic" in page
+    assert "A screening rule fired: The sender used a new device from another city or country" in page
+    assert "The model noticed: The sender used a new device." in page
     assert "Rule:" not in page and "Model:" not in page
     assert "Model version" in page and "nb-stub" in page
     assert "never blocks a payment" in page
@@ -464,15 +470,16 @@ def test_every_submit_calls_the_api_once(client, stub):
 def test_the_examples_only_prefill_the_form(client, stub):
     for name, values in try_ai.EXAMPLES.items():
         page = text_of(client.get(f"/try?example={name}"))
-        assert f'value="{values["amount"]}"' in page and f'value="{values["sender_before"]}"' in page
+        assert f'value="{values["amount"]}"' in page and f'value="{values["amount_vs_avg"]}"' in page
         assert re.search(rf'<option value="{values["type"]}" selected>', page)
+        assert re.search(rf'<option value="{values["location_change"]}" selected>', page)
         assert 'id="result-title"' not in page
     assert stub.requests == []
 
 
 def test_the_examples_are_links_on_the_page(client):
     page = text_of(client.get("/try"))
-    assert "/try?example=normal" in page and "/try?example=emptying" in page
+    assert "/try?example=normal" in page and "/try?example=takeover" in page
 
 
 def test_the_examples_are_valid_input(client, stub):
@@ -482,8 +489,8 @@ def test_the_examples_are_valid_input(client, stub):
     assert len(stub.requests) == 2
 
 
-@pytest.mark.parametrize("value", ["", "NORMAL", "Normal", "normal ", "other", "../x", HOSTILE, "normal,emptying",
-                                   "1", "x" * 3000, "emptying\n"])
+@pytest.mark.parametrize("value", ["", "NORMAL", "Normal", "normal ", "other", "../x", HOSTILE, "normal,takeover",
+                                   "1", "x" * 3000, "takeover\n"])
 def test_an_unknown_example_is_a_400_and_never_echoed(client, stub, value):
     response = client.get("/try", query_string={"example": value})
     page = text_of(response)
@@ -492,12 +499,12 @@ def test_an_unknown_example_is_a_400_and_never_echoed(client, stub, value):
 
 
 def test_two_example_values_are_a_400(client):
-    assert client.get("/try?example=normal&example=emptying").status_code == 400
+    assert client.get("/try?example=normal&example=takeover").status_code == 400
 
 
 def test_an_example_on_a_post_is_ignored(client, stub):
     t = token(client, "/try")
-    client.post("/try?example=emptying", data={**VALID, "csrf_token": t})
+    client.post("/try?example=takeover", data={**VALID, "csrf_token": t})
     assert stub.requests[0]["body"]["type"] == "TRANSFER" and stub.requests[0]["body"]["amount"] == 100.0
 
 
@@ -636,10 +643,9 @@ def test_real_api_everyday_payment_is_not_fraud(real):
     assert last[3] == "NOT_FRAUD" and last[1] is None and last[2] == "nb-v4"
 
 
-@pytest.mark.xfail(strict=True, reason="stage 4: the Try page still sends only type and amount (everyday features)")
-def test_real_api_emptying_transfer_is_fraud_with_a_rule_and_a_model_reason(real):
+def test_real_api_takeover_example_is_fraud_with_a_rule_and_a_model_reason(real):
     c, path = real
-    page = text_of(submit(c, follow=True, **try_ai.EXAMPLES["emptying"]))
+    page = text_of(submit(c, follow=True, **try_ai.EXAMPLES["takeover"]))
     assert "Flagged as possible fraud (FRAUD)" in page
     assert "A screening rule fired:" in page and "The model noticed:" in page
     row = logged(path)[-1]
@@ -648,14 +654,15 @@ def test_real_api_emptying_transfer_is_fraud_with_a_rule_and_a_model_reason(real
     assert any(r.startswith("Rule: ") for r in reasons) and any(r.startswith("Model: ") for r in reasons)
 
 
-@pytest.mark.xfail(strict=True, reason="stage 4: the Try page still sends only type and amount (everyday features)")
 def test_real_api_the_examples_can_be_submitted_exactly_as_prefilled(real):
     c, path = real
     for name in try_ai.EXAMPLES:
         html = text_of(c.get(f"/try?example={name}"))
-        values = dict(re.findall(r'name="(amount|sender_before|receiver_before)"[^>]*value="([^"]*)"', html))
-        kind = re.search(r'<option value="([A-Z_]+)" selected>', html).group(1)
-        assert submit(c, type=kind, **values).status_code == 302
+        values = dict(re.findall(r'name="([a-z_0-9]+)"[^>]*value="([^"]*)"', html))
+        values.pop("csrf_token")
+        for name, block in re.findall(r'<select id="([a-z_0-9]+)".*?>(.*?)</select>', html, re.S):
+            values[name] = re.search(r'<option value="([^"]+)" selected>', block).group(1)
+        assert submit(c, **values).status_code == 302
     assert [r[3] for r in logged(path)[-2:]] == ["NOT_FRAUD", "FRAUD"]
 
 
@@ -669,7 +676,7 @@ def test_real_api_accepts_every_type(real, kind):
 
 def test_real_api_a_try_check_is_logged_without_a_transaction_link(real):
     c, path = real
-    submit(c, type="TRANSFER", amount="999", sender_before="999")
+    submit(c, type="TRANSFER", amount="999")
     row = logged(path)[-1]
     assert row[1] is None and row[2] == "nb-v4"
 
@@ -687,7 +694,7 @@ def test_a_try_check_changes_neither_the_queue_nor_the_dashboard(real):
     queue_before = re.sub(r'value="[^"]+"', "", queue_page(c))
     threshold_before = re.sub(r'value="[^"]+"', "", threshold_page(c))
     count_before = re.search(r"\d+ open alerts?", queue_before).group(0)
-    for values in (try_ai.EXAMPLES["emptying"], try_ai.EXAMPLES["normal"]):
+    for values in (try_ai.EXAMPLES["takeover"], try_ai.EXAMPLES["normal"]):
         submit(c, **values)
     queue_after = re.sub(r'value="[^"]+"', "", queue_page(c))
     assert re.search(r"\d+ open alerts?", queue_after).group(0) == count_before
@@ -701,7 +708,7 @@ def test_a_try_check_never_touches_stored_rows_or_decisions(real):
         before = [conn.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall()
                   for t in ("transactions", "fraud_labels", "accounts")]
         decisions = conn.execute("SELECT prediction_id, analyst_decision FROM predictions_log").fetchall()
-    submit(c, **try_ai.EXAMPLES["emptying"])
+    submit(c, **try_ai.EXAMPLES["takeover"])
     with closing(sqlite3.connect(path)) as conn:
         after = [conn.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall()
                  for t in ("transactions", "fraud_labels", "accounts")]

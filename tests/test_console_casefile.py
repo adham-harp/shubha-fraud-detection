@@ -322,41 +322,54 @@ def test_a_transfer_from_an_account_to_itself_does_not_count_as_its_own_history(
 def test_the_page_note_says_what_the_measurements_support_and_no_unmeasured_numbers(tmp_path):
     _, client = make(tmp_path)
     html = get(client, "/alerts/1")
-    assert "most sending accounts appear once, while receiving accounts repeat much more often" in text_of(html)
+    assert "Shubha-Sim is synthetic" in text_of(html) and "ranking aid" in text_of(html)
     assert "almost never" not in html and "99,624" not in html and "650,000" not in html
     source = (ROOT / "src" / "shubha" / "console" / "casefile.py").read_text(encoding="utf-8")
     assert "99,624" not in source and "650,000" not in source and "almost never" not in source
 
 
-# ---------------------------------------------------------------- balances
+# ---------------------------------------------------------------- the signs of the transaction
 
-def test_the_balance_bars_are_drawn_to_the_larger_balance(tmp_path):
+def test_the_signs_are_shown_in_plain_words_and_no_balance_is(tmp_path):
     path, client = make(tmp_path)
-    update(path, "UPDATE transactions SET old_balance_orig = 200, new_balance_orig = 50, "
-                 "old_balance_dest = 0, new_balance_dest = 150")
+    update(path, "UPDATE transactions SET old_balance_orig = 200, new_balance_orig = 50")
     html = get(client, "/alerts/1")
-    senders = re.findall(r'class="bbar (before|after)" x="0" y="\d+" width="([^"]+)"', html)
-    assert senders == [("before", "100.00"), ("after", "25.00"), ("before", "0.00"), ("after", "100.00")]
-    assert "balance before 200.00 and after 50.00" in html and "balance before 0.00 and after 150.00" in html
+    section = re.search(r'<section aria-labelledby="signs-title">(.*?)</section>', html, re.S).group(1)
+    for words in ("New device, never used on this account", "Abroad", "3 transactions by the sender in the last hour",
+                  "3.1 times the customer&#39;s usual amount for this type", "New recipient, never paid before",
+                  "3 earlier fraud reports against the recipient", "12 days old",
+                  "2 failed sign-ins in the last 24 hours",
+                  "300 days old", "Mobile app", "Basic identity check", "Hour 03:00 (step 100)"):
+        assert words in section, words
+    assert section.count("(unusual)") == 8
+    assert "balance" not in html.lower() and "200.00" not in html and "emptied" not in html
 
 
-@pytest.mark.parametrize("before, after", [(0, 0), (-5.0, -1.0), (1e999, 5.0), (5.0, -1e999), (1e300, 1e-300)])
-def test_odd_balances_never_give_a_non_finite_number(tmp_path, before, after):
+def test_a_transaction_without_features_says_not_recorded(tmp_path):
     path, client = make(tmp_path)
-    update(path, "UPDATE transactions SET old_balance_orig = ?, new_balance_orig = ?, old_balance_dest = ?, "
-                 "new_balance_dest = ?", (before, after, after, before))
+    update(path, "UPDATE transactions SET new_device = NULL, location_change = NULL, tx_count_1h = NULL, "
+                 "amount_vs_avg = NULL, channel = NULL, recipient_reports = NULL")
     html = get(client, "/alerts/1")
-    for width in re.findall(r'class="bbar (?:before|after)"[^>]*width="([^"]+)"', html):
-        assert 0 <= float(width) <= 100 and math.isfinite(float(width))
-    assert not re.search(r"\b(inf|nan)\b", text_of(html), re.I)
+    assert html.count("Not recorded") >= 6 and "None" not in text_of(html) and "nan" not in text_of(html).lower()
 
 
-def test_balance_bars_unit_cases():
-    assert casefile.balance_bars(0, 0) == {"before": "0.00", "after": "0.00"}
-    assert casefile.balance_bars(100, 0) == {"before": "100.00", "after": "0.00"}
-    assert casefile.balance_bars(50, 100) == {"before": "50.00", "after": "100.00"}
-    assert casefile.balance_bars(None, float("nan")) == {"before": "0.00", "after": "0.00"}
-    assert casefile.balance_bars(float("inf"), 3) == {"before": "0.00", "after": "100.00"}
+def test_describe_features_marks_only_the_typical_fraud_signs():
+    quiet = queries.describe_features({"new_device": 0, "location_change": "same_city", "tx_count_1h": 1,
+                                       "amount_vs_avg": 1.0, "new_recipient": 0, "recipient_reports": 0,
+                                       "failed_logins_24h": 0, "recipient_account_age_days": 500,
+                                       "sender_account_age_days": 500, "channel": "agent", "kyc_level": "verified",
+                                       "step": 30})
+    assert [label for label, _, unusual in quiet if unusual] == []
+    assert dict((label, text) for label, text, _ in quiet)["Time"] == "Hour 05:00 (step 30)"
+    assert dict((label, text) for label, text, _ in quiet)["Velocity"] == "1 transaction by the sender in the last hour"
+    loud = queries.describe_features({"new_device": 1, "location_change": "other_city", "tx_count_1h": 3,
+                                      "amount_vs_avg": 3.0, "new_recipient": 1, "recipient_reports": 1,
+                                      "failed_logins_24h": 1, "recipient_account_age_days": 29,
+                                      "sender_account_age_days": 29})
+    assert [label for label, _, unusual in loud if unusual] == [
+        "Device", "Location", "Velocity", "Amount", "Recipient", "Reports", "Recipient account", "Failed sign-ins",
+        "Sender account"]
+    assert queries.describe_features({"new_device": True, "tx_count_1h": float("nan")})[0][1] == "Not recorded"
 
 
 # ---------------------------------------------------------------- when it does not open

@@ -2,11 +2,12 @@
 
 What it does
 - Reads ONE file, the training sample given by --train, and reproduces the validation split of
-  `shubha.ai.train` (stratified 80/20, seed 42). The balancing strategy and the threshold come from the
-  same validation comparison as in training (`train.compare_strategies`, nothing is logged).
+  `shubha.ai.train` (stratified 80/20, seed 42). The threshold comes from the same validation rule as in
+  training (`train.select_threshold`, nothing is logged).
 - Fits Naive Bayes on the 80% fit part and looks at the errors on the 20% validation part: the confusion
   matrix, errors and precision / recall / F1 (with Wilson intervals) per slice (transaction type, amount band,
-  sender-account age, place, channel, rules), the cases where the model and the rules disagree, and the plain-words reasons
+  sender-account age, place, channel, rules), the cases where the model and the rules disagree,
+  and the plain-words reasons
   that were shown on the false positives.
 - Writes markdown tables only: counts and rates, never a row, an amount or an account name.
 
@@ -38,12 +39,13 @@ from shubha.ai.explain import explain_reasons
 from shubha.ai.feature_sets import FEATURE_SETS, get_extractor
 from shubha.ai.features_v3 import extract_features_v3
 from shubha.ai.rules import RULE_NAMES, rule_hits
-from shubha.sampling import stratified_split
+from shubha.sim.prepare import stratified_split
 from shubha.stats import wilson_interval
 
 LABEL = train.LABEL
 SIM_FEATURE_SET = "v3"
-REFUSED_NAME_PARTS = ("test_natural", "console_range", "held_out", "clean")  # test set, console range, held-out, cleaned data
+# test set, console range, held-out, cleaned data
+REFUSED_NAME_PARTS = ("test_natural", "console_range", "held_out", "clean")
 CONSOLE_LAST_STEP = 240
 KNOWN_TYPES = ("PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "BILL_PAY", "AIRTIME")
 AMOUNT_BANDS = ("much_lower", "normal", "high", "very_high")   # amount compared with the sender's usual amount
@@ -109,14 +111,12 @@ def analyse(train_sample: pd.DataFrame, feature_set: str = SIM_FEATURE_SET, seed
             min_recall: float = 0.8) -> dict:
     """Return the validation rows with their predictions and the setup that produced them.
 
-    The strategy and threshold are chosen on the validation split by `train.compare_strategies` (no logging);
+    The threshold is chosen on the validation split by `train.select_threshold` (no logging);
     the model is then fitted on the fit part only. Nothing outside `train_sample` is read.
     """
-    _, chosen = train.compare_strategies(train_sample, seed=seed, min_recall=min_recall, runs_path=None,
-                                         feature_set=feature_set)
+    chosen, _ = train.select_threshold(train_sample, seed=seed, min_recall=min_recall, feature_set=feature_set)
     fit_rows, validation = stratified_split(train_sample, test_fraction=0.2, seed=seed)
-    balanced = train._resample(fit_rows, chosen["strategy"], seed)
-    model = train._fit(balanced, feature_set=feature_set)
+    model = train._fit(fit_rows, feature_set=feature_set)
     extract = get_extractor(feature_set)
     records = validation.to_dict("records")
     features = [extract(row) for row in records]
@@ -132,8 +132,8 @@ def analyse(train_sample: pd.DataFrame, feature_set: str = SIM_FEATURE_SET, seed
             "channel": v3[10], "hits": hits,
             "features": row_features,
         })
-    return {"cases": cases, "model": model, "strategy": chosen["strategy"], "threshold": threshold,
-            "feature_set": feature_set, "seed": seed, "fit_rows": len(balanced), "fit_source_rows": len(fit_rows),
+    return {"cases": cases, "model": model, "threshold": threshold,
+            "feature_set": feature_set, "seed": seed, "fit_rows": len(fit_rows),
             "validation_rows": len(validation)}
 
 
@@ -266,11 +266,9 @@ def build_report(result: dict) -> str:
         "## Setup", "",
         "| Item | Value |", "| --- | --- |",
         f"| Feature set | {result['feature_set']} |",
-        f"| Balancing strategy (chosen on this validation split) | {result['strategy']} |",
         f"| Threshold (chosen on this validation split) | {result['threshold']:.1f} |",
         f"| Seed | {result['seed']} |",
-        f"| Rows used to fit (before balancing) | {result['fit_source_rows']:,} |",
-        f"| Rows after balancing | {result['fit_rows']:,} |",
+        f"| Rows used to fit | {result['fit_rows']:,} |",
         f"| Validation rows analysed | {result['validation_rows']:,} |",
         "", "## Confusion matrix (Naive Bayes)", "",
         "| | Predicted fraud | Predicted legitimate |", "| --- | ---: | ---: |",

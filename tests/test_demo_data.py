@@ -13,9 +13,9 @@ from shubha.db.load import REQUIRED_COLUMNS, SIM_COLUMNS, load_csv
 from shubha.demo_data import (
     DEFAULT_ROWS,
     DEFAULT_SEED,
-    REAL_DATA_SEED,
     MAX_ROWS,
     MIN_ROWS,
+    REAL_DATA_SEED,
     RefusedError,
     generate,
     main,

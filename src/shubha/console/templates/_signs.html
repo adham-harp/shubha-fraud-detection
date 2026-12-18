@@ -1,0 +1,8 @@
+{% macro signs(items, only_unusual=False) %}
+{% set shown = items | selectattr(2) | list if only_unusual else items %}
+<dl class="signs" aria-label="What the transaction looks like">
+  {% for label, text, unusual in shown %}<div{% if unusual %} class="flag"{% endif %}><dt>{{ label }}</dt><dd>{{ text }}{% if unusual %} <span class="sign-mark">(unusual)</span>{% endif %}</dd></div>
+  {% else %}<div><dt>Signs</dt><dd>Nothing about the transaction looks unusual.</dd></div>
+  {% endfor %}
+</dl>
+{% endmacro %}

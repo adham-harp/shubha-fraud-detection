@@ -5,6 +5,8 @@ import re
 
 import pytest
 
+from shubha.console import try_ai  # noqa: E402
+from tests.sim_helpers import stored_api_body  # noqa: E402
 from tests.test_scenarios_final_helpers import (  # noqa: F401  (fixtures are used by name)
     KEY,
     PAGES,
@@ -20,10 +22,8 @@ from tests.test_scenarios_final_helpers import (  # noqa: F401  (fixtures are us
     text,
 )
 
-from tests.sim_helpers import stored_api_body  # noqa: E402
-
-EMPTYING = {"type": "TRANSFER", "amount": "25000.00", "sender_before": "25000.00", "receiver_before": "0"}
-NORMAL = {"type": "PAYMENT", "amount": "250.00", "sender_before": "8000.00", "receiver_before": "0"}
+EMPTYING = dict(try_ai.EXAMPLES["takeover"])   # the takeover-like example of the Try page
+NORMAL = dict(try_ai.EXAMPLES["normal"])
 
 
 def try_check(day, **fields):
@@ -168,7 +168,6 @@ def test_a_transaction_scored_twice_still_counts_once_in_the_live_count(day):
 
 # ------------------------------------------------------------------ Try the AI
 
-@pytest.mark.xfail(strict=True, reason="stage 4: the Try page still sends only type and amount (everyday features)")
 def test_a_try_check_logs_a_row_without_a_transaction_link(day):
     before = len(day.predictions())
     response = try_check(day)
@@ -190,7 +189,6 @@ def test_a_try_check_never_reaches_the_queue_or_the_dashboard(day):
     assert sql(day.db, "SELECT COUNT(*) FROM predictions_log WHERE transaction_id IS NULL") == [(3,)]
 
 
-@pytest.mark.xfail(strict=True, reason="stage 4: the Try page still sends only type and amount (everyday features)")
 def test_a_try_check_result_page_shows_the_verdict_and_prefixed_reasons(day):
     try_check(day)
     html = text(day.client, "/try")
@@ -222,7 +220,7 @@ def test_try_checks_are_not_counted_as_open_alerts_even_with_the_newest_version(
 
 def test_statistics_page_renders_from_the_shipped_file(day):
     html = text(day.client, "/statistics")
-    assert "has not been generated yet" not in html and "6,362,620" in html
+    assert "has not been generated yet" not in html and "training sample" in html
     assert "Cohen" in html and "Wilson" in html
 
 

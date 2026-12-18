@@ -38,10 +38,16 @@ SLICE_JOINS = (
     "JOIN accounts r ON r.account_id = t.receiver_id "
 )
 ALERT_FROM = "FROM predictions_log p " + SLICE_JOINS
+# the Shubha-Sim features of a transaction (docs/sim_spec.md); NULL for a row loaded from a file without them.
+# No balance is read: balances are not features and the console does not show them.
+FEATURE_NAMES = ("sender_account_age_days", "recipient_account_age_days", "new_device", "location_change",
+                 "tx_count_1h", "amount_vs_avg", "new_recipient", "recipient_reports", "failed_logins_24h",
+                 "channel", "kyc_level")
+FEATURE_SELECT = ", ".join("t." + name for name in FEATURE_NAMES)
 ALERT_SELECT = (
     "SELECT p.prediction_id, p.model_version, p.fraud_probability, p.reasons, p.created_at, "
-    "t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, t.new_balance_orig, "
-    "r.account_name, t.old_balance_dest, t.new_balance_dest "
+    "t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, r.account_name, "
+    + FEATURE_SELECT + " "
     + ALERT_FROM + "WHERE " + ALERT_FILTER
 )
 ALERT_SQL = ALERT_SELECT + " ORDER BY p.fraud_probability DESC, p.prediction_id LIMIT ? OFFSET ?"
@@ -55,7 +61,7 @@ LATEST_TYPED_SQL = ("SELECT model_version FROM predictions_log GROUP BY model_ve
 LATEST_VERSION_SQL = ("SELECT model_version FROM predictions_log WHERE transaction_id IS NOT NULL "
                       "GROUP BY model_version ORDER BY MAX(prediction_id) DESC LIMIT 200")
 ALERT_FIELDS = ("prediction_id", "model_version", "probability", "reasons", "created_at", "transaction_id", "step",
-                "type", "amount", "sender", "old_sender", "new_sender", "receiver", "old_receiver", "new_receiver")
+                "type", "amount", "sender", "receiver") + FEATURE_NAMES
 
 
 def _deny_label_reads(action, arg1, arg2, db_name, source):
@@ -156,6 +162,72 @@ def group_reasons(reasons):
     return groups
 
 
+LOCATION_TEXT = {"same_city": ("The usual city", False), "other_city": ("Another city than usual", True),
+                 "foreign": ("Abroad", True)}
+CHANNEL_TEXT = {"app": "Mobile app", "ussd": "USSD", "agent": "At an agent"}
+KYC_TEXT = {"basic": "Basic identity check", "verified": "Verified identity"}
+NOT_RECORDED = "Not recorded"
+
+
+def _whole(value):
+    """The value as an int when it is a whole number, else None (a NULL column or an odd value)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) == float("inf"):
+        return None
+    return int(value)
+
+
+def _plural(n, word):
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def describe_features(row):
+    """The Shubha-Sim features of one transaction in plain words: a list of (label, sentence, unusual).
+
+    `row` is a dict with the FEATURE_NAMES keys. A missing value gives the fixed text "Not recorded". `unusual` is
+    True for the signs that are typical of fraud in docs/sim_spec.md; it only marks a line, it is not a score."""
+    signs = []
+
+    def add(label, text, flag=False):
+        signs.append((label, text, bool(flag)))
+
+    device = _whole(row.get("new_device"))
+    add("Device", NOT_RECORDED if device is None else ("New device, never used on this account" if device
+                                                        else "A device this account used before"), device == 1)
+    place, flag = LOCATION_TEXT.get(row.get("location_change"), (NOT_RECORDED, False))
+    add("Location", place, flag)
+    count = _whole(row.get("tx_count_1h"))
+    add("Velocity", NOT_RECORDED if count is None else _plural(count, "transaction")
+        + " by the sender in the last hour",
+        count is not None and count >= 3)
+    ratio = row.get("amount_vs_avg")
+    ratio = float(ratio) if _whole(ratio) is not None else None
+    add("Amount", NOT_RECORDED if ratio is None else f"{ratio:.1f} times the customer's usual amount for this type",
+        ratio is not None and ratio >= 3)
+    new = _whole(row.get("new_recipient"))
+    add("Recipient", NOT_RECORDED if new is None else ("New recipient, never paid before" if new
+                                                       else "A recipient this customer paid before"), new == 1)
+    reports = _whole(row.get("recipient_reports"))
+    add("Reports", NOT_RECORDED if reports is None else (
+        "No earlier fraud report against the recipient" if reports == 0
+        else _plural(reports, "earlier fraud report") + " against the recipient"), reports is not None and reports >= 1)
+    age = _whole(row.get("recipient_account_age_days"))
+    add("Recipient account", NOT_RECORDED if age is None else _plural(age, "day") + " old",
+        age is not None and age < 30)
+    failed = _whole(row.get("failed_logins_24h"))
+    add("Failed sign-ins", NOT_RECORDED if failed is None else _plural(failed, "failed sign-in")
+        + " in the last 24 hours",
+        failed is not None and failed >= 1)
+    age = _whole(row.get("sender_account_age_days"))
+    add("Sender account", NOT_RECORDED if age is None else _plural(age, "day") + " old", age is not None and age < 30)
+    add("Channel", CHANNEL_TEXT.get(row.get("channel"), NOT_RECORDED))
+    add("Identity check", KYC_TEXT.get(row.get("kyc_level"), NOT_RECORDED))
+    step = _whole(row.get("step"))
+    if step is not None and step >= 1:
+        hour = (step - 1) % 24
+        add("Time", f"Hour {hour:02d}:00 (step {step})")
+    return signs
+
+
 def alerts(db_path, version, limit=QUEUE_LIMIT, newest=False, offset=0):
     """(list of alert dicts, total number of open alerts) for one model version.
 
@@ -177,6 +249,7 @@ def alerts_on(conn, version, limit=QUEUE_LIMIT, newest=False, offset=0):
         alert = dict(zip(ALERT_FIELDS, row))
         alert["reasons"] = parse_reasons(alert["reasons"])
         alert["reason_groups"] = group_reasons(alert["reasons"])
+        alert["signs"] = describe_features(alert)
         result.append(alert)
     return result
 

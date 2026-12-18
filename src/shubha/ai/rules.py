@@ -62,11 +62,6 @@ def rule_hits(transaction) -> list:
     return hits
 
 
-def predict_rules(rows) -> list:
-    """Return binary predictions for a sequence of mapping-like rows."""
-    return [apply_rules(row)[0] for row in rows]
-
-
 def apply_rules(transaction) -> tuple:
     """Return ``(flag, reasons)`` with short explanations for the analyst."""
     hits = rule_hits(transaction)

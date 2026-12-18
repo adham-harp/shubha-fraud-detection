@@ -16,7 +16,7 @@ Safety
 
 Usage (from the project root; the API must be running on the SAME database):
     python -m shubha.replay_score --db data/console.db --api-url http://127.0.0.1:5000 \
-        --model-version nb-v3 --steps 1-24
+        --model-version nb-v4 --steps 1-24
 
 Slow replay for a live demo: add --pace 0.2 to wait 0.2 seconds after each scored transaction (0 to 5, default 0),
 so the Overview and Alerts pages of the console visibly fill while the run goes on.
@@ -320,7 +320,7 @@ def main(argv=None) -> int:
                "Run one copy at a time: parallel runs could log the same transaction twice.")
     parser.add_argument("--db", required=True, help="the console database (the API must use the same file)")
     parser.add_argument("--api-url", required=True, help="API address, for example http://127.0.0.1:5000")
-    parser.add_argument("--model-version", required=True, help="the model version the API runs, for example nb-v3")
+    parser.add_argument("--model-version", required=True, help="the model version the API runs, for example nb-v4")
     parser.add_argument("--steps", required=True, help="steps to score, for example 5 or 1-24 (1 to 240)")
     parser.add_argument("--pace", default="0", help="seconds to wait after each scored transaction, 0 to 5 "
                                                     "(default 0); use 0.2 for a live demo")

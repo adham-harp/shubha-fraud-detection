@@ -1,40 +1,21 @@
 # Shubha roadmap
 
-Shubha is a fraud-triage tool for mobile-wallet companies. A fraud analyst cannot review millions of transactions, so Shubha ranks them by risk, explains each alert, and learns from the analyst's decisions.
+Shubha is a fraud-triage tool for mobile-wallet operators: it scores each transaction, explains the alert in plain words, and stores the analyst's decision. All data is Shubha-Sim, a synthetic data set made by the project team (`docs/sim_spec.md`).
 
-## Now (course project, Fall 2026)
+## Done (course project, Fall 2026)
 
-- Scoring service: `POST /score` takes a transaction and returns the fraud probability, a verdict and the reasons.
-- Analyst console with six pages in the menu, the login page and the case file of one alert:
-  1. Review: the home page after login. One open alert at a time, with the share of the sender balance that left, the Rule and Model reasons, and buttons or keys (F, L, S) to confirm fraud, mark legitimate or skip.
-  2. Alert queue, ranked by risk, with the reason for each alert, and the analyst's decision (fraud / legitimate) saved in the database. Each card opens the case file of one alert: the transaction in full and the history of the receiver and of the sender.
-  3. Dashboard on the real IEEE-CIS data: key figures, the models compared, a what-if threshold card (alerts, true and false alarms, missed fraud, precision, recall, F1 and a precision-recall chart) and the fraud rate by group, hour, day and amount range. It replaces the earlier PaySim Performance and What-if pages.
-  4. Evidence (statistics): distribution fit, intervals, tests, correlation and logistic regression, read from a file made from the full data.
-  5. Try the AI: a plain-words form that scores one payment through the API.
-  6. About: how the model works and its limits.
-  7. Login.
-  The menu groups them as Work (Review, Alerts), Analysis (Dashboard, Evidence) and Learn (Try it, About).
-- Naive Bayes written from scratch plus explicit rules, compared against two baselines.
-- Every prediction is logged with `model_version`.
-- Training-data balancing (under-sampling, 50/50, over-sampling) and synthetic fraud rows (SMOTE written from scratch), compared on the natural test set.
-- Experiment tracking: every training and evaluation run is logged with its parameters and metrics.
-- Threshold chosen by F1 or by cost (missed fraud vs false alert), with a separate threshold per client company.
-- Replay mode: play the stored transactions in `step` order as if they were live.
+- Scoring API (`POST /score`, `POST /decisions`) with Naive Bayes written from scratch, three rules and plain-words reasons.
+- Analyst console: review, alert queue and case file, dashboard, statistics, try-it form, about page.
+- Threshold chosen on a validation split of the training data; one look at the held-out range per model.
+- Experiment log (`experiments/runs.jsonl`), replay of stored transactions in `step` order, Docker demo with invented data.
 
-## Next
+## Left
 
-- Retrain the model from the analysts' saved decisions (the feedback loop).
-- Stronger models behind the same interface (`fit`, `predict_proba`, `save`, `load`).
-- Alert reasons in more languages.
-
-## Later
-
-- Real-time streaming instead of batch scoring.
-- A mobile app for analysts.
-- Integration with real wallet APIs.
-- Privacy and licensing review before using real customer data.
+- Learning loop: retrain the model from the analysts' saved decisions.
+- A bigger model behind the same interface (`fit`, `predict_proba`, `save`, `load`) when Naive Bayes is not enough.
+- Real data, later: a privacy and licensing review first, then a new data adapter and a new evaluation. Results on Shubha-Sim do not carry over.
 
 ## Honest limits
 
-- PaySim is synthetic and not Egyptian. Results on it do not prove the system works on real data.
+- Shubha-Sim is invented by the team, with about 39% fraud. Precision here is higher than a real operator would see, and the probabilities are not calibrated for a rarer fraud rate.
 - The system flags transactions for human review. It never blocks a payment by itself.

@@ -20,9 +20,8 @@ SYSTEM = "Naive Bayes"
 
 def final_evaluation(test_path, models, runs_path=DEFAULT_PATH, chunksize: int = 50_000,
                      allow_repeat: bool = False) -> list:
-    """models: list of (model_path, threshold or None for the threshold saved in the file).
-    A threshold may be given only for a file that has none saved (old files such as the retired nb-v1: 0.5);
-    it is refused otherwise.
+    """models: list of model file paths; each model is scored with the threshold saved inside it (a file without
+    one is refused, so no threshold is ever chosen while looking at the test set).
     Returns one row per (model, range) with the Naive Bayes and rules-only metrics.
 
     The test set is for ONE final look per model. If the log already holds a final-test run of the same
@@ -34,23 +33,20 @@ def final_evaluation(test_path, models, runs_path=DEFAULT_PATH, chunksize: int =
             if run["name"].startswith("final-test-")
             and run["params"].get("test_path")} if runs_path is not None else set()
     loaded, versions = [], set()
-    for path, threshold in models:  # check every model before the slow part
+    for path in models:  # check every model before the slow part
         model = NaiveBayes.load(path)
-        if threshold is not None and model.threshold is not None:
-            raise ValueError(f"{path} already has a saved threshold ({model.threshold}); a threshold given here "
-                             "would be chosen while looking at the test set. Drop the override.")
-        chosen = model.threshold if threshold is None else threshold
-        if chosen is None:
-            raise ValueError(f"{path} has no saved threshold; give one as path:threshold")
-        if not 0 <= chosen <= 1:
-            raise ValueError(f"threshold for {path} must be between 0 and 1, got {chosen}")
+        threshold = model.threshold
+        if threshold is None:
+            raise ValueError(f"{path} has no saved threshold; train a model with shubha.ai.train")
+        if not 0 <= threshold <= 1:
+            raise ValueError(f"threshold for {path} must be between 0 and 1, got {threshold}")
         if model.model_version in versions:
             raise ValueError(f"{model.model_version} is listed twice; each model gets one look at the test set")
         versions.add(model.model_version)
         if not allow_repeat and (model.model_version, test_file) in done:
             raise ValueError(f"{model.model_version} was already evaluated on {test_path} (see {runs_path}); "
                              "the test set is for one final look. Pass allow_repeat=True only on purpose.")
-        loaded.append((path, model, float(chosen)))
+        loaded.append((path, model, float(threshold)))
     table = []
     for path, model, threshold in loaded:
         for name, step_range in RANGES.items():
@@ -68,24 +64,12 @@ def final_evaluation(test_path, models, runs_path=DEFAULT_PATH, chunksize: int =
     return table
 
 
-def parse_model_arg(text: str):
-    """'path:0.5' -> (path, 0.5); 'path' -> (path, None). A Windows drive colon is left alone."""
-    path, sep, tail = text.rpartition(":")
-    if sep:
-        try:
-            return path, float(tail)
-        except ValueError:
-            pass
-    return text, None
-
-
 def main() -> None:
     """Command line entry point: score the saved models on the natural-rate test set once and log the result."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--test", required=True, help="natural-rate test CSV")
-    parser.add_argument("--model", action="append", required=True, type=parse_model_arg,
-                        help="model JSON; path:threshold only for a file with no saved threshold, "
-                             "e.g. old_model.json:0.5 (repeat for each model)")
+    parser.add_argument("--model", action="append", required=True,
+                        help="model JSON with a saved threshold (repeat for each model)")
     parser.add_argument("--runs", default=str(DEFAULT_PATH))
     parser.add_argument("--allow-repeat", action="store_true",
                         help="score a model that already has a final-test run (only on purpose)")

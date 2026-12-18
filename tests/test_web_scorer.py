@@ -1,7 +1,7 @@
 import pytest
 
-from shubha.ai.naive_bayes import NaiveBayes
 from shubha.ai.features_v3 import extract_features_v3
+from shubha.ai.naive_bayes import NaiveBayes
 from shubha.web.scorer import ScoringModel
 from tests.sim_helpers import EVERYDAY, sim_body
 

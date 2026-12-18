@@ -1,11 +1,9 @@
-"""The feature sets a model can be trained on. A model file records its set name ("v1" if absent)."""
+"""The feature set a model can be trained on: v3, the 13 Shubha-Sim features. A model file records its set name."""
 
-from shubha.ai.features import extract_features
-from shubha.ai.features_v2 import extract_features_v2
 from shubha.ai.features_v3 import extract_features_v3
 
-FEATURE_SETS = {"v1": extract_features, "v2": extract_features_v2, "v3": extract_features_v3}
-DEFAULT_SET = "v1"
+FEATURE_SETS = {"v3": extract_features_v3}
+DEFAULT_SET = "v3"
 
 
 def get_extractor(name: str):

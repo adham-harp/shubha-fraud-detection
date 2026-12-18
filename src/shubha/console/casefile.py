@@ -1,8 +1,9 @@
 """The case file of one alert (/alerts/<prediction_id>): the transaction in full and the history of its two accounts.
 
-An analyst opens it from a card in the queue to decide with more than one transaction in front of them. It leads
-with the receiver, because in PaySim most sending accounts appear once while receiving accounts repeat much more
-often (the measurements are in docs/number_audit.md).
+An analyst opens it from a card in the queue to decide with more than one transaction in front of them. It shows
+the Shubha-Sim features of the transaction in plain words (device, location, velocity, usual-amount ratio, recipient
+reports and age, failed sign-ins, channel), then the history of the receiver and of the sender. Balances are not
+shown: they are not features.
 
 Each of the two accounts is shown in both of its roles: what it received elsewhere and what it sent elsewhere. The
 sentence "This account has no other transactions in the data." is printed only when BOTH roles are empty; when only
@@ -27,14 +28,12 @@ from shubha.console import queries
 
 MAX_ID = 2**63 - 1
 HISTORY_ROWS = 10
-BAR_WIDTH = 100.0
 EMPTY_SENTENCE = "This account has no other transactions in the data."
 EMPTY_ROLE = "No other transactions as {role}."
 
 CASE_SQL = (
     "SELECT p.prediction_id, p.fraud_probability, p.reasons, t.transaction_id, t.step, tt.type_name, t.amount, "
-    "s.account_id, s.account_name, t.old_balance_orig, t.new_balance_orig, "
-    "r.account_id, r.account_name, t.old_balance_dest, t.new_balance_dest "
+    "s.account_id, s.account_name, r.account_id, r.account_name, " + queries.FEATURE_SELECT + " "
     "FROM predictions_log p "
     "JOIN transactions t ON t.transaction_id = p.transaction_id "
     "JOIN transaction_types tt ON tt.type_id = t.type_id "
@@ -77,18 +76,6 @@ def _finite(value):
 
 def _money(value):
     return float(value) if _finite(value) else 0.0
-
-
-def balance_bars(before, after):
-    """Widths (text, finite, 0 to 100) of the before and after bars; both are drawn to the larger balance."""
-    values = [max(_money(before), 0.0), max(_money(after), 0.0)]
-    top = max(values)
-    widths = [0.0, 0.0] if top <= 0 else [v / top * BAR_WIDTH for v in values]
-    return {"before": f"{widths[0]:.2f}", "after": f"{widths[1]:.2f}"}
-
-
-def _party(name, before, after):
-    return {"name": name, "before": _money(before), "after": _money(after), "bars": balance_bars(before, after)}
 
 
 def _verdict(verdict, probability):
@@ -148,13 +135,13 @@ def case_on(conn, prediction_id, version):
     row = conn.execute(CASE_SQL, (prediction_id, version, first, last)).fetchone()
     if row is None:
         return None
-    (pid, probability, reasons, tid, step, kind, amount, sender_id, sender, old_s, new_s,
-     receiver_id, receiver, old_r, new_r) = row
+    (pid, probability, reasons, tid, step, kind, amount, sender_id, sender, receiver_id, receiver, *features) = row
     view = {
         "prediction_id": pid, "version": version, "transaction_id": tid, "step": step, "type": kind,
         "amount": _money(amount), "probability": min(max(_money(probability), 0.0), 1.0),
         "reasons": queries.parse_reasons(reasons),
-        "sender": _party(sender, old_s, new_s), "receiver": _party(receiver, old_r, new_r),
+        "sender": {"name": sender}, "receiver": {"name": receiver},
+        "signs": queries.describe_features({**dict(zip(queries.FEATURE_NAMES, features)), "step": step}),
         "receiver_history": account_history(conn, version, receiver_id, tid, "receiver"),
         "sender_history": account_history(conn, version, sender_id, tid, "sender"),
     }

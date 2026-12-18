@@ -5,20 +5,12 @@
 <h1>About Shubha</h1>
 
 <h2>How it works</h2>
-<p>Shubha gives every transaction a fraud probability and says in plain words why a payment looks suspicious. Three
-readable rules and a Naive Bayes model look at the type of the payment, the size of the amount and what happened to the
-sender's account. Payments above the chosen threshold go to the alert queue, highest risk first. The analyst reads the
-reasons and decides: fraud or legitimate. Shubha stores that decision so that future models can learn from it.</p>
+<p>Shubha gives every wallet transaction a fraud probability and says in plain words why it looks suspicious. A few readable rules and a Naive Bayes model look at the facts of a payment: its type and amount, how it compares with the customer's usual amount, whether the device and the location are new, how many payments were made in the last hour, the age and the reports of the recipient, and failed sign-ins. Payments above the chosen threshold go to the alert queue, highest risk first. The analyst reads the reasons and decides, and Shubha stores that decision so future models can learn from it.</p>
 
 <h2>What not to trust</h2>
-<p>A probability is a ranking aid, not a verdict. The model was trained on a sample with far more fraud than real life,
-so its probabilities look higher than the true risk. It sees only a few facts about a payment, it can miss a new kind of
-fraud, and it cannot know anything about the customer outside the data. Treat every alert as a reason to look, and keep
-the final decision with the analyst.</p>
+<p>A probability is a ranking aid, not a verdict. The model was trained on a data set with far more fraud than real life, so its probabilities look higher than the true risk, and the precision shown here would be lower at a real operator. It sees only a few facts about a payment, it can miss a new kind of fraud, and it cannot know anything about the customer outside the data. Treat every alert as a reason to look, and keep the final decision with the analyst.</p>
 
 <h2>The data is synthetic</h2>
-<p>The alerts in this console come from PaySim, a simulated mobile-money data set. Its fraud almost always empties the
-sender's account, which makes it easier to catch than real fraud. The <a href="{{ url_for('dashboard') }}">Dashboard</a>
-page describes a real data set (IEEE-CIS) that is much harder; there the same ideas work far less well.</p>
+<p>All transactions in this console come from Shubha-Sim, a data set made by the project team with a generator. The fraud patterns in it were written down before any model was trained, so a good result shows that the model can recover those patterns, not that it detects real fraud. Real fraud would be rarer, messier and harder. The <a href="{{ url_for('dashboard') }}">Dashboard</a> shows how the fraud rate differs between groups in this data.</p>
 </div>
 {% endblock %}

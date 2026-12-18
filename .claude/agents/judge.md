@@ -15,4 +15,4 @@ Also check the task as a whole: does it meet its plan and requirement, are there
 
 End with a final ruling: READY TO COMMIT or NOT READY, and the exact list of what must change. Do not edit files.
 
-Hard limits: never commit, push or switch branches; never set SHUBHA_ALLOW_TEST_SCORING; never read, score or replay steps 251-743; never run the loader with --rebuild on anything under data/.
+Hard limits: never commit, push or switch branches; never read, score or replay a test file or the held-out range (steps 241-720 of the test set, docs/data_split.md); never run the loader with --rebuild on anything under data/.

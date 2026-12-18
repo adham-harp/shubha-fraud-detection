@@ -1,7 +1,7 @@
 """Prepare Shubha-Sim for modelling (docs/sim_spec.md, section "Data use").
 
 Order of work: check the columns, cut the TEST set first (20%, stratified on isFraud, seed 42, natural
-fraud rate), then build the TRAIN sample from the remaining pool with 40% fraud and 60% legitimate rows.
+fraud rate); the TRAIN sample is every remaining row (the data set itself is balanced, nothing is re-balanced).
 The test set is also cut into the console range (steps 1-240) and the held-out range (steps 241-720).
 The held-out file is for the final evaluation only.
 
@@ -14,16 +14,15 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-from shubha.sampling import stratified_split
 from shubha.sim.generator import COLUMNS
 
 LABEL = "isFraud"
 MONEY_COLUMNS = ["amount", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest"]
 NON_NEGATIVE = MONEY_COLUMNS + ["sender_account_age_days", "recipient_account_age_days", "tx_count_1h",
                                 "recipient_reports", "failed_logins_24h", "amount_vs_avg"]
-FRAUD_SHARE = 0.4
 CONSOLE_STEPS = (1, 240)
 HELD_OUT_STEPS = (241, 720)
 OUTPUT_FILES = ("train_sample.csv", "test_natural.csv", "console_range.csv", "held_out.csv")
@@ -47,22 +46,21 @@ def check_and_clean(df: pd.DataFrame) -> pd.DataFrame:
     return df.drop_duplicates().reset_index(drop=True)
 
 
-def build_train_sample(pool: pd.DataFrame, fraud_share: float = FRAUD_SHARE, seed: int = 42) -> pd.DataFrame:
-    """Keep ALL pool fraud rows and enough legitimate rows to make fraud exactly `fraud_share` of the sample.
-
-    If the pool has too few legitimate rows, fraud rows are sampled down instead."""
-    if not 0 < fraud_share < 1:
-        raise ValueError("fraud_share must be between 0 and 1")
-    fraud = pool[pool[LABEL] == 1]
-    legit = pool[pool[LABEL] == 0]
-    if fraud.empty or legit.empty:
-        raise ValueError("both classes must be present in the pool")
-    n_legit = round(len(fraud) * (1 - fraud_share) / fraud_share)
-    if n_legit > len(legit):
-        n_legit = len(legit)
-        fraud = fraud.sample(n=round(n_legit * fraud_share / (1 - fraud_share)), random_state=seed)
-    legit = legit.sample(n=n_legit, random_state=seed)
-    return pd.concat([fraud, legit]).sort_index()
+def stratified_split(df: pd.DataFrame, test_fraction: float, seed: int):
+    """Split df into (pool, test) with the same fraud share in both parts (each class is split separately)."""
+    if LABEL not in df.columns:
+        raise ValueError(f"column {LABEL!r} not found in the data")
+    if not 0 < test_fraction < 1:
+        raise ValueError("test_fraction must be between 0 and 1")
+    if not df.index.is_unique:  # the pool is df minus the test rows, found by index label
+        raise ValueError("the index of df must be unique (call reset_index(drop=True) first)")
+    rng = np.random.default_rng(seed)
+    test_parts = []
+    for _, group in df.groupby(LABEL):
+        chosen = rng.choice(len(group), size=int(round(len(group) * test_fraction)), replace=False)
+        test_parts.append(group.iloc[chosen])
+    test = pd.concat(test_parts).sort_index()
+    return df.drop(index=test.index), test
 
 
 def split_test_ranges(test: pd.DataFrame) -> tuple:
@@ -77,9 +75,8 @@ def prepare(df: pd.DataFrame, test_fraction: float = 0.2, seed: int = 42) -> dic
     """Return {'train_sample', 'test_natural', 'console_range', 'held_out'} (test is cut FIRST)."""
     df = check_and_clean(df)
     pool, test = stratified_split(df, test_fraction, seed)
-    train = build_train_sample(pool, FRAUD_SHARE, seed)
     console, held_out = split_test_ranges(test)
-    return {"train_sample": train, "test_natural": test, "console_range": console, "held_out": held_out}
+    return {"train_sample": pool, "test_natural": test, "console_range": console, "held_out": held_out}
 
 
 def main(argv=None) -> int:

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from shubha.web.settings import ConfigError, app_from_env, read_api_key, read_settings
-from tests.old_models import write_sim_model, write_v1_model
+from tests.old_models import write_sim_model
 from tests.sim_helpers import EVERYDAY, sim_body
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -181,27 +181,6 @@ def test_app_uses_the_saved_threshold(env, model_with_threshold):
     assert data["model_version"] == "nb-saved" and data["verdict"] == "NOT_FRAUD"
 
 
-# ---- optional prior correction ----
-
-def test_true_prior_is_optional_and_validated(env):
-    from shubha.web.settings import read_true_prior
-
-    assert read_true_prior(env) is None
-    assert read_true_prior({**env, "SHUBHA_TRUE_PRIOR": "0.00129"}) == 0.00129
-    for bad in ["abc", "0", "1", "-0.1", "nan"]:
-        with pytest.raises(ConfigError, match="SHUBHA_TRUE_PRIOR"):
-            read_true_prior({**env, "SHUBHA_TRUE_PRIOR": bad})
-
-
-def test_app_with_true_prior_returns_smaller_probabilities_and_same_verdict(env):
-    body = sim_body()
-    plain = app_from_env(env).test_client().post("/score", json=body, headers=AUTH).get_json()
-    fixed = app_from_env({**env, "SHUBHA_TRUE_PRIOR": "0.3"}).test_client().post("/score", json=body,
-        headers=AUTH).get_json()
-    assert fixed["probability"] < plain["probability"]
-    assert fixed["verdict"] == plain["verdict"] == "FRAUD"
-
-
 @pytest.mark.parametrize("saved", [1.5, -0.1, "abc", float("nan"), True])
 def test_bad_threshold_saved_in_the_model_names_the_model(env, tmp_path, old_model, saved):
     import json
@@ -211,9 +190,8 @@ def test_bad_threshold_saved_in_the_model_names_the_model(env, tmp_path, old_mod
     path = tmp_path / "bad_threshold.json"
     path.write_text(json.dumps(data), encoding="utf-8")
     del env["SHUBHA_THRESHOLD"]
-    with pytest.raises(ConfigError, match="SHUBHA_MODEL") as error:
+    with pytest.raises(ConfigError, match="SHUBHA_MODEL"):
         app_from_env({**env, "SHUBHA_MODEL": str(path)})
-    assert "SHUBHA_TRUE_PRIOR" not in str(error.value)
 
 
 # ---- a model file that cannot score must stop the start-up, not fail on every request ----

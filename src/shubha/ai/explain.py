@@ -9,12 +9,9 @@ best plain-words reasons for an alert.
 
 import math
 
-from shubha.ai.features_v2 import FEATURE_NAMES_V2
 from shubha.ai.features_v3 import FEATURE_NAMES_V3
 
-FEATURE_NAMES = ("type", "amount_band", "balance_share", "dest_was_zero")
-_NAMES_BY_SET = {"v1": FEATURE_NAMES, "v2": tuple(FEATURE_NAMES_V2),
-                 "v3": tuple(FEATURE_NAMES_V3)}
+_NAMES_BY_SET = {"v3": tuple(FEATURE_NAMES_V3)}
 
 _TEXT = {
     "type": {
@@ -22,30 +19,8 @@ _TEXT = {
         "CASH_OUT": "The transaction is a CASH_OUT (money taken out of the wallet).",
         "PAYMENT": "The transaction is a PAYMENT to a merchant.",
         "CASH_IN": "The transaction is a CASH_IN (money put into the wallet).",
-        "DEBIT": "The transaction is a DEBIT to a bank account.",
         "BILL_PAY": "The transaction is a BILL_PAY (a bill payment).",
         "AIRTIME": "The transaction is an AIRTIME top-up.",
-    },
-    "amount_band": {
-        "low": "The amount is under 10,000.",
-        "medium": "The amount is between 10,000 and 100,000.",
-        "high": "The amount is between 100,000 and 1,000,000.",
-        "very_high": "The amount is 1,000,000 or more.",
-    },
-    "balance_share": {
-        "0-25": "The sender moved less than 25% of their balance.",
-        "25-75": "The sender moved 25% to 75% of their balance.",
-        "75-99": "The sender moved 75% to 99% of their balance.",
-        "100": "The sender moved 99% to 100% of their balance, emptying the account.",
-        "no_balance": "The sender's balance before the transaction was zero.",
-        "over_100": "The amount is larger than the sender's balance before the transaction.",
-    },
-    "orig_state": {
-        "exact_empty": "The sender sent exactly their whole balance, emptying the account.",
-        "near_empty": "The sender sent almost all of their balance, leaving under 2%.",
-        "mostly_spent": "The sender spent more than half of their balance.",
-        "kept": "The sender kept at least half of their balance.",
-        "no_balance": "The sender's balance before the transaction was zero.",
     },
     "amount_rel_band": {
         "much_lower": "The amount is less than half of what this customer usually sends.",
@@ -109,14 +84,10 @@ _TEXT = {
         "afternoon": "The transaction happened in the afternoon (12:00 to 17:59).",
         "evening": "The transaction happened in the evening (18:00 to 23:59).",
     },
-    "dest_was_zero": {
-        "yes": "The receiver's balance before the transaction was zero.",
-        "no": "The receiver already had money before the transaction.",
-    },
 }
 
 
-def describe_feature(index: int, value, feature_set: str = "v1") -> str:
+def describe_feature(index: int, value, feature_set: str = "v3") -> str:
     """Return one plain sentence for feature `index` having `value`."""
     value = str(value)
     try:
@@ -148,7 +119,7 @@ def explain_reasons(model, row, max_reasons: int = 3, at_least_one: bool = True)
     """
     if max_reasons < 1:
         raise ValueError("max_reasons must be at least 1")
-    feature_set = getattr(model, "feature_set", "v1")
+    feature_set = getattr(model, "feature_set", "v3")
     values = [str(value) for value in row]
     ratios = model.log_likelihood_ratios(values)
     order = sorted(range(len(ratios)), key=lambda i: ratios[i], reverse=True)

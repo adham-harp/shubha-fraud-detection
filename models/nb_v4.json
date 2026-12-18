@@ -7,8 +7,8 @@
     1
   ],
   "class_counts": {
-    "0": 9393,
-    "1": 6262
+    "1": 186097,
+    "0": 293903
   },
   "feature_values": [
     [
@@ -85,149 +85,149 @@
   "feature_counts": {
     "0": [
       {
-        "BILL_PAY": 1145,
-        "TRANSFER": 2086,
-        "CASH_OUT": 1502,
-        "CASH_IN": 1318,
-        "PAYMENT": 2619,
-        "AIRTIME": 723
+        "PAYMENT": 87757,
+        "CASH_OUT": 34622,
+        "CASH_IN": 60307,
+        "TRANSFER": 42428,
+        "AIRTIME": 28587,
+        "BILL_PAY": 40202
       },
       {
-        "normal": 6469,
-        "high": 1931,
-        "very_high": 227,
-        "much_lower": 766
+        "normal": 204585,
+        "high": 58124,
+        "very_high": 7361,
+        "much_lower": 23833
       },
       {
-        "young": 1654,
-        "established": 4710,
-        "old": 2558,
-        "new": 471
+        "young": 53609,
+        "established": 146270,
+        "old": 79517,
+        "new": 14507
       },
       {
-        "old": 5047,
-        "established": 3672,
-        "young": 673,
-        "new": 1
+        "old": 166623,
+        "young": 17133,
+        "established": 110120,
+        "new": 27
       },
       {
-        "no": 8777,
-        "yes": 616
+        "no": 273703,
+        "yes": 20200
       },
       {
-        "same_city": 8508,
-        "other_city": 678,
-        "foreign": 207
+        "same_city": 265106,
+        "foreign": 6369,
+        "other_city": 22428
       },
       {
-        "none": 6973,
-        "one": 2091,
-        "few": 292,
-        "burst": 37
+        "none": 217670,
+        "one": 65370,
+        "burst": 1126,
+        "few": 9737
       },
       {
-        "no": 8384,
-        "yes": 1009
+        "no": 266343,
+        "yes": 27560
       },
       {
-        "none": 9103,
-        "one": 289,
-        "several": 1
+        "none": 285193,
+        "one": 8646,
+        "several": 64
       },
       {
-        "none": 8980,
-        "one": 406,
-        "several": 7
+        "none": 279690,
+        "one": 13855,
+        "several": 358
       },
       {
-        "ussd": 2310,
-        "app": 4369,
-        "agent": 2714
+        "agent": 87304,
+        "app": 132655,
+        "ussd": 73944
       },
       {
-        "basic": 2360,
-        "verified": 7033
+        "verified": 219976,
+        "basic": 73927
       },
       {
-        "night": 705,
-        "morning": 2578,
-        "afternoon": 3364,
-        "evening": 2746
+        "night": 21016,
+        "morning": 79115,
+        "afternoon": 105615,
+        "evening": 88157
       }
     ],
     "1": [
       {
-        "PAYMENT": 1307,
-        "TRANSFER": 2720,
-        "CASH_OUT": 1719,
-        "BILL_PAY": 324,
-        "AIRTIME": 155,
-        "CASH_IN": 37
+        "CASH_OUT": 42189,
+        "PAYMENT": 47126,
+        "BILL_PAY": 17164,
+        "TRANSFER": 63323,
+        "AIRTIME": 9673,
+        "CASH_IN": 6622
       },
       {
-        "normal": 1749,
-        "high": 2136,
-        "very_high": 2184,
-        "much_lower": 193
+        "high": 61812,
+        "very_high": 64279,
+        "normal": 54271,
+        "much_lower": 5735
       },
       {
-        "young": 1153,
-        "established": 3283,
-        "old": 1817,
-        "new": 9
+        "old": 53038,
+        "established": 97500,
+        "young": 35355,
+        "new": 204
       },
       {
-        "old": 2125,
-        "new": 494,
-        "established": 1885,
-        "young": 1758
+        "young": 51600,
+        "established": 53508,
+        "old": 66169,
+        "new": 14820
       },
       {
-        "no": 3442,
-        "yes": 2820
+        "no": 104103,
+        "yes": 81994
       },
       {
-        "same_city": 4013,
-        "other_city": 1355,
-        "foreign": 894
+        "same_city": 118918,
+        "other_city": 40689,
+        "foreign": 26490
       },
       {
-        "burst": 1327,
-        "none": 2446,
-        "one": 1464,
-        "few": 1025
+        "none": 73193,
+        "few": 30396,
+        "burst": 38927,
+        "one": 43581
       },
       {
-        "yes": 5025,
-        "no": 1237
+        "yes": 149015,
+        "no": 37082
       },
       {
-        "none": 4511,
-        "several": 1307,
-        "one": 444
+        "several": 39822,
+        "none": 132218,
+        "one": 14057
       },
       {
-        "several": 1565,
-        "none": 3391,
-        "one": 1306
+        "none": 102345,
+        "one": 38446,
+        "several": 45306
       },
       {
-        "agent": 1753,
-        "ussd": 1617,
-        "app": 2892
+        "ussd": 48572,
+        "app": 87660,
+        "agent": 49865
       },
       {
-        "basic": 1578,
-        "verified": 4684
+        "verified": 139772,
+        "basic": 46325
       },
       {
-        "night": 819,
-        "morning": 1578,
-        "afternoon": 2122,
-        "evening": 1743
+        "night": 25314,
+        "morning": 46430,
+        "afternoon": 62612,
+        "evening": 51741
       }
     ]
   },
-  "threshold": 0.9,
-  "feature_set": "v3"
+  "feature_set": "v3",
+  "threshold": 0.9
 }

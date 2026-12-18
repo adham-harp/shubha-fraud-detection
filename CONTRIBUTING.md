@@ -15,11 +15,11 @@ pip install -e .
 pytest
 ```
 
-On Linux or macOS use `source .venv/bin/activate` instead of the activate line. `pytest` must pass before you start. Download PaySim from Kaggle into `data/raw/` yourself (see `data/README.md`).
+On Linux or macOS use `source .venv/bin/activate` instead of the activate line. `pytest` must pass before you start. Make the data yourself with the two commands in `CLAUDE.md` (`python -m shubha.sim.generator`, then `python -m shubha.sim.prepare`); the CSV files stay on your machine.
 
 ## 2. Never commit these
 
-- The raw CSV or anything in `data/raw/` or `data/processed/` (too big, and git-ignored).
+- Anything in `data/raw/` or `data/processed/` (generated, too big, and git-ignored).
 - `.db` files, `__pycache__`, virtual environments, passwords or API keys.
 
 If `git status` shows one of them, stop and tell Adham.
@@ -60,7 +60,8 @@ If `git status` shows one of them, stop and tell Adham.
 
 - Python 3.12+, clear names, short functions, a one-line docstring on each function.
 - Code lives in `src/shubha/`, tests in `tests/` (file names start with `test_`).
-- Notebooks go in `notebooks/` and must run top to bottom.
+- Notebooks go in `notebooks/`, run top to bottom, and are saved executed. They read the training sample or `experiments/runs.jsonl`, never a test file.
+- Read `CLAUDE.md` first: it is the rulebook (one data set, every number from running code, keep the project small).
 - Every new function that has logic gets a test. The project needs at least 10 tests in total.
 - You must be able to explain every line you wrote at the viva. Do not paste code you do not understand.
 

@@ -2,7 +2,6 @@
 
 import re
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -11,8 +10,8 @@ from shubha.ai import train
 from shubha.ai.evaluate import confusion_counts
 from shubha.ai.feature_sets import get_extractor
 from shubha.ai.rules import RULE_NAMES, rule_hits
-from shubha.sampling import stratified_split
 from shubha.sim.generator import generate
+from shubha.sim.prepare import stratified_split
 from shubha.stats import wilson_interval
 
 ACCOUNT_PREFIX = "CSECRETNAME"
@@ -44,15 +43,14 @@ def result():
     return ea.analyse(synthetic_sample(), "v3")
 
 
-def reference_predictions(frame, strategy, threshold, feature_set="v3", seed=42):
-    """Independent re-run: split, rebalance, fit, predict, with plain loops. Returns (labels, predictions, rows)."""
+def reference_predictions(frame, threshold, feature_set="v3", seed=42):
+    """Independent re-run: split, fit, predict, with plain loops. Returns (labels, predictions, rows)."""
     fit_rows, validation = stratified_split(frame, test_fraction=0.2, seed=seed)
-    balanced = train._resample(fit_rows, strategy, seed)
     extract = get_extractor(feature_set)
     from shubha.ai.naive_bayes import NaiveBayes
 
-    model = NaiveBayes().fit([extract(r) for r in balanced.to_dict("records")],
-                             balanced["isFraud"].astype(int).tolist())
+    model = NaiveBayes().fit([extract(r) for r in fit_rows.to_dict("records")],
+                             fit_rows["isFraud"].astype(int).tolist())
     rows = validation.to_dict("records")
     probabilities = model.predict_proba([extract(r) for r in rows])
     return [int(r["isFraud"]) for r in rows], [int(p >= threshold) for p in probabilities], rows
@@ -61,7 +59,7 @@ def reference_predictions(frame, strategy, threshold, feature_set="v3", seed=42)
 # ---- confusion counts and slices ----
 
 def test_confusion_matches_an_independent_reference(result):
-    labels, predictions, _ = reference_predictions(synthetic_sample(), result["strategy"], result["threshold"])
+    labels, predictions, _ = reference_predictions(synthetic_sample(), result["threshold"])
     expected = confusion_counts(labels, predictions)
     got = ea._slice_counts(result["cases"])
     assert {k: got[k] for k in ("tp", "fp", "fn", "tn")} == expected
@@ -193,7 +191,8 @@ def test_run_writes_a_markdown_report_with_the_honesty_paragraph(sample_csv, tmp
     assert out.read_text(encoding="utf-8") == text
     assert text.startswith("# Error analysis")
     for heading in ("## Setup", "## Confusion matrix", "### By transaction type", "### By amount band",
-                    "### By sender-account age", "### By location change", "### By channel", "### By rule", "## Model and rules disagree",
+                    "### By sender-account age", "### By location change", "### By channel", "### By rule",
+                    "## Model and rules disagree",
                     "## Reasons shown on false positives", "## Honest limits"):
         assert heading in text
     tail = text.split("## Honest limits")[1]
@@ -234,10 +233,9 @@ def test_the_setup_table_matches_the_run(sample_csv, tmp_path):
 
 def test_the_threshold_comes_from_the_training_validation_split(sample_csv, tmp_path):
     frame = synthetic_sample()
-    _, chosen = train.compare_strategies(frame, runs_path=None, feature_set="v3")
+    chosen, _ = train.select_threshold(frame, feature_set="v3")
     text = ea.run(sample_csv, tmp_path / "t.md", "v3")
     assert f"| Threshold (chosen on this validation split) | {chosen['threshold']:.1f} |" in text
-    assert f"| Balancing strategy (chosen on this validation split) | {chosen['strategy']} |" in text
 
 
 def test_no_experiment_log_is_written(sample_csv, tmp_path, monkeypatch):
@@ -248,7 +246,8 @@ def test_no_experiment_log_is_written(sample_csv, tmp_path, monkeypatch):
 
 # ---- guard ----
 
-@pytest.mark.parametrize("name", ["test_natural.csv", "TEST_NATURAL.csv", "console_range.csv", "Console_Range.CSV", "held_out.csv",
+@pytest.mark.parametrize("name", ["test_natural.csv", "TEST_NATURAL.csv", "console_range.csv", "Console_Range.CSV",
+    "held_out.csv",
                                   "clean.csv", "Clean.csv", "my_clean_copy.csv", "data_test_natural_v2.csv"])
 def test_a_forbidden_file_name_is_refused(tmp_path, name):
     path = tmp_path / name

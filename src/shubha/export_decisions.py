@@ -25,7 +25,7 @@ Careful before training on the file
   evaluation.
 
 Usage (from the project root):
-    python -m shubha.export_decisions --db data/console.db --model-version nb-v3 --out decisions-nb-v3.csv
+    python -m shubha.export_decisions --db data/console.db --model-version nb-v4 --out decisions-nb-v4.csv
 
 Exit codes: 0 done, 2 bad arguments or a database that cannot be read.
 """
