@@ -14,18 +14,18 @@ Shubha-Sim is a **synthetic data set made by the project team**. It is not PaySi
 | Merchants | 2,000 (names `M0000001` and up) |
 | Agents | 500 (names `A0000001` and up), the other side of cash in and cash out |
 | Seed | 2026 (default), output is byte-identical for the same seed and rows |
-| Target fraud rate | about 1.3% (derived from the per-type rates below, never tuned) |
+| Target fraud rate | about 39% (derived from the per-type rates below; the required range is 35% to 45%) |
 
 ## Transaction types and fraud rates
 
 | Type | Share of rows | Fraud rate | Receiver |
 | --- | ---: | ---: | --- |
-| PAYMENT | 28% | 1.0% | merchant |
-| TRANSFER | 22% | 2.6% | customer |
-| CASH_OUT | 16% | 2.2% | agent |
-| CASH_IN | 14% | 0.05% | agent |
-| BILL_PAY | 12% | 0.6% | merchant |
-| AIRTIME | 8% | 0.4% | merchant |
+| PAYMENT | 28% | 35% | merchant |
+| TRANSFER | 22% | 60% | customer |
+| CASH_OUT | 16% | 55% | agent |
+| CASH_IN | 14% | 10% | agent |
+| BILL_PAY | 12% | 30% | merchant |
+| AIRTIME | 8% | 25% | merchant |
 
 Amounts in EGP, lognormal per type (median, sigma of the log): PAYMENT 250, 0.9; TRANSFER 800, 1.0; CASH_OUT 1000, 0.9; CASH_IN 1200, 0.9; BILL_PAY 400, 0.7; AIRTIME 50, 0.5. Each customer has a fixed `scale` = lognormal(0, 0.6); the customer's typical amount for a type is the type median times the scale.
 
@@ -82,11 +82,15 @@ Quiet fraud: all columns as legitimate except `amount_vs_avg` lognormal(0.6, 0.8
 
 1. Generate to `data/raw/shubha_sim.csv` (git-ignored; the generator refuses to overwrite).
 2. Clean (same checks as before, new column list), then cut the **test set first** (20%, stratified on `isFraud`, seed 42) at the natural fraud rate.
-3. Build the training sample from the remaining rows with **40% fraud and 60% legitimate** (all remaining fraud rows are kept only if they do not exceed 40%; otherwise legitimate rows are kept and fraud rows are sampled, seed 42).
+3. The training data is **all the remaining rows** (no re-balancing): the data set itself is balanced, about 39% fraud and 61% legitimate, which is inside the 35% to 45% range the team asked for.
 4. The training sample is split 80/20 (stratified, seed 42) into a fit part and a validation part. The threshold is chosen on the validation part only.
 5. Console range: steps 1 to 240 of the test set (10 days). Held-out range: steps 241 to 720, used for the final evaluation, scored once per model version, logged in `experiments/runs.jsonl`.
-6. Probabilities are inflated because the model is trained at 40% fraud while the natural rate is about 1.3%; the pages say so and the optional prior correction uses the natural rate.
+6. The test set has the same fraud share as the training data (about 39%), so precision on it is much higher than it would be at a real operator, where fraud is far rarer than 1 in 100. The pages and the report say so.
 
 ## What this data cannot show
 
 The data is synthetic and the fraud patterns are the ones written in this file, so a model that recovers them proves only that it can learn such patterns under overlap between classes. The numbers must not be compared with PaySim or IEEE-CIS results. There are no age, gender or region fields, so fairness across groups cannot be measured.
+
+## Changes after first results
+
+- 2026-12-18: the per-type fraud rates were raised from 1.0/2.6/2.2/0.05/0.6/0.4 percent to 35/60/55/10/30/25 percent so that the whole data set is balanced (about 39% fraud). The reason is the team's decision that the data must be balanced, not a model result: a model trained at the first rates had been trained (validation only, no test or held-out file scored) and was discarded and retrained on the regenerated data. Only the three rates and the data-use step 3 and 6 changed; the mechanisms, features and distributions did not.

@@ -62,9 +62,9 @@ def test_balance_consistency(df):
 
 
 def test_fraud_rate_and_type_rates(df):
-    assert abs(df["isFraud"].mean() - 0.013) < 0.004
+    assert 0.35 <= df["isFraud"].mean() <= 0.45
     ci = df[df["type"] == "CASH_IN"]
-    assert ci["isFraud"].mean() < 0.005
+    assert ci["isFraud"].mean() < 0.2
 
 
 def test_direction_of_features(df):
@@ -96,7 +96,8 @@ def test_balances_do_not_separate_classes(df):
     assert abs(_auc((df.oldbalanceOrg / df.amount).to_numpy(), y) - 0.5) < 0.06
     tr = df[df["type"] == "TRANSFER"]  # within one type: the receiver balance depends on the type, so compare inside it
     assert abs(_auc(tr["oldbalanceDest"].to_numpy(), tr["isFraud"].to_numpy()) - 0.5) < 0.06
-    assert abs(_auc((df.newbalanceOrig / df.oldbalanceOrg).to_numpy(), y) - 0.5) < 0.06
+    debit = df[df["type"] != "CASH_IN"]  # CASH_IN credits the sender, and its fraud rate differs by type
+    assert abs(_auc((debit.newbalanceOrig / debit.oldbalanceOrg).to_numpy(), debit["isFraud"].to_numpy()) - 0.5) < 0.06
 
 
 def test_label_path_reads_no_balance():
