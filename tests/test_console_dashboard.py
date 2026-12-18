@@ -8,7 +8,7 @@ import pytest
 
 from shubha.console import dashboard, statistics_page
 from tests.dashboard_helpers import GOOD_RUNS, run_line, table_rows, validation_line
-from tests.test_console import build_db, login, make_console
+from tests.test_console import build_db, login, make_console, strip_own_scripts
 
 XSS = "<script>alert(1)</script>"
 
@@ -88,7 +88,7 @@ def test_full_render_with_runs_shows_the_models_and_the_what_if_card(tmp_path, s
     for name in ("Never fraud", "Rules only", "Naive Bayes nb-v4"):
         assert name in text
     assert "about 39%" in text and "synthetic" in text.lower()
-    assert 'name="i"' in html and ">Show<" in html and "<script" not in html
+    assert 'name="i"' in html and ">Show<" in html and "<script" not in strip_own_scripts(html)
 
 
 def test_the_models_table_uses_the_held_out_run_only(tmp_path, stats):
@@ -209,7 +209,7 @@ def test_labels_and_versions_from_the_files_are_escaped(tmp_path, stats):
     doc["rates"][0]["value"] = XSS
     runs = GOOD_RUNS.replace("nb-v4", XSS)
     html = page(client_for(tmp_path, doc, runs))
-    assert "<script" not in html and "alert(1)" not in html.replace("&lt;script&gt;alert(1)", "")
+    assert "<script" not in strip_own_scripts(html) and "alert(1)" not in html.replace("&lt;script&gt;alert(1)", "")
 
 
 def test_missing_optional_numbers_do_not_break_the_page(tmp_path, stats):
@@ -221,7 +221,8 @@ def test_missing_optional_numbers_do_not_break_the_page(tmp_path, stats):
 
 def test_the_markup_rules_hold(tmp_path, stats):
     html = page(client_for(tmp_path, stats, GOOD_RUNS))
-    assert not re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://|javascript:", html, re.I)
+    own = strip_own_scripts(html)
+    assert not re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://|javascript:", own, re.I)
     assert html.count("<h1") == 1 and "Dashboard" in html
 
 

@@ -1,4 +1,6 @@
 {%- from "_icons.html" import icon, brand_mark, nav_item with context -%}
+{%- set topics = {'review': 'Review', 'home': 'Review', 'queue': 'Alerts', 'casefile': 'Case file', 'investigation': 'Investigation',
+                  'dashboard': 'Dashboard', 'statistics': 'Evidence', 'try_ai': 'Try it', 'about': 'About'} -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Shubha console{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}">
+<script src="{{ url_for('static', filename='ui.js') }}" defer></script>
 </head>
 <body class="{% block bodyclass %}app{% endblock %}">
 {% if demo_mode %}<div class="demo-banner" role="status">DEMO DATA - invented rows</div>{% endif %}
@@ -14,25 +17,19 @@
 <div class="shell{% if not session.get('user') %} bare{% endif %}">
   <header class="side">
     <div class="side-inner">
-      <a class="brand" href="{{ url_for('home') }}">{{ brand_mark() }}Shubha</a>
+      <a class="brand" href="{{ url_for('home') }}">{{ brand_mark() }}<span class="brand-name">Shubha</span></a>
       {% if session.get('user') %}
       <details class="menu">
         <summary>{{ icon('menu') }}Menu</summary>
         <div class="menu-panel">
-        <nav class="nav" aria-label="Pages">
-          <div class="nav-group"><p class="nav-label">Work</p><ul>
-            {{ nav_item('review', 'Review', 'review', ('review', 'home')) }}
-            {{ nav_item('queue', 'Alerts', 'alerts', ('queue', 'casefile')) }}
-          </ul></div>
-          <div class="nav-group"><p class="nav-label">Analysis</p><ul>
-            {{ nav_item('dashboard', 'Dashboard', 'dashboard', ('dashboard',)) }}
-            {{ nav_item('statistics', 'Evidence', 'evidence', ('statistics',)) }}
-          </ul></div>
-          <div class="nav-group"><p class="nav-label">Learn</p><ul>
-            {{ nav_item('try_ai', 'Try it', 'try', ('try_ai',)) }}
-            {{ nav_item('about', 'About', 'how', ('about',)) }}
-          </ul></div>
-        </nav>
+        <nav class="nav" aria-label="Pages"><ul>
+          {{ nav_item('review', 'Review', 'review', ('review', 'home')) }}
+          {{ nav_item('queue', 'Alerts', 'alerts', ('queue', 'casefile', 'investigation')) }}
+          {{ nav_item('dashboard', 'Dashboard', 'dashboard', ('dashboard',)) }}
+          {{ nav_item('statistics', 'Evidence', 'evidence', ('statistics',)) }}
+          {{ nav_item('try_ai', 'Try it', 'try', ('try_ai',)) }}
+          {{ nav_item('about', 'About', 'how', ('about',)) }}
+        </ul></nav>
         <div class="side-foot">
           {% set spark = sparkline() %}
           {% if spark %}<figure class="spark">
@@ -44,19 +41,49 @@
           </figure>{% endif %}
           <form class="inline" method="post" action="{{ url_for('logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="quiet" type="submit">{{ icon('logout') }}Log out</button>
+            <button class="quiet" type="submit">{{ icon('logout') }}<span>Log out</span></button>
           </form>
+          <button class="quiet rail-toggle js-only" id="rail-toggle" type="button" aria-pressed="false">{{ icon('collapse') }}<span>Collapse</span></button>
         </div>
         </div>
       </details>
       {% endif %}
     </div>
   </header>
-  <main class="content" id="content" tabindex="-1">
+  <div class="stage">
+    {% if session.get('user') %}
+    <div class="topbar">
+      <p class="topic">{{ topics.get(request.endpoint, 'Console') }}</p>
+      <p class="status js-only" id="status" aria-live="off"><span>Scored <b id="status-scored">-</b></span><span>Open <b id="status-open">-</b></span></p>
+      <form class="jump js-only" id="jump-form" role="search" action="{{ url_for('queue') }}" method="get">
+        {{ icon('search') }}<label class="sr-only" for="jump">Jump to an alert by number</label>
+        <input id="jump" type="search" inputmode="numeric" autocomplete="off" placeholder="Alert #" maxlength="19">
+      </form>
+      <button class="icon-btn js-only" id="theme-toggle" type="button" data-pref="system" aria-label="Theme: system (press to change)">{{ icon('system', 'i-system') }}{{ icon('sun', 'i-light') }}{{ icon('moon', 'i-dark') }}</button>
+      <button class="icon-btn js-only" id="help-toggle" type="button" aria-label="Keyboard shortcuts">{{ icon('keys') }}</button>
+    </div>
+    {% endif %}
+    <main class="content" id="content" tabindex="-1">
 {% block body %}{% endblock %}
-  </main>
+    </main>
+  </div>
 </div>
 {% endblock %}
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="sheet js-only" id="help-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+  <div class="sheet-box">
+    <p class="sheet-title" id="help-title">Keyboard shortcuts</p>
+    <dl>
+      <dt><kbd>J</kbd><kbd>K</kbd></dt><dd>Next or previous alert</dd>
+      <dt><kbd>F</kbd></dt><dd>Fraud, press twice to confirm</dd>
+      <dt><kbd>L</kbd></dt><dd>Legitimate, press twice to confirm</dd>
+      <dt><kbd>/</kbd></dt><dd>Search</dd>
+      <dt><kbd>T</kbd></dt><dd>Switch theme</dd>
+      <dt><kbd>?</kbd></dt><dd>This sheet</dd>
+    </dl>
+    <button type="button" id="help-close">Close</button>
+  </div>
+</div>
 {% block scripts %}{% endblock %}
 </body>
 </html>

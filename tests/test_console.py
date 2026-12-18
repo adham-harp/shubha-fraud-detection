@@ -258,6 +258,13 @@ def test_security_headers_on_every_kind_of_answer(db):
     assert client.get("/queue").headers["Cache-Control"] == "no-store"
 
 
+OWN_SCRIPT = re.compile(r'<script src="/static/[a-z]+\.js" defer></script>')   # the console's own local scripts
+
+
+def strip_own_scripts(html):
+    return OWN_SCRIPT.sub("", html)
+
+
 FORBIDDEN_IN_TEMPLATES = (r"<script|<style|\sstyle=|\son[a-z]+=|javascript:|https?://|\|\s*safe\b|Markup\(|"
                           r"\{%\s*autoescape\s+(?:false|off)")
 FORBIDDEN_IN_MODULES = r"\|\s*safe\b|Markup|render_template_string|javascript:|\bstyle\s*=\s*[\"']|<style|<script"
@@ -268,11 +275,10 @@ def test_templates_have_no_inline_script_style_or_external_url():
     assert len(paths) >= 7
     for path in paths:
         text = path.read_text(encoding="utf-8")
-        # the only scripts allowed are the two files served from this site: live.js and review.js
-        text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='live\.js'\) \}\}\" defer></script>", "", text)
-        text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='review\.js'\) \}\}\" defer></script>", "", text)
-        # and the chat panel's own script (chat.js)
-        text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='chat\.js'\) \}\}\" defer></script>", "", text)
+        # the only scripts allowed are files served from this site: ui.js, queue.js, charts.js, live.js, review.js and
+        # the chat panel's own script (chat.js), each loaded by src
+        text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='(?:ui|queue|charts|live|review|chat)\.js'\) "
+                      r"\}\}\" defer></script>", "", text)
         assert not re.search(FORBIDDEN_IN_TEMPLATES, text, re.I), path.name
 
 

@@ -200,21 +200,22 @@ def test_every_template_is_free_of_inline_script_style_handlers_and_external_url
     assert len(TEMPLATES) >= 9
     for path in TEMPLATES:
         body = path.read_text(encoding="utf-8")
-        body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='live\.js'\) \}\}\" defer></script>", "", body)
-        body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='review\.js'\) \}\}\" defer></script>", "", body)
-        body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='chat\.js'\) \}\}\" defer></script>", "", body)
+        body = re.sub(r"<script src=\"\{\{ url_for\('static', filename='(?:ui|queue|charts|live|review|chat)\.js'\) "
+                      r"\}\}\" defer></script>", "", body)
         assert not re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://|javascript:|\|\s*safe|Markup",
                              body, re.I), path.name
 
 
-def test_only_the_alerts_page_loads_a_script_and_each_loads_only_its_own_local_file(viewer):
+def test_each_page_loads_the_shell_script_and_only_its_own_local_files(viewer):
     day = viewer
     for path in PAGES:
         html = text(day.client, path)
         scripts = re.findall(r"<script[^>]*>", html)
-        expected = {"/queue": ['<script src="/static/live.js" defer>']}.get(path, [])
+        names = {"/queue": ["ui", "queue", "chat", "live"], "/dashboard": ["ui", "charts"],
+                 "/statistics": ["ui", "charts"]}.get(path, ["ui"])
         if path.startswith("/alerts/"):
-            expected = ['<script src="/static/chat.js" defer>']
+            names = ["ui", "chat"]
+        expected = [f'<script src="/static/{name}.js" defer>' for name in names]
         assert scripts == expected, path
 
 
@@ -251,7 +252,7 @@ def test_static_files_are_local_only():
             assert not re.search(r"https?://|@import|eval\(|document\.write|innerHTML|XMLHttpRequest", body), path.name
             if path.name == "chat.js":                 # may call the network only for the panel's own chat URL
                 assert body.count("fetch(") == 1 and 'getAttribute("data-chat-url")' in body, path.name
-            elif path.name != "live.js":               # only live.js may call the network, and only for /live.json
+            elif path.name not in ("live.js", "ui.js"):   # only live.js and ui.js call the network, for /live.json
                 assert "fetch(" not in body, path.name
 
 

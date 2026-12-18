@@ -25,7 +25,10 @@ def no_cache(monkeypatch):
     yield from fresh_cache(monkeypatch)
 
 
-SCRIPTS = {"/queue": ["/static/live.js"]}
+UI = "/static/ui.js"          # every page loads the shell script first
+SCRIPTS = {"/queue": [UI, "/static/queue.js", "/static/chat.js", "/static/live.js"],
+           "/dashboard": [UI, "/static/charts.js"],
+           "/statistics": [UI, "/static/charts.js"], "/review": [UI, "/static/review.js"]}
 HIDDEN_TEXT = re.compile(r"\b(None|NaN|nan|Infinity)\b")
 SIZES = ("empty", "no_predictions", "one", "thousand", "hundred_thousand")
 
@@ -79,9 +82,9 @@ def check_page(path, html, demo):
     assert len(current) == 1 and current[0][0] == "a", (path, page.aria_current)
     others = [c for c in page.aria_current if c[1] != "page"]
     assert all(c[1] == "true" for c in others) and (not others or path.startswith("/queue")), (path, others)
-    allowed = SCRIPTS.get(path.split("?")[0], [])
+    allowed = SCRIPTS.get(path.split("?")[0], [UI])
     if re.fullmatch(r"/alerts/\d+", path):
-        allowed = ["/static/chat.js"]      # the "Ask about this alert" panel, one local file
+        allowed = [UI, "/static/chat.js"]      # the "Ask about this alert" panel, one local file
     assert page.scripts == allowed, (path, page.scripts)
     assert page.styles == 0 and page.handlers == [], (path, page.styles, page.handlers)
     assert page.svg_bad == [], (path, page.svg_bad[:3])
@@ -93,7 +96,7 @@ def check_page(path, html, demo):
     assert not HIDDEN_TEXT.search(visible(html)), (path, HIDDEN_TEXT.search(visible(html)).group(0))
     for svg in re.findall(r"<svg\b[^>]*>", html):
         assert 'aria-hidden="true"' in svg or 'role="img"' in svg, (path, svg[:80])
-    links = 2 if path.startswith("/alerts/") else 1      # alert pages also load chat.css
+    links = 2 if path.startswith("/alerts/") or 'id="wb"' in html else 1  # chat.css: alert pages, the workbench
     assert "xmlns" not in html and "<link" in html and html.count("<link") == links, path
 
 
@@ -154,7 +157,7 @@ def test_the_error_pages_keep_the_shell_and_say_a_fixed_sentence(databases, tmp_
     assert response.status_code == status
     html = response.get_data(as_text=True)
     page = rules(html)
-    assert page.h1 == 1 and page.landmarks["main"] == 1 and page.scripts == [] and page.styles == 0
+    assert page.h1 == 1 and page.landmarks["main"] == 1 and page.scripts == [UI] and page.styles == 0
     assert page.demo == (1 if demo else 0)
     assert not re.search(r"[<>]|%00|bad version|x y", visible(html).replace("<", ""))
     assert "Traceback" not in html and "sqlite" not in html.lower()
@@ -167,7 +170,7 @@ def test_the_login_page_has_one_h1_one_main_no_nav_and_no_script(databases, tmp_
     html = client.get("/login").get_data(as_text=True)
     page = rules(html)
     assert page.h1 == 1 and page.landmarks["main"] == 1 and page.landmarks["nav"] == 0
-    assert page.scripts == [] and page.styles == 0 and page.aria_current == []
+    assert page.scripts == [UI] and page.styles == 0 and page.aria_current == []
     assert page.demo == (1 if demo else 0)
     assert "Log out" not in html and "sparkline" not in html and "Last 60 scored" not in html
 

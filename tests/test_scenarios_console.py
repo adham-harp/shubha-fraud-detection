@@ -798,13 +798,13 @@ def test_old_versions_with_odd_but_valid_names(tmp_path):
 
 def test_the_first_of_two_version_parameters_wins(tmp_path):
     path = tmp_path / "o.db"
-    build(path, [{"version": "nb-a", "sender": "SA"}, {"version": "nb-b", "sender": "SB"}])
+    build(path, [{"version": "nb-a", "sender": "ZSENDER-A"}, {"version": "nb-b", "sender": "ZSENDER-B"}])
     client = make_console(path)
     login(client)
     html = page(client, "/queue?version=nb-a&version=nb-b")
-    assert "SA" in html and "SB" not in html
+    assert "ZSENDER-A" in html and "ZSENDER-B" not in html
     # an unknown parameter name is ignored: default version
-    assert "SB" in page(client, "/queue?version[]=nb-a")
+    assert "ZSENDER-B" in page(client, "/queue?version[]=nb-a")
 
 
 @pytest.mark.parametrize("version", ["nb-t1\n", "nb-t1 ", " nb-t1", "nb\u2011t1", "\uff4eb-t1", "nb-t1%00", "nb/t1",

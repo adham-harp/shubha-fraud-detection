@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from shubha.console import casefile, queries
-from tests.test_console import BAD, SCHEMA, LiveApi, build_db, login, make_console
+from tests.test_console import BAD, SCHEMA, LiveApi, build_db, login, make_console, strip_own_scripts
 
 ROOT = Path(__file__).resolve().parents[1]
 NOT_FOUND = "This alert is not in the queue any more."
@@ -122,7 +122,8 @@ def test_the_page_structure_one_h1_headings_in_order_one_current_link_on_alerts(
 def test_the_page_follows_the_shell_rules(tmp_path):
     _, client = make(tmp_path, [{"p": 0.95, "sender": "CS", "receiver": "RX", "step": 100}])
     add_tx(tmp_path / "case.db", 90, "CO", "RX")
-    html = get(client, "/alerts/1").replace('<script src="/static/chat.js" defer></script>', "")   # the chat panel
+    html = get(client, "/alerts/1")
+    html = strip_own_scripts(html)   # the shell and chat panel scripts
     assert not re.search(r"https?://|<style|\sstyle\s*=|\son[a-z]+\s*=|javascript:|xmlns|<script", html, re.I)
     region = r'<div class="scroll" tabindex="0" role="region" aria-label="[^"]+">\s*<table\b'
     assert len(re.findall(r"<table\b", html)) == len(re.findall(region, html)) >= 1

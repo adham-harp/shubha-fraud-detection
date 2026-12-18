@@ -5,8 +5,6 @@
   var log = document.getElementById("chat-log");
   var form = document.getElementById("chat-form");
   var input = document.getElementById("chat-input");
-  var url = panel.getAttribute("data-chat-url");
-  var csrf = panel.getAttribute("data-csrf");
   var chips = panel.querySelectorAll(".chat-chip");
   var send = form.querySelector(".chat-send");
   var busy = false;
@@ -54,7 +52,8 @@
   }
 
   function ask(body, shown) {
-    if (busy) { return; }
+    var url = panel.getAttribute("data-chat-url");   // read at the time of the question: the Alerts page changes it
+    if (busy || !url) { return; }
     var mine = bubble("me");
     mine.textContent = shown;
     var wait = bubble("wait");
@@ -63,7 +62,7 @@
     fetch(url, {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": panel.getAttribute("data-csrf") || "" },
       body: JSON.stringify(body)
     }).then(function (response) {
       if (!response.ok) { throw new Error("status"); }

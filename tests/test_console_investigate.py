@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from shubha.console import investigate, queries
-from tests.test_console import login, make_console
+from tests.test_console import login, make_console, strip_own_scripts
 from tests.test_console_casefile import NOT_FOUND, add_prediction, add_tx, get, make, text_of, update
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -250,7 +250,7 @@ def test_the_page_has_no_form_no_script_no_safe_filter(tmp_path):
     html = get(client, URL)
     main = html.split("<main")[1].split("</main>")[0]
     main = re.sub(r'<section class="chat".*?</section>', "", main, flags=re.S)       # the "Ask about this alert" panel
-    html = html.replace('<script src="/static/chat.js" defer></script>', "")
+    html = strip_own_scripts(html)
     assert "<form" not in main and "<button" not in main and "<script" not in html and "decision" not in main
     assert 'href="/alerts/1?version=nb-t1"' in html and 'href="/queue?version=nb-t1"' in html
     source = (ROOT / "src/shubha/console/templates/investigation.html").read_text(encoding="utf-8")
@@ -316,7 +316,7 @@ def test_hostile_text_and_damaged_reasons_are_escaped_and_bounded(tmp_path):
     path, client = make(tmp_path, [{**ROW, "sender": evil, "receiver": "<img src=x>",
                                     "reasons": ["Rule: " + evil, "Model: <b>x</b>", "Rule: " + "x" * 5000]}])
     html = get(client, URL)
-    assert "<script" not in html.replace('<script src="/static/chat.js" defer></script>', "")
+    assert "<script" not in strip_own_scripts(html)
     assert "<img" not in html and "<b>" not in html and "&lt;script&gt;" in html
     assert len(items_of(html)["7"]) < 1500
     update(path, "UPDATE predictions_log SET reasons = '{not json'")

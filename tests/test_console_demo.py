@@ -4,7 +4,7 @@ import pytest
 
 from shubha.console.app import create_console
 from shubha.console.settings import ConfigError, app_from_env, read_demo
-from tests.test_console import KEY, PASSWORD, SECRET, build_db, good_env, login
+from tests.test_console import KEY, PASSWORD, SECRET, build_db, good_env, login, strip_own_scripts
 
 BANNER = 'class="demo-banner"'
 TEXT = "DEMO DATA - invented rows"
@@ -68,7 +68,8 @@ def test_demo_defaults_to_off(db):
 def test_banner_keeps_the_page_security_headers_and_uses_a_class_not_inline_style(db):
     response = client_for(db, True).get("/login")
     html = response.get_data(as_text=True)
-    assert "style=" not in html and "<style" not in html and "<script" not in html
+    assert "style=" not in html and "<style" not in html
+    assert "<script" not in strip_own_scripts(html)
     assert "default-src 'none'" in response.headers["Content-Security-Policy"]
     css = client_for(db, True).get("/static/console.css").get_data(as_text=True)
     assert ".demo-banner" in css and "--demo-bg" in css and css.count("prefers-color-scheme: dark") >= 2
