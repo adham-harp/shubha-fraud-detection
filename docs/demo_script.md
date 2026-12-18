@@ -14,7 +14,7 @@ Rules for this video (same rules as everywhere else in the project):
 
 ## Check before recording
 
-The analyst console has the login page, Review (one alert at a time), the alert queue (nav label "Alerts": one card per alert with an "Open case file" link) with the decision buttons, the case file of one alert, live updates while rows are scored, the Dashboard (the models compared, the what-if threshold card and the fraud rate by group), "Try the AI", the Evidence page and About. Tick each page in the version you record.
+The analyst console has the login page, Review (one alert at a time), the Alerts workbench (a filterable list beside the selected alert, with the decision buttons, the "Ask about this alert" panel and an "Open case file" link), the case file of one alert, live updates while rows are scored, the Dashboard (the models compared, the what-if threshold card and the fraud rate by group), "Try the AI", the Evidence page and About. Tick each page in the version you record.
 
 | Page or item | Requirement | Tick when it exists and works in the recorded version |
 | --- | --- | --- |

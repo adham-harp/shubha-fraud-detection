@@ -3,143 +3,191 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
 <title>Shubha: fraud triage for mobile-wallet operators</title>
 <meta name="description" content="Shubha scores each mobile-wallet transaction, explains every alert in plain words, and stores the analyst's decision. Badya University Integrated Mega Project, Fall 2026.">
 <style>
-@font-face{font-family:Grotesk;src:url(assets/fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Schibsted Grotesk";src:url(assets/fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:Figtree;src:url(assets/fonts/figtree-latin-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap}
-:root{--ink:#10202f;--ink2:#41536a;--paper:#f5f7f9;--card:#fff;--line:#d7dee6;--alert:#c8402a;--steel:#1f5f8b}
+:root{--ground:#eef0f4;--surface:#fff;--ink:#121826;--muted:#5b6475;--line:#d8dce4;--brand:#3340c8;--alert:#c8233b;--safe-text:#126148;--on-brand:#fff;--brand-wash:#e3e6fa;--inset:#f6f7fa;--hover:#f2f4f9;
+--display:"Schibsted Grotesk","Avenir Next","Segoe UI",system-ui,sans-serif;--body:Figtree,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--rc:6px;--rp:10px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--ground:#0d111b;--surface:#151b29;--ink:#e8ebf2;--muted:#9aa3b7;--line:#2a3246;--brand:#8d98ff;--alert:#ff6b81;--safe-text:#4cc79e;--on-brand:#0d1230;--brand-wash:#1f2650;--inset:#101521;--hover:#1b2336}}
+:root[data-theme=dark]{--ground:#0d111b;--surface:#151b29;--ink:#e8ebf2;--muted:#9aa3b7;--line:#2a3246;--brand:#8d98ff;--alert:#ff6b81;--safe-text:#4cc79e;--on-brand:#0d1230;--brand-wash:#1f2650;--inset:#101521;--hover:#1b2336}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.65 Figtree,system-ui,sans-serif}
-a{color:var(--steel)}a:hover{color:var(--alert)}
-:focus-visible{outline:3px solid var(--steel);outline-offset:2px}
-h1,h2,h3{font-family:Grotesk,system-ui,sans-serif;line-height:1.12;margin:0}
-.wrap{max-width:70rem;margin:0 auto;padding:0 1.5rem}
-header.top{border-bottom:1px solid var(--line);background:var(--card)}
-header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3.5rem;flex-wrap:wrap}
-.brand{font:800 1.25rem Grotesk,sans-serif;color:var(--ink);text-decoration:none}
-.brand span{color:var(--alert)}
-nav a{margin-left:1.25rem;text-decoration:none;color:var(--ink2);font-weight:600}
-.hero{padding:4.5rem 0 3.5rem}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:3rem;align-items:center}
-.hero h1{font-size:clamp(2.4rem,5vw,3.9rem);font-weight:800;letter-spacing:-.02em}
-.hero p.lead{font-size:1.2rem;color:var(--ink2);max-width:34rem;margin:1.25rem 0 1.75rem}
+html{scroll-behavior:smooth;scroll-padding-top:4rem}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 1.0625rem/1.6 var(--body)}
+a{color:var(--brand)}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);line-height:1.15;margin:0}
+code{font-size:.92em}
+.wrap{max-width:68rem;margin:0 auto;padding:0 1.5rem}
+header.top{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:1rem;min-height:3.5rem}
+.brand{display:flex;align-items:center;gap:.5rem;font:800 1.2rem var(--display);color:var(--ink);text-decoration:none}
+.logo{width:1.75rem;height:1.75rem;border-radius:var(--rc);background:var(--brand);color:var(--on-brand);display:grid;place-items:center}
+nav{margin-left:auto;display:flex;gap:1.1rem;align-items:center;overflow-x:auto}
+nav a{text-decoration:none;color:var(--muted);font-weight:600;font-size:.95rem;white-space:nowrap}
+nav a:hover{color:var(--ink)}
+#theme{font:600 .85rem var(--body);color:var(--ink);background:var(--inset);border:1px solid var(--line);border-radius:var(--rc);padding:.35rem .7rem;cursor:pointer;white-space:nowrap}
+#theme:hover{background:var(--hover)}
+.hero{padding:4rem 0 3rem}
+.hero h1{font-size:clamp(2.2rem,5vw,3.6rem);font-weight:800;letter-spacing:-.02em;max-width:40rem}
+.lead{font-size:1.2rem;color:var(--muted);max-width:38rem;margin:1rem 0 1.5rem}
 .btns{display:flex;gap:.75rem;flex-wrap:wrap}
-.btn{display:inline-block;padding:.7rem 1.2rem;border-radius:6px;font-weight:700;text-decoration:none;border:2px solid var(--ink);color:var(--ink)}
-.btn.primary{background:var(--ink);color:#fff}
-.btn:hover{background:var(--alert);border-color:var(--alert);color:#fff}
-.shot{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px -18px rgba(16,32,47,.45);background:#fff}
-.hero .shot{border-left:6px solid var(--alert)}
-section{padding:3.25rem 0;border-top:1px solid var(--line)}
-section h2{font-size:clamp(1.7rem,3vw,2.3rem);margin-bottom:.6rem}
-section p.sub{color:var(--ink2);max-width:44rem;margin:0 0 2rem}
-.layers{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
-.layer{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--steel);border-radius:8px;padding:1.25rem}
-.layer h3{font-size:1.2rem;margin-bottom:.4rem}
-.layer p{margin:0;color:var(--ink2)}
-.flow{margin:1.25rem 0 0;color:var(--ink2);font-size:.98rem}
-table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-th,td{text-align:left;padding:.75rem 1rem;border-bottom:1px solid var(--line)}
-th{background:#eaf0f5;font-family:Grotesk,sans-serif}
+.btn{display:inline-block;padding:.65rem 1.1rem;border-radius:var(--rc);font-weight:700;text-decoration:none;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-top:2.5rem}
+.fact{background:var(--surface);border:1px solid var(--line);border-radius:var(--rp);padding:1rem 1.25rem}
+.fact b{display:block;font:800 2rem/1.1 var(--display);font-variant-numeric:tabular-nums}
+.fact span{color:var(--muted);font-size:.95rem}
+section{padding:3rem 0;border-top:1px solid var(--line)}
+section h2{font-size:clamp(1.6rem,3vw,2.1rem);margin-bottom:.5rem}
+.sub{color:var(--muted);max-width:42rem;margin:0 0 1.75rem}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;counter-reset:s;padding:0;margin:0;list-style:none}
+.steps li{counter-increment:s;background:var(--surface);border:1px solid var(--line);border-radius:var(--rp);padding:1.25rem}
+.steps li:before{content:counter(s);display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:50%;background:var(--brand-wash);color:var(--brand);font:800 .95rem var(--display);margin-bottom:.6rem}
+.steps h3{font-size:1.15rem;margin-bottom:.3rem}
+.steps p{margin:0;color:var(--muted)}
+.tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
+.tabs button{font:600 .92rem var(--body);color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:.4rem .9rem;cursor:pointer}
+.tabs button:hover{background:var(--hover)}
+.tabs button[aria-selected=true]{background:var(--brand-wash);color:var(--brand);border-color:var(--brand)}
+.gallery figure{margin:0 0 1.5rem}
+.js .gallery figure{display:none;margin:0}
+.js .gallery figure.on{display:block}
+.shot{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:var(--rp);background:var(--surface)}
+figcaption{margin-top:.6rem;color:var(--muted);font-size:.98rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:start}
+.note{background:var(--surface);border:1px solid var(--line);border-radius:var(--rp);padding:1.25rem 1.5rem}
+.note h3{font-size:1.15rem;margin-bottom:.4rem}
+.note p{margin:.4rem 0;color:var(--muted)}
+.note.fraud{border-left:4px solid var(--alert)}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.8rem}
+.chips span{font-size:.88rem;font-weight:600;color:var(--brand);background:var(--brand-wash);border-radius:999px;padding:.2rem .7rem}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--rp);background:var(--surface)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:.7rem 1rem;border-bottom:1px solid var(--line)}
+th{font:700 .95rem var(--display);color:var(--muted);background:var(--inset)}
 td.n{font-weight:800;font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:0}
-.tour{display:grid;grid-template-columns:repeat(2,1fr);gap:2rem 1.5rem}
-figure{margin:0}
-figcaption{margin-top:.6rem;color:var(--ink2);font-size:.98rem}
-figcaption b{color:var(--ink)}
-video{width:100%;border-radius:10px;border:1px solid var(--line);background:#000}
-pre{background:var(--ink);color:#e8eef5;padding:1.1rem 1.25rem;border-radius:8px;overflow:auto;font:500 .92rem/1.6 ui-monospace,Consolas,monospace}
-.limits{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--alert);border-radius:8px;padding:1.25rem 1.5rem}
-.limits p{margin:.4rem 0}
-footer{padding:2.5rem 0;color:var(--ink2);border-top:1px solid var(--line);background:var(--card);font-size:.95rem}
-footer a{margin-right:1rem}
-@media (max-width:52rem){.hero .wrap,.layers,.tour{grid-template-columns:1fr}.hero{padding-top:2.5rem}nav a{margin-left:.9rem}}
-@media (prefers-reduced-motion:no-preference){.hero .shot{animation:in .7s ease-out both}@keyframes in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}}
+video{display:block;width:100%;border-radius:var(--rp);border:1px solid var(--line);background:#000}
+pre{background:#0d111b;color:#e8ebf2;padding:1.1rem 1.25rem;border-radius:var(--rp);overflow:auto;font:500 .92rem/1.6 ui-monospace,Consolas,monospace;margin:0 0 1rem}
+footer{padding:2rem 0;color:var(--muted);border-top:1px solid var(--line);background:var(--surface);font-size:.95rem}
+footer p{margin:.4rem 0}
+footer .links a{margin-right:1rem}
+@media (max-width:52rem){th,td{padding:.6rem .5rem;font-size:.92rem}.facts,.steps,.two{grid-template-columns:1fr}.hero{padding-top:2.5rem}nav a.hide{display:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="#top">Shub<span>h</span>a</a>
-  <nav aria-label="Sections"><a href="#how">How it works</a><a href="#results">Results</a><a href="#tour">Console</a><a href="#video">Demo video</a><a href="#run">Run it</a><a href="https://github.com/adham-harp/shubha-fraud-detection">GitHub</a></nav>
+  <a class="brand" href="#top"><span class="logo" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 8h3l2-5 3 10 2-5h4"/></svg></span>Shubha</a>
+  <nav aria-label="Sections"><a class="hide" href="#how">How it works</a><a class="hide" href="#tour">Console</a><a class="hide" href="#ask">Ask</a><a href="#video">Video</a><a class="hide" href="#results">Results</a><a href="#run">Run it</a><a href="https://github.com/adham-harp/shubha-fraud-detection">GitHub</a><button id="theme" type="button" aria-label="Switch colour theme">Theme: system</button></nav>
 </div></header>
 <main id="top">
 <div class="hero"><div class="wrap">
-  <div>
-    <h1>Every alert explained. Every decision kept.</h1>
-    <p class="lead">Shubha screens mobile-wallet transactions, ranks the suspicious ones for a fraud analyst, says why each one was flagged, and stores the analyst's decision as training data for the next model. It flags; it never blocks a payment.</p>
-    <div class="btns"><a class="btn primary" href="#video">Watch the demo</a><a class="btn" href="https://github.com/adham-harp/shubha-fraud-detection">View the code</a><a class="btn" href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/final_report.md">Read the report</a></div>
+  <h1>Every alert explained. Every decision kept.</h1>
+  <p class="lead">Shubha ranks suspicious mobile-wallet transactions for a fraud analyst, says why each was flagged, and stores the analyst's decision for the next model. It flags; it never blocks a payment.</p>
+  <div class="btns"><a class="btn primary" href="#video">Watch the demo</a><a class="btn" href="https://github.com/adham-harp/shubha-fraud-detection">View the code</a><a class="btn" href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/final_report.md">Read the report</a></div>
+  <div class="facts">
+    <div class="fact"><b>88.39%</b><span>F1 on the held-out range</span></div>
+    <div class="fact"><b>13</b><span>plain-words features, one Naive Bayes written from scratch</span></div>
+    <div class="fact"><b>600,000</b><span>synthetic transactions in Shubha-Sim</span></div>
   </div>
-  <img class="shot" src="assets/review.png" width="1360" height="860" alt="The Review page of the analyst console: one open alert with its amount, probability, the signs that look unusual and the reasons">
 </div></div>
 
 <section id="how"><div class="wrap">
-  <h2>Three layers, kept apart</h2>
-  <p class="sub">Each layer can be replaced without touching the others. The console never imports the model, and it saves a decision only by calling the API.</p>
-  <div class="layers">
-    <div class="layer"><h3>Model</h3><p>A Naive Bayes classifier written from scratch on 13 plain-words features, plus three readable rules.</p></div>
-    <div class="layer"><h3>Scoring API</h3><p>Flask. <code>POST /score</code> returns a probability, a verdict and plain-words reasons; <code>POST /decisions</code> stores one decision per prediction.</p></div>
-    <div class="layer"><h3>Analyst console</h3><p>Flask. Reads the SQLite database read-only: review one alert at a time, the alert queue, a case file per alert, a dashboard and statistics.</p></div>
+  <h2>How it works</h2>
+  <p class="sub">Three layers kept apart: the console never imports the model and saves a decision only through the API.</p>
+  <ol class="steps">
+    <li><h3>Score</h3><p>The model and three readable rules give each transaction a probability and reasons.</p></li>
+    <li><h3>Review</h3><p>The analyst console ranks open alerts, riskiest first, with a case file for each.</p></li>
+    <li><h3>Decide</h3><p>One decision per alert is saved through the API as training data for later.</p></li>
+  </ol>
+</div></section>
+
+<section id="tour"><div class="wrap">
+  <h2>The analyst console</h2>
+  <p class="sub">Screenshots of the local demo with invented rows (the banner says so). Nothing on them is a result.</p>
+  <div class="tabs" role="tablist" aria-label="Console screens" id="tabs"></div>
+  <div class="gallery" id="gallery">
+    <figure id="g-queue"><img class="shot" src="assets/queue.png" width="1360" height="860" alt="The alert queue as a workbench: filters and a list on the left, the selected alert and the question panel on the right"><figcaption><b>Queue.</b> Filters, search and a list of alerts; the selected alert opens beside it. Keys J, K, F and L move and decide.</figcaption></figure>
+    <figure id="g-casefile"><img class="shot" loading="lazy" src="assets/casefile.png" width="1360" height="860" alt="A case file with the transaction, the unusual signs and the question panel"><figcaption><b>Case file.</b> The whole transaction, the signs that look unusual (red chips only for fraud-typical signs), and the chat panel.</figcaption></figure>
+    <figure id="g-dashboard"><img class="shot" loading="lazy" src="assets/dashboard.png" width="1360" height="860" alt="The dashboard with the models compared and a what-if threshold"><figcaption><b>Dashboard.</b> Models compared on the held-out range, and a what-if threshold with precision and recall.</figcaption></figure>
+    <figure id="g-evidence"><img class="shot" loading="lazy" src="assets/statistics.png" width="1360" height="860" alt="The evidence page with effect sizes and confidence intervals"><figcaption><b>Evidence.</b> Effect sizes, confidence intervals and tests with their assumptions, in plain words.</figcaption></figure>
+    <figure id="g-try"><img class="shot" loading="lazy" src="assets/try.png" width="1360" height="860" alt="The Try it page: enter a payment and read the verdict"><figcaption><b>Try it.</b> Enter a payment and read the verdict with its reasons.</figcaption></figure>
   </div>
-  <p class="flow">Console reads SQLite (3NF, five tables) and calls the API; the API receives the model as a parameter and logs every prediction with its model version.</p>
+</div></section>
+
+<section id="ask"><div class="wrap two">
+  <div>
+    <h2>Ask about this alert</h2>
+    <p class="sub" style="margin-bottom:0">A question panel on the queue, the case file and the investigation page. Press a question or type a short one.</p>
+  </div>
+  <div class="note">
+    <h3>Not a language model</h3>
+    <p>It answers from the signals stored for that alert, and every sentence cites the evidence item it came from. It does not decide (you do), claims no accuracy, reads no fraud labels, and stores nothing you ask.</p>
+    <div class="chips"><span>Why flagged?</span><span>What would clear it?</span><span>Strongest signal</span><span>The recipient</span></div>
+  </div>
+</div></section>
+
+<section id="video"><div class="wrap">
+  <h2>Demo video</h2>
+  <p class="sub">About a minute and a half, no sound, captions on screen, invented demo data.</p>
+  <video controls preload="metadata" poster="assets/poster.jpg" src="assets/shubha-demo.mp4"><a href="assets/shubha-demo.mp4">Download the demo video</a></video>
 </div></section>
 
 <section id="results"><div class="wrap">
-  <h2>Results on the team-made data</h2>
-  <p class="sub">Shubha-Sim: 600,000 synthetic wallet transactions with several separate causes of fraud. Held-out range (steps 241 to 720), looked at once, threshold chosen on validation data only. Every number comes from the project's own code.</p>
-  <table>
+  <h2>Results</h2>
+  <p class="sub">Held-out range (steps 241 to 720), looked at once; threshold chosen on validation data only. Every number comes from the project's own code.</p>
+  <div class="tablewrap"><table>
     <thead><tr><th scope="col">Model</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th></tr></thead>
     <tbody>
       <tr><td>Naive Bayes (nb-v4)</td><td class="n">98.35%</td><td class="n">80.27%</td><td class="n">88.39%</td></tr>
       <tr><td>Three rules only</td><td class="n">99.36%</td><td class="n">48.44%</td><td class="n">65.13%</td></tr>
       <tr><td>Never fraud (baseline)</td><td>n/a</td><td class="n">0%</td><td class="n">0%</td></tr>
     </tbody>
-  </table>
-  <p class="sub" style="margin-top:1rem">About 39% of the rows are fraud by design, so precision is higher than a real operator would see. The model misses about one fraud in five. The data and its rules are written down in <a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/sim_spec.md">docs/sim_spec.md</a>.</p>
+  </table></div>
 </div></section>
 
-<section id="tour"><div class="wrap">
-  <h2>A tour of the console</h2>
-  <p class="sub">Screenshots from the local demo with invented rows (the banner says so). Nothing on them is a result of the project.</p>
-  <div class="tour">
-    <figure><img class="shot" loading="lazy" src="assets/queue.png" width="1360" height="860" alt="The alert queue"><figcaption><b>Alert queue.</b> Open alerts, riskiest first, each with its reasons and two decision buttons.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="assets/casefile.png" width="1360" height="860" alt="A case file"><figcaption><b>Case file.</b> The whole transaction, the signs that look unusual, and the history of both accounts.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="assets/investigate.png" width="1360" height="860" alt="The investigation page"><figcaption><b>Investigate.</b> Numbered evidence and a points tally. A suggestion only; it is a heuristic and claims no accuracy.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="assets/dashboard.png" width="1360" height="860" alt="The dashboard"><figcaption><b>Dashboard.</b> The models compared on the held-out range, and a what-if threshold with precision and recall.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="assets/try.png" width="1360" height="860" alt="Try the AI"><figcaption><b>Try the AI.</b> Enter a payment and read the verdict with its reasons.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="assets/statistics.png" width="1360" height="860" alt="The statistics page"><figcaption><b>Statistics.</b> Effect sizes, confidence intervals, tests with their assumptions, and odds ratios, in plain words.</figcaption></figure>
+<section><div class="wrap">
+  <h2>Honest limits</h2>
+  <div class="note fraud">
+    <p>The data is synthetic and made by the team. A good result shows that the model recovers the patterns in the <a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/sim_spec.md">written specification</a>, not that it would detect real fraud.</p>
+    <p>About 39% of the rows are fraud, far above a real operator's rate, so precision is higher than in production and probabilities are only a ranking aid. The model misses about one fraud in five.</p>
   </div>
-</div></section>
-
-<section id="video"><div class="wrap">
-  <h2>Demo video</h2>
-  <p class="sub">About a minute and a half, no sound, captions on screen. Uses invented demo data.</p>
-  <video controls preload="metadata" poster="assets/poster.jpg" src="assets/shubha-demo.mp4"><a href="assets/shubha-demo.mp4">Download the demo video</a></video>
 </div></section>
 
 <section id="run"><div class="wrap">
   <h2>Run it yourself</h2>
-  <p class="sub">Needs Docker with the Compose plugin. Replace the three placeholder secrets in <code>.env</code> first.</p>
+  <p class="sub">Needs Docker with the Compose plugin. Replace the three placeholder secrets in <code>.env</code> first, then open <code>http://127.0.0.1:5001</code>.</p>
 <pre>git clone https://github.com/adham-harp/shubha-fraud-detection.git
 cd shubha-fraud-detection
 cp .env.example .env
 docker compose build
 docker compose run --rm build-db
 docker compose up --wait</pre>
-  <p>Then open <code>http://127.0.0.1:5001</code>. The full guide, including the Windows setup, is in the <a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/user_guide.md">user guide</a>.</p>
-</div></section>
-
-<section><div class="wrap">
-  <h2>Limits</h2>
-  <div class="limits">
-    <p>The data is synthetic and made by the project team. Its fraud patterns are the ones written in the specification, so a good result shows that the model recovers them, not that it would detect real fraud.</p>
-    <p>The fraud share (about 39%) is far above a real operator's, and the probabilities are only a ranking aid. The data generator's fraud rates were raised once, before the final evaluation was run, and this is recorded in the specification.</p>
-  </div>
+  <p>The Windows setup and a tour of every page are in the <a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/user_guide.md">user guide</a>.</p>
 </div></section>
 </main>
 <footer><div class="wrap">
-  <p><a href="https://github.com/adham-harp/shubha-fraud-detection">Repository</a><a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/final_report.md">Final report</a><a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/requirements.md">Requirements</a><a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/LICENSE">MIT License</a></p>
+  <p class="links"><a href="https://github.com/adham-harp/shubha-fraud-detection">Repository</a><a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/final_report.md">Final report</a><a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/user_guide.md">User guide</a><a href="https://github.com/adham-harp/shubha-fraud-detection/tree/main/docs">Docs</a><a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/LICENSE">MIT License</a><a href="https://github.com/adham-harp/shubha-fraud-detection/issues">Issues</a><a href="https://adham-harp.github.io/shubha-fraud-detection/">This page</a></p>
   <p>Integrated Mega Project, Fall 2026, School of Computing and Data Science, Badya University. Team: Adham Mohamed, Fathy Ahmed, Nasr Yousef, Abdelrahman Ahmed. Fonts: Schibsted Grotesk and Figtree, SIL Open Font License.</p>
 </div></footer>
+<script>
+(function(){
+var root=document.documentElement,btn=document.getElementById("theme"),modes=["system","light","dark"],m="system";
+try{m=localStorage.getItem("shubha-site-theme")||"system"}catch(e){}
+function apply(){if(m==="system")root.removeAttribute("data-theme");else root.setAttribute("data-theme",m);btn.textContent="Theme: "+m}
+btn.addEventListener("click",function(){m=modes[(modes.indexOf(m)+1)%3];try{localStorage.setItem("shubha-site-theme",m)}catch(e){}apply()});apply();
+root.classList.add("js");
+var figs=[].slice.call(document.querySelectorAll("#gallery figure")),tabs=document.getElementById("tabs"),labels=["Queue","Case file","Dashboard","Evidence","Try it"];
+figs.forEach(function(f,i){var b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.textContent=labels[i];b.addEventListener("click",function(){show(i)});b.addEventListener("keydown",function(e){if(e.key==="ArrowRight")show((i+1)%figs.length,1);if(e.key==="ArrowLeft")show((i+figs.length-1)%figs.length,1)});tabs.appendChild(b)});
+function show(n,focus){figs.forEach(function(f,i){f.classList.toggle("on",i===n);var t=tabs.children[i];t.setAttribute("aria-selected",i===n);t.tabIndex=i===n?0:-1;if(i===n&&focus)t.focus();var im=f.querySelector("img");if(i===n&&im)im.loading="eager"})}
+show(0);
+})();
+</script>
 </body>
 </html>
