@@ -35,8 +35,8 @@ def block(selector):
 def test_the_page_is_one_column_below_56rem_and_a_sidebar_above():
     assert "grid-template-columns: var(--side-width) minmax(0, 1fr)" in block(".shell")
     assert re.search(r"@media \(max-width: 56rem\) \{\s*\.shell \{ grid-template-columns: minmax\(0, 1fr\)", CSS)
-    assert "--side-width: 15rem" in CSS                                     # the sidebar is 240 px
-    assert re.search(r"\.content \{[^}]*max-width: 68\.75rem", CSS)           # the content is at most 1100 px
+    assert "--side-width: 12.5rem" in CSS and "--rail-min: 4rem" in CSS     # the rail is 200 px, 64 px when collapsed
+    assert re.search(r"\.content \{[^}]*max-width: 80rem", CSS)             # the content is at most 1280 px
 
 
 def test_the_open_menu_is_a_panel_under_the_bar_that_can_scroll_and_never_widens_the_page():
@@ -54,7 +54,9 @@ def test_on_wide_screens_the_menu_content_is_always_shown_and_the_summary_is_hid
 def test_the_menu_is_a_details_element_without_script_and_closed_at_first():
     base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
     assert re.search(r'<details class="menu">\s*<summary>', base) and "<details class=\"menu\" open" not in base
-    assert "<script" not in base and 'id="content"' in base and 'href="#content"' in base
+    own = re.sub(r"<script src=\"\{\{ url_for\('static', filename='ui\.js'\) \}\}\" defer></script>", "", base)
+    assert "<script" not in own                       # only the shell script, by src
+    assert 'id="content"' in base and 'href="#content"' in base
     assert base.index('class="skip-link"') < base.index('<header class="side">')
 
 

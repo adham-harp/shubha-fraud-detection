@@ -142,17 +142,25 @@ flask --app shubha.console.wsgi run --port 5001
 
 `SHUBHA_API_URL` defaults to the local API. `replay_score` takes `--pace 0.2` for a live demo (it waits after each row) and accepts steps 1 to 240 only; it refuses a database that holds any other step.
 
-Open <http://127.0.0.1:5001>. After the login you land on **Review**. The menu groups the pages as Work (Review, Alerts), Analysis (Dashboard, Evidence) and Learn (Try it, About).
+Open <http://127.0.0.1:5001>. After the login you land on **Review**. A slim rail on the left lists the six pages (Review, Alerts, Dashboard, Evidence, Try it, About); the top bar shows the page, the live counts of scored and open alerts, a jump box for an alert number, the theme button and a shortcut sheet.
 
 | Page | What it does |
 | --- | --- |
 | Review `/review` | One open alert at a time, highest probability first, with the keys F, L, S and O and a progress count |
-| Alerts `/queue` | Open FRAUD alerts of one model version as cards, highest probability first or newest first (`?sort=new`); each card shows the reasons (`Rule:` and `Model:` in separate lists), the two decision buttons and an "Open case file" link. A "N new alerts" link appears while rows are being scored |
+| Alerts `/queue` | A two-pane workbench: a filterable list of the open alerts of one model version (highest probability first, or newest first with `?sort=new`) and the selected alert beside it with its unusual signs, a "Why it was flagged" disclosure (`Rule:` and `Model:` reasons), the two decision buttons, the question panel and an "Open case file" link. Without JavaScript it is a plain list of cards. A "N new alerts" link appears while rows are being scored |
 | Case file `/alerts/<id>` | The whole transaction, the reasons, the history of the receiver and the sender (both roles), and an "Investigate this alert" button (`/alerts/<id>/investigation`: numbered evidence, a points tally and a suggestion; a heuristic decision aid that writes nothing and claims no accuracy) |
 | Dashboard `/dashboard` | A finding sentence, the models compared on the held-out range (read from the `final-test` runs of `experiments/runs.jsonl`), the "What-if threshold" card (read from the validation table logged by training; it explores and does not change the model) and the fraud rate by group (read from `statistics.json`). It recomputes nothing |
 | Evidence `/statistics` | Plain-language findings, a forest plot of the odds ratios, and the tests and intervals of [`statistics.md`](statistics.md), read from `statistics.json` |
 | Try it `/try` | A plain-words form (type, hour, amount, amount compared with usual, new device, location, transactions in the last hour, new recipient, reports, failed sign-ins, account ages, channel, KYC level) sent to `POST /score`; shows the verdict, the probability with a note that it is inflated, and the reasons. Two examples fill the form. It sends no `transaction_id` |
 | About `/about` | Three short paragraphs: how it works, what not to trust, and that the data is synthetic |
+
+### Shortcuts and theme
+
+On the Alerts page: `J` and `K` select the next and the previous alert, `F` and `L` mark fraud or legitimate (press the key twice within 2 seconds; the first press shows a confirmation), `/` searches. Anywhere: `T` switches the theme (system, light, dark; remembered), `?` opens the shortcut sheet, and a click on an id copies it. The rail can be collapsed to icons with the button at its foot. Review keeps its own keys (F, L, S, O).
+
+### Ask about this alert
+
+The Alerts workbench, the case file and the investigation page have a panel "Ask about this alert". Press a question button or type a short question. It answers: why the alert was flagged, whether it looks like fraud (the investigation suggestion, a heuristic), what would have lowered the points, the strongest signal, how the amount compares with the usual, what to check next, the recipient and the customer's history. Each sentence ends with a citation such as E3; pressing it scrolls to that evidence item. It explains from stored signals only. It is not a language model, it does not decide (you do), it claims no accuracy, it reads no fraud labels, and nothing you ask or read is stored. A question it does not know gets a list of what it can answer.
 
 Limits: one shared password and no analyst name; a wrong password waits one second but there is no lock-out; a session is a signed cookie that ends after 8 hours; there is no HTTPS in the app (put a reverse proxy in front of it and leave `SHUBHA_CONSOLE_INSECURE_COOKIE` unset). The decisions are made on rows of the test split, so those rows are no longer unseen: `python -m shubha.export_decisions --db data/console.db --model-version nb-v4 --out decisions.csv` writes the decisions of one model version to a CSV for a later training run, and the final evaluation of any such model must use a fresh split ([`data_split.md`](data_split.md)).
 

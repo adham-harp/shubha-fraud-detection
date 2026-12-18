@@ -144,4 +144,4 @@ classDiagram
 3. `NaiveBayes` is trained on the training sample (`ai/train.py`) and saved as JSON together with its feature set and threshold; `ai/rules.py` holds the three rules of `docs/sim_rules.md`.
 4. `ScoringModel` (`web/scorer.py`) combines the model, the rules and the plain-words reasons and returns the probability and the reasons for one transaction; the API turns the probability into a verdict with the model's threshold.
 5. The scoring API (`web/app.py`) validates the request, calls the `ScoringModel` it was given, and writes the prediction log and the analyst decisions to the database.
-6. The console (`console/`) shows the pages. It reads the database read-only and saves a decision, or scores a typed transaction, only by calling the API.
+6. The console (`console/`) shows the pages. It reads the database read-only and saves a decision, or scores a typed transaction, only by calling the API. The case file and the investigation page also carry the "Ask about this alert" panel (`console/chat.py`): fixed templates over stored signals, no language model, nothing stored.

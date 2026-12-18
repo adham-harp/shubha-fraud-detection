@@ -2,31 +2,67 @@
 {% from "_signs.html" import signs %}
 {% block title %}Alerts - Shubha console{% endblock %}
 {% block body %}
-<h1>Alert queue</h1>
+<div class="wb-head">
+  <h1>Alert queue</h1>
+  {% if version %}<p class="note">Model version {{ version }}. {{ total }} open alert{{ '' if total == 1 else 's' }}, {{ 'newest first' if newest else 'highest risk first' }}{% if total > limit %} (showing the first {{ limit }}){% endif %}.</p>{% endif %}
+</div>
 {% for category, text in messages %}<p class="msg {{ category }}">{{ text }}</p>{% endfor %}
 {% if not version %}
-<p>No predictions have been logged yet. Score some transactions first (see the README, "Console data"). The page reloads itself when the first rows are scored.</p>
+<div class="empty">
+  <p>No predictions have been logged yet.</p>
+  <p class="note">Score some transactions first (see the README, "Console data"). This page reloads when the first rows arrive.</p>
+</div>
 <p class="live-line" id="live-line" role="status" aria-live="polite" data-live-mode="empty" data-live-version=""><span class="live-note" id="live-note" hidden></span></p>
 {% else %}
-<p class="note">Model version {{ version }}. {{ total }} open alert{{ '' if total == 1 else 's' }}, {{ 'newest first' if newest else 'highest risk first' }}{% if total > limit %} (showing the first {{ limit }}){% endif %}.
-The probability is only a ranking aid: the model was trained on a data set with about 39% fraud, and Shubha-Sim is synthetic.</p>
+<p class="honest">The probability only ranks alerts: the model trained on about 39% fraud, and Shubha-Sim is synthetic.</p>
 <p class="live-line" id="live-line" role="status" aria-live="polite" data-live-version="{{ version }}"><a class="pill" id="live-pill" href="{{ url_for('queue', version=version) }}" hidden></a><span class="live-note" id="live-note" hidden></span></p>
-<div class="sortbar" role="group" aria-label="Order of the alerts">
+{% set sortbar %}<div class="sortbar" role="group" aria-label="Order of the alerts">
   {% if newest %}<a href="{{ url_for('queue', version=version) }}">Highest risk first</a><span class="on" aria-current="true">Newest first</span>
   {% else %}<span class="on" aria-current="true">Highest risk first</span><a href="{{ url_for('queue', version=version, sort='new') }}">Newest first</a>{% endif %}
-</div>
+</div>{% endset %}
+{% if alerts %}
+<div class="wb" id="wb" data-pane="list" data-version="{{ version }}">
+  <div class="wb-list" id="wb-list" aria-label="Alert list">
+    <div class="wb-tools">
+      <input type="search" id="wb-search" placeholder="Search id, type, amount, account" aria-label="Search the alerts" autocomplete="off">
+      <div class="wb-chips" role="group" aria-label="Filters">
+        {% for t in alerts | map(attribute='type') | unique | list %}<button class="chip" type="button" data-filter="type" data-value="{{ t }}" aria-pressed="false">{{ t }}</button>{% endfor %}
+        <button class="chip" type="button" data-filter="risk" data-value="top" aria-pressed="false">99% or more</button>
+        <button class="chip" type="button" data-filter="unopened" data-value="1" aria-pressed="false">Unopened</button>
+      </div>
+      <div class="wb-meta"><span id="wb-count" aria-live="polite">{{ alerts | length }} alerts</span>{{ sortbar }}</div>
+    </div>
+    <div class="wb-items" id="wb-items" role="list">
+      {% for a in alerts %}
+      {% set flagged = a.signs | selectattr(2) | list %}
+      {% set pw = '{:.1f}'.format([[a.probability * 100, 100] | min, 0] | max) %}
+      <a class="wb-row{% if a.probability >= 0.99 %} top{% endif %}" role="listitem" href="#a-{{ a.prediction_id }}" data-id="{{ a.prediction_id }}" data-type="{{ a.type }}" data-top="{{ 1 if a.probability >= 0.99 else 0 }}" data-search="{{ (a.prediction_id ~ ' ' ~ a.transaction_id ~ ' ' ~ a.type ~ ' ' ~ '{:,.2f}'.format(a.amount) ~ ' ' ~ a.sender ~ ' ' ~ a.receiver) | lower }}">
+        <span><span class="wb-type">{{ a.type }}</span><br><span class="wb-amount">{{ '{:,.2f}'.format(a.amount) }}</span></span>
+        <span><span class="wb-pct">{{ '{:.0f}'.format(a.probability * 100) }}%</span><br><span class="wb-id">#{{ a.prediction_id }}</span></span>
+        <svg class="wb-meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="t" width="100" height="4"/><rect class="f" width="{{ pw }}" height="4"/></svg>
+        <span class="wb-sub">Step {{ a.step }}{% if flagged %}, {{ flagged[0][1] }}{% endif %}</span>
+      </a>
+      {% endfor %}
+      <p class="wb-empty" id="wb-none" hidden>No alert matches. <button type="button" id="wb-clear">Clear filters</button></p>
+    </div>
+  </div>
+  <div class="wb-detail" id="wb-detail">
+    <button class="wb-back js-only" id="wb-back" type="button">Back to the list</button>
+{% else %}
+<div class="sortbar-slot">{{ sortbar }}</div>
+{% endif %}
 {% for a in alerts %}
 {# "top" = probability of 99% or more; the probabilities are inflated by the 6.2% training prior, so this marks the model's most confident alerts, not a calibrated risk. #}
-<section class="alert{% if a.probability >= 0.99 %} top{% endif %}">
+<section class="alert{% if a.probability >= 0.99 %} top{% endif %}" id="a-{{ a.prediction_id }}" data-chat-url="{{ url_for('chat', prediction_id=a.prediction_id, version=version) }}">
   <h2>{{ a.type }} {{ '{:,.2f}'.format(a.amount) }} <span class="prob">{{ '{:.1f}'.format(a.probability * 100) }}%</span></h2>
   {% set pwidth = '{:.1f}'.format([[a.probability * 100, 100] | min, 0] | max) %}<svg class="pbar" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label="Fraud probability: {{ pwidth }}%"><rect width="100" height="4" class="ptrack"/><rect width="{{ pwidth }}" height="4" class="pfill"/></svg>
   <div class="facts">
-    <div class="meta"><span>Alert</span> #{{ a.prediction_id }}, transaction {{ a.transaction_id }}, step {{ a.step }}</div>
-    <div class="party from"><span>Sender</span> {{ a.sender }}</div>
-    <div class="party to"><span>Receiver</span> {{ a.receiver }}</div>
+    <div class="meta"><span>Alert</span> #{{ a.prediction_id }}, transaction <span data-copy>{{ a.transaction_id }}</span>, step {{ a.step }}</div>
+    <div class="party from"><span>Sender</span> <span class="acct" data-copy>{{ a.sender }}</span></div>
+    <div class="party to"><span>Receiver</span> <span class="acct" data-copy>{{ a.receiver }}</span></div>
   </div>
   {{ signs(a.signs, true) }}
-  {% for kind, items in a.reason_groups %}<ul class="reasons {{ kind }}">{% for reason in items %}<li>{{ reason }}</li>{% endfor %}</ul>{% endfor %}
+  {% if a.reason_groups %}<details class="fold why"><summary>Why it was flagged</summary><div class="fold-body">{% for kind, items in a.reason_groups %}<ul class="reasons {{ kind }}">{% for reason in items %}<li>{{ reason }}</li>{% endfor %}</ul>{% endfor %}</div></details>{% endif %}
   <div class="card-actions">
     <form class="inline" method="post" action="{{ url_for('decide', prediction_id=a.prediction_id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -39,8 +75,26 @@ The probability is only a ranking aid: the model was trained on a data set with 
   </div>
 </section>
 {% else %}
-<p>The queue is empty.</p>
+<div class="empty"><p>The queue is empty.</p><p class="links"><a class="button solid" href="{{ url_for('dashboard') }}">Dashboard</a></p></div>
 {% endfor %}
+{% if alerts %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='chat.css') }}">
+    <section class="chat wb-chat js-only" id="chat" aria-labelledby="chat-title" data-chat-url="" data-csrf="" hidden>
+      <h2 id="chat-title">Ask about this alert</h2>
+      <p class="chat-note">{{ chat_honesty }}</p>
+      <div class="chat-chips" role="group" aria-label="Suggested questions">{% for key, label in chat_intents.items() %}<button type="button" class="chat-chip" data-intent="{{ key }}">{{ label }}</button>{% endfor %}</div>
+      <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Answers" tabindex="0"></div>
+      <form class="chat-form" id="chat-form" autocomplete="off">
+        <label class="chat-label" for="chat-input">Your question</label>
+        <input class="chat-input" id="chat-input" name="text" type="text" maxlength="200" placeholder="For example: why was it flagged?">
+        <button type="submit" class="chat-send">Send</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endif %}
 {% endif %}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='queue.js') }}" defer></script>
+<script src="{{ url_for('static', filename='chat.js') }}" defer></script>
+<script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endblock %}

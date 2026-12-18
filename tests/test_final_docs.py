@@ -65,7 +65,7 @@ def test_every_path_in_the_traceability_table_exists():
 def test_every_requirement_has_code_and_tests_in_the_traceability_table():
     table = doc_text("traceability.md")
     required = re.findall(r"(?m)^\| ((?:N?FR)\d+) \|", doc_text("requirements.md"))
-    assert len(required) == 22
+    assert len(required) == 23
     for requirement in required:
         row = re.search(rf"(?m)^\| {requirement} \|(.*)$", table)
         assert row, f"{requirement} is not in docs/traceability.md"
@@ -129,9 +129,9 @@ def test_the_number_of_test_files_in_the_documents_is_the_real_one():
 def test_the_requirement_counts_in_the_documents_are_the_real_ones():
     requirements = doc_text("requirements.md")
     counts = {kind: len(re.findall(rf"(?m)^\| {kind}\d+ \|", requirements)) for kind in ("FR", "NFR", "UC")}
-    assert counts == {"FR": 14, "NFR": 8, "UC": 9}
-    assert "14 functional requirements and 8 non-functional" in doc_text("final_report.md")
-    assert "14, 8, 9" in doc_text("number_audit.md")
+    assert counts == {"FR": 15, "NFR": 8, "UC": 9}
+    assert "15 functional requirements and 8 non-functional" in doc_text("final_report.md")
+    assert "15, 8, 9" in doc_text("number_audit.md")
 
 
 # ---------- the language and the data: English only, one data set ----------

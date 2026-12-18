@@ -2,6 +2,8 @@
 {% block title %}Error {{ status }} - Shubha console{% endblock %}
 {% block body %}
 <h1>{{ status }}</h1>
+<div class="empty">
 <p>{{ text }}</p>
-<p><a class="button" href="{{ url_for('review') }}">Back to review</a></p>
+<p class="links"><a class="button solid" href="{{ url_for('review') }}">Back to review</a></p>
+</div>
 {% endblock %}

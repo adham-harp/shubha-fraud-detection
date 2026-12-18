@@ -17,10 +17,10 @@
 </svg>
 </div>
 {% endmacro %}
-{% macro numbers(caption, heads, rows, label) %}
-<details><summary>Show the numbers</summary>
+{% macro numbers(caption, heads, rows, label, table_id='') %}
+<details class="fold"><summary>Show the numbers</summary>
 <div class="scroll" tabindex="0" role="region" aria-label="{{ label }}">
-<table><caption>{{ caption }}</caption><thead><tr>{% for h in heads %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+<table{% if table_id %} id="{{ table_id }}"{% endif %}><caption>{{ caption }}</caption><thead><tr>{% for h in heads %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
 <tbody>{% for r in rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
 </div>
 </details>
@@ -28,15 +28,15 @@
 {% block body %}
 <h1>Dashboard</h1>
 {% if d is none %}
-<section class="alert">
+<section class="empty">
   <h2>Not generated yet</h2>
-  <p>The Dashboard charts read the saved statistics file, which has not been generated yet. It is computed once from the Shubha-Sim training sample by the project's own code. Create it from the project root with:</p>
+  <p>The charts read a saved statistics file. Create it from the project root with:</p>
   <p><code>{{ command }}</code></p>
   <p class="note">Reload this page afterwards.</p>
 </section>
 {% else %}
 <p class="lead">{{ d.headline }}</p>
-<p class="note">Shubha-Sim is synthetic data made by the project team: it shows everyday wallet payments whose fraud patterns were written down in advance. It is not real fraud.</p>
+<p class="honest">Shubha-Sim is synthetic: its fraud patterns were written down in advance. It is not real fraud.</p>
 <section class="kpis" aria-label="Key figures">
   {% for title, figure, sub in d.tiles %}
   <div class="kpi"><p class="kpi-title">{{ title }}</p><p class="figure">{{ figure }}</p><p class="note">{{ sub }}</p></div>
@@ -47,12 +47,12 @@
 <section class="chart-card" id="models">
   <h2>Models compared</h2>
   {% if d.models %}
-  <p class="note">Results on the held-out range (steps 241 to 720 of the test data), scored once for this model version. The test data keep the natural fraud share of the data set, about 39%, so precision is higher than a real operator would see.</p>
+  <p class="note">Held-out range (steps 241 to 720), scored once per model version. The data hold about 39% fraud, so precision is higher than a real operator would see.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="Models compared on the held-out range">
   <table><caption>Models on the held-out range</caption><thead><tr><th scope="col">Model</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th></tr></thead>
   <tbody>{% for r in d.models %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
   </div>
-  <p class="note">Never fraud flags nothing, so it finds no fraud and has no precision.</p>
+  <p class="note">Never fraud flags nothing: no fraud found, no precision.</p>
   {% else %}
   <p class="msg">{{ no_final }}</p>
   {% endif %}
@@ -63,11 +63,11 @@
   {% if d.table is none %}
   <p class="msg">{{ no_table }}</p>
   {% else %}
-  <p class="note">Pick a threshold and see what the model would have done on the validation part of the training data ({{ d.table.chosen.total }} payments). A lower threshold raises more alerts and misses less fraud; a higher one raises fewer alerts and wastes less analyst time.
-  The validation data hold about 39% fraud, so precision here is higher than a real operator would see. The numbers are saved in the experiment log, not recalculated.</p>
-  <form method="get" action="{{ url_for('dashboard') }}#what-if" class="whatif">
+  <p class="note">Validation data ({{ d.table.chosen.total }} payments, about 39% fraud, so precision is higher than a real operator would see). A lower threshold raises more alerts and misses less fraud. Saved numbers, not recalculated.</p>
+  <form method="get" action="{{ url_for('dashboard') }}#what-if" class="whatif" id="whatif-form">
     <label for="whatif-i">Threshold</label>
     <select id="whatif-i" name="i">{% for r in d.table.rows %}<option value="{{ loop.index0 }}"{% if loop.index0 == d.table.index %} selected{% endif %}>{{ r.threshold }}</option>{% endfor %}</select>
+    <input class="js-only" id="whatif-range" type="range" min="0" max="{{ d.table.rows | length - 1 }}" step="1" value="{{ d.table.index }}" aria-label="Threshold, from the lowest to the highest">
     <button type="submit">Show</button>
   </form>
   <dl class="figures-row">
@@ -79,13 +79,13 @@
     <div><dt>Recall</dt><dd>{{ d.table.chosen.recall }}</dd></div>
     <div><dt>F1</dt><dd>{{ d.table.chosen.f1 }}</dd></div>
   </dl>
-  {{ numbers('Every threshold, validation data', ['Threshold', 'Alerts', 'True alarms', 'False alarms', 'Missed fraud', 'Precision', 'Recall', 'F1'], d.table.cells , 'Threshold table (same numbers as the card)') }}
+  {{ numbers('Every threshold, validation data', ['Threshold', 'Alerts', 'True alarms', 'False alarms', 'Missed fraud', 'Precision', 'Recall', 'F1'], d.table.cells , 'Threshold table (same numbers as the card)', 'whatif-table') }}
   {% endif %}
 </section>
 </div>
 
 <h2 class="section-title">Fraud rate by group</h2>
-<p class="note">Training sample only. The line in each chart is the overall fraud rate. A group above the line is riskier than average.</p>
+<p class="note">Training sample only. A bar past the line is riskier than average.</p>
 <div class="dash-grid">
 {% for g in d.charts %}
 <section class="chart-card">
@@ -97,3 +97,4 @@
 </div>
 {% endif %}
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='charts.js') }}" defer></script>{% endblock %}

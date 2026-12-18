@@ -6,19 +6,19 @@ Date: 2026-12-18. Rule 9 of `CLAUDE.md`: every number written in a document must
 
 ## Commands run on 2026-12-18
 
-The suite has 74 test files.
+The suite has 76 test files.
 
 | What | Command | Result |
 | --- | --- | --- |
-| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `5,692 passed, 5 skipped, 4 xfailed in 328s` (`pytest --collect-only -q` lists 5,701 tests = 5,692 + 5 + 4) |
-| Test files | `ls tests/test_*.py \| wc -l` | 74 |
+| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `5,775 passed, 5 skipped, 4 xfailed in 234s` (`pytest --collect-only -q` lists 5,784 tests = 5,775 + 5 + 4) |
+| Test files | `ls tests/test_*.py \| wc -l` | 76 |
 | Data | `python -m shubha.sim.generator --out data/raw/shubha_sim.csv` then `python -m shubha.sim.prepare --input data/raw/shubha_sim.csv --out data/processed/sim` | the four files of `data/processed/sim/`; counts below |
 | Training | `python -m shubha.ai.train --train data/processed/sim/train_sample.csv --out models/nb_v4.json --version nb-v4 --features v3` | runs `validation-nb-v4` and `train-nb-v4` in `experiments/runs.jsonl` (logged 2026-12-18 17:08 UTC by the coordinator before this audit; this audit read them and did not re-run training) |
 | Final evaluation | `python -m shubha.ai.final_eval --test data/processed/sim/test_natural.csv --model models/nb_v4.json` | the two `final-test-nb-v4` runs of the log (all steps and the held-out range, logged 17:14 UTC; not re-run: a second look is refused) |
 | Timing | `python -m shubha.web.benchmark --model models/nb_v4.json --n 2000` | run `nfr4-timing` (logged 17:14 UTC; in-process, Linux, without network) |
 | Statistics | `python -m shubha.stats_report --input data/processed/sim/train_sample.csv --out <scratch file> --markdown <scratch file>` | every block of the result equals `src/shubha/console/data/statistics.json` (the tables were then copied to `docs/statistics_tables.md`; the date line differs) |
 | Error analysis | `python -m shubha.ai.error_analysis --train data/processed/sim/train_sample.csv --out docs/error_analysis_tables.md --features v3` | `docs/error_analysis_tables.md` (about 30 s) |
-| Requirement counts | `grep -c '^\| FR' docs/requirements.md` and the same for `NFR` and `UC` | 14, 8, 9 |
+| Requirement counts | `grep -c '^\| FR' docs/requirements.md` and the same for `NFR` and `UC` | 15, 8, 9 |
 | Abstract length | script: words of the text between the headings "2 Abstract" and "3 Introduction" (`len(text.split())`, also enforced by `tests/test_final_docs.py`) | 150 |
 | Data files in git | `git ls-files \| grep -E '\.(csv\|db)$' \| wc -l` | 0 |
 | Figure sizes | `ls -l docs/figures` | each below 600 KB (checked by `tests/test_final_docs.py`) |

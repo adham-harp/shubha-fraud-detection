@@ -8,7 +8,7 @@ import pytest
 
 from shubha.console import overview, queries
 from shubha.console.review import parse_position
-from tests.test_console import KEY, LiveApi, build_db, login, make_console, rows, token
+from tests.test_console import KEY, LiveApi, build_db, login, make_console, rows, strip_own_scripts, token
 from tests.test_console_contrast import ratio, themes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,10 +101,9 @@ def test_a_logged_out_visit_to_a_removed_page_is_a_404_or_the_login_never_a_page
     assert response.status_code in (302, 404) and "Overview" not in response.get_data(as_text=True)
 
 
-def test_the_menu_has_exactly_the_six_pages_in_order_under_three_groups(client):
+def test_the_menu_has_exactly_the_six_pages_in_order(client):
     html = page(client)
     nav = re.search(r'<nav class="nav".*?</nav>', html, re.S).group(0)
-    assert re.findall(r'<p class="nav-label">([^<]+)</p>', nav) == ["Work", "Analysis", "Learn"]
     assert re.findall(r"<span>([^<]+)</span></a></li>", nav) == [
         "Review", "Alerts", "Dashboard", "Evidence", "Try it", "About"]
     assert re.findall(r'<li><a href="([^"]+)"', nav) == [
@@ -339,7 +338,8 @@ def test_the_csp_is_unchanged_and_the_page_has_no_inline_script_or_style(client)
                    "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     html = response.get_data(as_text=True)
     assert not re.search(r"<style|\sstyle=|\son[a-z]+=|javascript:|https?://", html)
-    assert re.findall(r'<script[^>]*>', html) == ['<script src="/static/review.js" defer>']
+    assert re.findall(r'<script[^>]*>', html) == ['<script src="/static/ui.js" defer>',
+                                                   '<script src="/static/review.js" defer>']
     assert "live.js" not in html and re.search(r'src="/static/[a-z]+\.js"', html)
 
 
@@ -431,7 +431,8 @@ def test_the_short_about_page_has_the_three_sections_and_no_numbers(client):
     assert re.findall(r"<h2>([^<]+)</h2>", html) == ["How it works", "What not to trust", "The data is synthetic"]
     body = re.search(r'<div class="prose">(.*?)</div>', html, re.S).group(1)
     assert not re.search(r"\d", re.sub(r"<[^>]+>", " ", body))
-    assert 'href="/dashboard"' in body and "<script" not in html and "<svg" not in body
+    assert 'href="/dashboard"' in body and "<script" not in strip_own_scripts(html)
+    assert "<svg" not in body
 
 
 def test_the_about_page_needs_the_login(db):

@@ -21,14 +21,13 @@
 {% endmacro %}
 {% block body %}
 <h1>Try the AI</h1>
-<p>Describe one payment in your own words and see what Shubha thinks of it. This is for learning how the AI behaves:
-nothing you type here is a real customer's payment, and the AI was trained on Shubha-Sim, a synthetic data set.</p>
+<p class="lead">Describe one payment and see what Shubha thinks of it. Nothing here is a real customer's payment.</p>
 <p class="examples"><span class="note">Fill in an example:</span>
   <a class="button" href="{{ url_for('try_ai', example='normal') }}">An everyday payment</a>
   <a class="button" href="{{ url_for('try_ai', example='takeover') }}">A takeover-like transfer</a></p>
 {% for category, text in messages %}<p class="msg {{ category }}">{{ text }}</p>{% endfor %}
 {% if result %}
-<section class="alert" aria-labelledby="result-title">
+<section class="result{% if result.verdict == 'FRAUD' %} flag{% endif %}" aria-labelledby="result-title">
   <h2 id="result-title">Result
     {% if result.verdict == 'FRAUD' %}<span class="badge fraud">Flagged as possible fraud (FRAUD)</span>
     {% else %}<span class="badge clear">Not flagged (NOT_FRAUD)</span>{% endif %}
@@ -37,10 +36,9 @@ nothing you type here is a real customer's payment, and the AI was trained on Sh
     <div><span>Fraud probability</span> <span class="prob">{{ '{:.1f}'.format(result.probability * 100) }}%</span></div>
     <div><span>Model version</span> {{ result.version }}</div>
   </div>
-  <p class="note">The probability is only a ranking aid: the model was trained on a data set with about 39% fraud, and Shubha-Sim is synthetic.</p>
-  <h3>Why</h3>
+  <p class="honest">A ranking aid only: the model trained on about 39% fraud, and Shubha-Sim is synthetic.</p>
   {% if result.reasons %}
-  <ul class="reasons">{% for reason in result.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+  <details class="fold why" open><summary>Why</summary><div class="fold-body"><ul class="reasons">{% for reason in result.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div></details>
   {% else %}
   <p>Nothing about this payment looked unusual to the rules or to the model.</p>
   {% endif %}
@@ -49,7 +47,9 @@ nothing you type here is a real customer's payment, and the AI was trained on Sh
 {% endif %}
 <form method="post" action="{{ url_for('try_ai') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="fieldset">
   <h2>The payment</h2>
+  <div class="form-grid">
   <div class="field">
     <label for="type">What kind of payment is it?</label>
     <select id="type" name="type" required aria-describedby="type-help{% if errors.type %} type-error{% endif %}"{% if errors.type %} aria-invalid="true"{% endif %}>
@@ -58,23 +58,32 @@ nothing you type here is a real customer's payment, and the AI was trained on Sh
     <p class="help" id="type-help">Pick the closest match.</p>
     {% if errors.type %}<p class="field-error" id="type-error" role="alert">{{ errors.type }}</p>{% endif %}
   </div>
-  {{ number('amount', 'How much money is moved?', 'Digits only, for example 250 or 250.50. No commas or signs.') }}
-  {{ number('hour', 'At what hour of the day?', 'A whole number from 0 (midnight) to 23. Night hours (0 to 5) are a little more common in takeovers.', 2) }}
-  {{ number('amount_vs_avg', 'How many times bigger is it than this customer usually pays?', '1 means the usual amount, 3 means three times as much. Use 1 if you do not know.') }}
+  {{ number('amount', 'How much money is moved?', 'Digits only, for example 250.50.') }}
+  {{ number('hour', 'At what hour of the day?', '0 (midnight) to 23. Night hours are a little more common in takeovers.', 2) }}
+  {{ number('amount_vs_avg', 'How many times bigger is it than this customer usually pays?', '1 is the usual amount for this customer, 3 is three times as much.') }}
   {{ choice('channel', 'How was it sent?', 'The channel the customer used.', channels) }}
+  </div>
+  </div>
+  <div class="fieldset">
   <h2>The sender</h2>
-  {{ choice('new_device', 'Is it a new device?', 'Yes if the phone was never used on this account before.', yes_no) }}
+  <div class="form-grid">
+  {{ choice('new_device', 'Is it a new device?', 'Yes if the phone was never used on this account.', yes_no) }}
   {{ choice('location_change', 'Where is the customer?', 'Compared with the usual city of the account.', locations) }}
   {{ number('tx_count_1h', 'How many transactions did the sender make in the last hour?', 'A whole number, for example 0 or 3.', 5) }}
   {{ number('failed_logins_24h', 'How many failed sign-ins in the last 24 hours?', 'A whole number, for example 0 or 3.', 5) }}
   {{ number('sender_account_age_days', 'How old is the sender account, in days?', 'A whole number.', 6) }}
-  {{ choice('kyc_level', 'How was the sender identified?', 'Basic accounts have had a lighter identity check.', kyc_levels) }}
+  {{ choice('kyc_level', 'How was the sender identified?', 'Basic accounts had a lighter identity check.', kyc_levels) }}
+  </div>
+  </div>
+  <div class="fieldset">
   <h2>The recipient</h2>
-  {{ choice('new_recipient', 'Is the recipient new to the sender?', 'Yes if the sender never paid this recipient before.', yes_no) }}
+  <div class="form-grid">
+  {{ choice('new_recipient', 'Is the recipient new to the sender?', 'Yes if the sender never paid them before.', yes_no) }}
   {{ number('recipient_reports', 'How many fraud reports exist against the recipient?', 'A whole number, for example 0 or 2.', 5) }}
   {{ number('recipient_account_age_days', 'How old is the recipient account, in days?', 'A whole number.', 6) }}
-  <button type="submit">Check this payment</button>
+  </div>
+  </div>
+  <button class="primary try-submit" type="submit">Check this payment</button>
 </form>
-<p class="note">Every check is saved by the scoring service in its log, without a link to any stored transaction, so it
-never appears in the alert queue. Shubha only flags payments for review; it never blocks one.</p>
+<p class="honest">Every check is saved by the scoring service without a link to a stored transaction, so it never appears in the alert queue.</p>
 {% endblock %}

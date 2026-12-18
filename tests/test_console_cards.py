@@ -71,7 +71,8 @@ def test_the_card_has_no_extra_list_item_and_no_inline_style_or_script(tmp_path)
     reasons = 3 + 1
     assert html.count("<li>") == reasons + 6                  # the six navigation items are the only others
     assert not re.search(r"<style|\sstyle\s*=|\son[a-z]+\s*=|https?://", html, re.I)
-    assert re.findall(r"<script[^>]*>", html) == ['<script src="/static/live.js" defer>']
+    names = ("ui", "queue", "chat", "live")
+    assert re.findall(r"<script[^>]*>", html) == [f'<script src="/static/{name}.js" defer>' for name in names]
     assert html.count("<h1") == 1 and html.count('aria-current="page"') == 1
 
 

@@ -237,7 +237,7 @@ Rows that the model flags and the rules do not: 12,748, of which 12,247 are frau
 
 ### 7.1 Requirements
 
-The full list is in [`requirements.md`](requirements.md); the check against the code is in [`traceability.md`](traceability.md). In short, 14 functional requirements and 8 non-functional ones.
+The full list is in [`requirements.md`](requirements.md); the check against the code is in [`traceability.md`](traceability.md). In short, 15 functional requirements and 8 non-functional ones.
 
 | ID | Functional requirement (short) |
 | --- | --- |
@@ -245,7 +245,7 @@ The full list is in [`requirements.md`](requirements.md); the check against the 
 | FR4 to FR5 | Explicit rules with reasons; a probability, a verdict and reasons for a transaction |
 | FR6 to FR7 | Dashboard (finding, models compared, fraud-rate charts with tables); "Try the AI" page |
 | FR8 to FR10 | Alert queue ranked by risk; analyst decision saved with the model version; threshold exploration |
-| FR11 to FR14 | Statistics page; About page; every prediction logged with model name and version; Investigation page (a decision aid) |
+| FR11 to FR15 | Statistics page; About page; every prediction logged with model name and version; Investigation page (a decision aid); the "Ask about this alert" template chat |
 
 Non-functional: Python 3.12 or later, Flask and SQLite (NFR1); runs from a clean machine by the README (NFR2); at least 10 tests, CI on every pull request (NFR3); under one second per transaction (NFR4); modules, docstrings and PEP 8 (NFR5); a model that can be swapped (NFR6); no real personal data (NFR7); Docker as a bonus (NFR8).
 
@@ -315,7 +315,7 @@ The console has six pages in the menu, the login page and the case file of one a
 
 ### 8.3 Testing: three levels
 
-1. **Automated tests (pytest).** 74 test files. A full run on 2026-12-18 (Python 3.12, Linux) gave **5,692 passed, 5 skipped, 4 xfailed** in about 328 seconds (the number of skipped tests depends on the machine, because tests that need node, docker compose, git or a pip that can build wheels are skipped where those tools are missing). They cover the generator and the preparation step, the loader and schema, the model, features, rules and explanations, training and evaluation, the statistics functions (against `scipy` and `statsmodels`, hand values and seeded simulations), the API (key, validation, decisions, concurrent decisions, fuzzed bodies), every console page (login, CSRF, hostile inputs, the security headers), the Docker files, the documents (links, numbers and test counts) and repository hygiene (no data files, no secrets, the model file unchanged). Strict `xfail` tests document known limits of the console; a strict `xfail` fails as soon as its bug is fixed.
+1. **Automated tests (pytest).** 76 test files. A full run on 2026-12-18 (Python 3.12, Linux) gave **5,775 passed, 5 skipped, 4 xfailed** in about 234 seconds (the number of skipped tests depends on the machine, because tests that need node, docker compose, git or a pip that can build wheels are skipped where those tools are missing). They cover the generator and the preparation step, the loader and schema, the model, features, rules and explanations, training and evaluation, the statistics functions (against `scipy` and `statsmodels`, hand values and seeded simulations), the API (key, validation, decisions, concurrent decisions, fuzzed bodies), every console page (login, CSRF, hostile inputs, the security headers), the Docker files, the documents (links, numbers and test counts) and repository hygiene (no data files, no secrets, the model file unchanged). Strict `xfail` tests document known limits of the console; a strict `xfail` fails as soon as its bug is fixed.
 2. **Smoke test of a running API** (`python -m shubha.web.smoke`): the scenarios listed in `docs/testing.md` (wrong key, bad body, second decision and others), played over HTTP, such as a wrong key (401), an invalid body (400), a second decision on the same prediction (409).
 3. **By hand:** `curl` against the API and clicking through every page.
 
@@ -341,7 +341,7 @@ Scoring one transaction through `POST /score` took a mean of 2.07 ms (95th perce
 
 ## 10 Conclusion and future work
 
-Shubha meets its objectives on Shubha-Sim: it ranks and explains alerts, stores analyst decisions with the model version, keeps the model, API and console as separate layers, answers the two statistical questions with intervals and tests, and beats both baselines on F1 on the held-out range (88.39% against 65.13% for the rules and 0.00% for "never fraud"). It scores one transaction in a few milliseconds and has 5,692 passing automated tests. The honest reading is narrower than the numbers: the data is synthetic and made by us, the fraud share is far above a real one, and the model recovers the patterns that the specification wrote, while the quiet fraud stays largely undetected.
+Shubha meets its objectives on Shubha-Sim: it ranks and explains alerts, stores analyst decisions with the model version, keeps the model, API and console as separate layers, answers the two statistical questions with intervals and tests, and beats both baselines on F1 on the held-out range (88.39% against 65.13% for the rules and 0.00% for "never fraud"). It scores one transaction in a few milliseconds and has 5,775 passing automated tests. The honest reading is narrower than the numbers: the data is synthetic and made by us, the fraud share is far above a real one, and the model recovers the patterns that the specification wrote, while the quiet fraud stays largely undetected.
 
 **Future work** (`ROADMAP.md`): retrain from the analysts' saved decisions (the feedback loop); stronger models behind the same interface; recall per fraud mechanism; per-client and cost-based thresholds in the console; alert reasons in more languages; storing the name of each fired rule with the alert; per-analyst accounts; and an evaluation on real, consented data with a fresh test set.
 

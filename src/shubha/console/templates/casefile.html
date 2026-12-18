@@ -14,6 +14,7 @@
     <div><dt>First step</dt><dd>{{ hist.first_step }}</dd></div>
     <div><dt>Last step</dt><dd>{{ hist.last_step }}</dd></div>
   </dl>
+  <details class="fold"><summary>Latest transactions <span class="hint">{{ hist.rows | length }} shown</span></summary>
   <div class="scroll" tabindex="0" role="region" aria-label="{{ title }}, as {{ entry.role }}: the latest transactions">
   <table>
     <caption>The {{ hist.rows | length }} latest other transaction{{ '' if hist.rows | length == 1 else 's' }} as {{ entry.role }}, newest first</caption>
@@ -24,6 +25,7 @@
     </tbody>
   </table>
   </div>
+  </details>
   {% endif %}
 </div>
 {% endmacro %}
@@ -41,21 +43,27 @@
 <p class="crumb"><a href="{{ url_for('queue', version=view.version) }}">Back to the alerts</a></p>
 <h1>Case file: alert #{{ view.prediction_id }}</h1>
 <p class="lead">{{ view.type }} of {{ '{:,.2f}'.format(view.amount) }} from {{ view.sender.name }} to {{ view.receiver.name }}, scored {{ view.percent }}% likely to be fraud by model version {{ view.version }}.</p>
-<p class="note">Only steps {{ first_step }} to {{ last_step }} of the database are counted in the history below. Shubha-Sim is synthetic, and the probability is only a ranking aid: the model was trained on a data set with about 39% fraud.</p>
+<p class="honest">History counts steps {{ first_step }} to {{ last_step }} only. Shubha-Sim is synthetic, and the probability is only a ranking aid (about 39% fraud in training).</p>
 
-<p class="links"><a class="button solid" href="{{ url_for('investigation', prediction_id=view.prediction_id, version=view.version) }}">Investigate this alert</a></p>
-
+<div class="case-grid">
+<div class="case-main">
 <section class="case-summary" aria-labelledby="tx-title">
   <h2 id="tx-title">The transaction</h2>
   <dl class="facts-grid">
     <div><dt>Type</dt><dd>{{ view.type }}</dd></div>
     <div><dt>Amount</dt><dd>{{ '{:,.2f}'.format(view.amount) }}</dd></div>
     <div><dt>Step</dt><dd>{{ view.step }}</dd></div>
-    <div><dt>Transaction</dt><dd>{{ view.transaction_id }}</dd></div>
-    <div><dt>Sender</dt><dd>{{ view.sender.name }}</dd></div>
-    <div><dt>Receiver</dt><dd>{{ view.receiver.name }}</dd></div>
+    <div><dt>Transaction</dt><dd><span data-copy>{{ view.transaction_id }}</span></dd></div>
+    <div><dt>Sender</dt><dd><span data-copy>{{ view.sender.name }}</span></dd></div>
+    <div><dt>Receiver</dt><dd><span data-copy>{{ view.receiver.name }}</span></dd></div>
     <div><dt>Fraud probability</dt><dd>{{ view.percent }}%</dd></div>
   </dl>
+</section>
+
+<section aria-labelledby="signs-title">
+  <h2 id="signs-title">What the transaction looks like</h2>
+  {{ signs(view.signs) }}
+  <p class="help">Red chips are signs that are typical of fraud in the data specification. They mark a line, they are not a score.</p>
 </section>
 
 <section aria-labelledby="why-title">
@@ -63,15 +71,11 @@
   {% for kind, items in view.reason_groups %}<ul class="reasons {{ kind }}">{% for reason in items %}<li>{{ reason }}</li>{% endfor %}</ul>{% else %}<p class="empty-line">No reasons were stored with this alert.</p>{% endfor %}
 </section>
 
-<section aria-labelledby="signs-title">
-  <h2 id="signs-title">What the transaction looks like</h2>
-  {{ signs(view.signs) }}
-  <p class="help">Lines marked unusual are the signs that are typical of fraud in the data specification. They only mark a line: they are not a score.</p>
-</section>
-
 {{ history_block('Receiver history', 'receiver', view.receiver_history) }}
 {{ history_block('Sender history', 'sender', view.sender_history) }}
+</div>
 
+<aside class="case-side" aria-label="Decision and questions">
 <section class="decide" aria-labelledby="dec-title">
   <h2 id="dec-title">Your decision</h2>
   <form class="inline" method="post" action="{{ url_for('decide', prediction_id=view.prediction_id) }}">
@@ -80,6 +84,10 @@
     <button class="fraud" type="submit" name="decision" value="fraud">Confirm fraud</button>
     <button class="legit" type="submit" name="decision" value="legitimate">Mark legitimate</button>
   </form>
-  <p class="help">The decision is saved with the prediction and brings you back to the alerts.</p>
+  <p class="help">Saved with the prediction. You return to the alerts.</p>
+  <p class="links"><a class="button solid" href="{{ url_for('investigation', prediction_id=view.prediction_id, version=view.version) }}">Investigate this alert</a></p>
 </section>
+{% include "_chat.html" %}
+</aside>
+</div>
 {% endblock %}

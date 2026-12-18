@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import brand_mark %}
+{% from "_icons.html" import brand_mark, icon %}
 {% block title %}Log in - Shubha console{% endblock %}
 {% block bodyclass %}entry{% endblock %}
 {% block shell %}
@@ -10,6 +10,7 @@
     <p class="lead">Shubha scores each wallet transaction, says in plain words why it looks risky, and saves your decision so the next model can learn from it.</p>
   </section>
   <section class="entry-form">
+    <button class="icon-btn js-only" id="theme-toggle" type="button" data-pref="system" aria-label="Theme: system (press to change)">{{ icon('system', 'i-system') }}{{ icon('sun', 'i-light') }}{{ icon('moon', 'i-dark') }}</button>
     <h2>Log in</h2>
     {% for text in messages %}<p class="msg bad" role="alert">{{ text }}</p>{% endfor %}
     <form method="post" action="{{ url_for('login') }}">
@@ -17,7 +18,7 @@
       <input id="password" type="password" name="password" autocomplete="current-password" required autofocus>
       <button class="primary" type="submit">Log in</button>
     </form>
-    <p class="note">Your team shares one password. It is set when the console starts.</p>
+    <p class="note">Your team shares one password, set when the console starts.</p>
   </section>
 </main>
 {% endblock %}

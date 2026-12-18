@@ -17,6 +17,7 @@ from shubha.console import statistics_page as P
 from shubha.console.app import create_console
 from shubha.stats_schema import normalise
 from tests.stats_fixtures import write_csv
+from tests.test_console import strip_own_scripts
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
@@ -326,7 +327,7 @@ def test_text_from_the_file_is_escaped(show, good_doc, where):
     target[where[-1]] = BAD
     html = show(doc).get_data(as_text=True)
     assert "<script>alert" not in html and "<img src=x" not in html
-    assert "<script" not in html and "<img" not in html and BAD not in html
+    assert "<script" not in strip_own_scripts(html) and "<img" not in html and BAD not in html
 
 
 def test_text_longer_than_the_limit_is_dropped(show, good_doc):
@@ -355,6 +356,7 @@ def test_lists_are_capped(show, good_doc):
 @pytest.mark.parametrize("name", ["good_doc"])
 def test_no_inline_style_or_script_no_event_handler_and_no_external_url(show, request, name):
     html = show(request.getfixturevalue(name)).get_data(as_text=True)
+    html = strip_own_scripts(html)           # the page's own local scripts (ui.js, charts.js) are loaded by src
     for forbidden in ("<style", "<script", " style=", "javascript:", "http://", "https://", "<iframe",
                       "<link rel=\"stylesheet\" href=\"http"):
         assert forbidden not in html, forbidden
@@ -363,11 +365,12 @@ def test_no_inline_style_or_script_no_event_handler_and_no_external_url(show, re
 
 def test_the_empty_state_follows_the_same_markup_rules(show):
     html = show(None).get_data(as_text=True)
-    assert "<style" not in html and " style=" not in html and "<script" not in html
+    assert "<style" not in html and " style=" not in html and "<script" not in strip_own_scripts(html)
 
 
 def test_the_template_itself_has_no_inline_style_script_or_handler():
     source = (CONSOLE / "templates" / "statistics.html").read_text(encoding="utf-8")
+    source = re.sub(r"<script src=\"\{\{ url_for\('static', filename='charts\.js'\) \}\}\" defer></script>", "", source)
     assert not re.search(r"<style|<script|\sstyle\s*=|\son[a-z]+\s*=|\|\s*safe|Markup|https?://", source)
 
 
@@ -380,10 +383,12 @@ def test_response_headers_keep_the_content_security_policy(show, good_doc):
     assert response.headers["Cache-Control"] == "no-store"
 
 
-def test_the_page_loads_only_the_console_stylesheet_and_has_no_script(show, good_doc):
+def test_the_page_loads_only_the_console_stylesheet_and_two_local_scripts(show, good_doc):
     html = show(good_doc).get_data(as_text=True)
     assert re.findall(r'<link[^>]*href="([^"]+)"', html) == ["/static/console.css"]
-    assert "<script" not in html and "<img" not in html
+    assert re.findall(r'<script[^>]*>', html) == ['<script src="/static/ui.js" defer>',
+                                                   '<script src="/static/charts.js" defer>']
+    assert "<img" not in html
 
 
 # ---------- the schema helper ----------

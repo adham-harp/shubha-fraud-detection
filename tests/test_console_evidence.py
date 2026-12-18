@@ -17,6 +17,7 @@ from shubha.console import evidence
 from shubha.console import statistics_page as sp
 from shubha.console.app import create_console
 from shubha.stats_schema import format_ratio, normalise
+from tests.test_console import strip_own_scripts
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "src" / "shubha" / "console"
@@ -324,7 +325,8 @@ def test_card_text_from_a_hostile_file_is_escaped(tmp_path, shipped):
     doc["intervals"]["wilson"][0]["type"] = "<script>alert(1)</script>"
     doc["regression"]["fit"]["terms"][1]["name"] = "<img src=x onerror=alert(1)>"
     page = open_page(tmp_path, doc)
-    assert "<script" not in page and "<img" not in page and "&lt;img src=x" in page
+    assert "<script" not in strip_own_scripts(page)
+    assert "<img" not in page and "&lt;img src=x" in page
 
 
 # ---------- the page ----------
@@ -358,7 +360,8 @@ def test_no_literal_digit_in_the_template_text(tmp_path):
 
 def test_the_page_markup_rules_hold_with_the_new_section(tmp_path, shipped):
     page = open_page(tmp_path, shipped)
-    assert not re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://|javascript:|xmlns", page, re.I)
+    own = strip_own_scripts(page)       # the shell and chart scripts
+    assert not re.search(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=|https?://|javascript:|xmlns", own, re.I)
     assert page.count('role="img"') == 1 and page.count("<h1") == 1
 
 

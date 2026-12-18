@@ -343,7 +343,13 @@ def test_a_writer_and_eight_pollers_never_get_a_503(tmp_path, monkeypatch):
 
 PAGES = ["/queue", "/dashboard", "/statistics", "/try", "/alerts/1",
          "/nope", "/login"]
-LIVE_TAG = '<script src="/static/live.js" defer>'
+def tags(*names):
+    return [f'<script src="/static/{name}.js" defer>' for name in names]
+
+
+UI_TAG = tags("ui")
+QUEUE_TAGS = tags("ui", "queue", "chat", "live")
+
 
 
 def test_each_page_loads_only_its_own_script(tmp_path):
@@ -351,18 +357,21 @@ def test_each_page_loads_only_its_own_script(tmp_path):
     for path in PAGES:
         response = client.get(path)
         scripts = re.findall(r"<script[^>]*>", response.get_data(as_text=True))
-        expected = {"/queue": [LIVE_TAG]}.get(path, [])
+        expected = {"/queue": QUEUE_TAGS, "/dashboard": tags("ui", "charts"), "/statistics": tags("ui", "charts"),
+                    }.get(path, UI_TAG)
+        if response.status_code == 302:         # a redirect has no page
+            expected = []
         assert scripts == expected, (path, response.status_code)
 
 
-def test_the_empty_states_load_live_js_too_and_nothing_else(tmp_path):
+def test_the_empty_states_load_live_js_too(tmp_path):
     path = tmp_path / "e.db"
     build_db(path, [])
     client = make_console(path)
     login(client)
     for page in ("/queue",):
         html = client.get(page).get_data(as_text=True)
-        assert re.findall(r"<script[^>]*>", html) == [LIVE_TAG], page
+        assert re.findall(r"<script[^>]*>", html) == QUEUE_TAGS, page
         assert 'data-live-mode="empty"' in html and 'data-live-version=""' in html, page
         assert 'id="live-note"' in html, page
 
@@ -370,7 +379,7 @@ def test_the_empty_states_load_live_js_too_and_nothing_else(tmp_path):
 def test_a_version_with_rows_only_outside_the_console_range_is_an_empty_state_with_the_script(tmp_path):
     _, client = make(tmp_path, [{"p": 0.97, "step": queries.CONSOLE_STEPS[1] + 1}])
     html = client.get("/queue?version=nb-t1").get_data(as_text=True)
-    assert re.findall(r"<script[^>]*>", html) == [LIVE_TAG]
+    assert re.findall(r"<script[^>]*>", html) == QUEUE_TAGS
     assert "The queue is empty." in html
 
 
@@ -384,13 +393,14 @@ def test_no_template_has_an_inline_script_or_any_script_but_the_two_files():
     for template in sorted((CONSOLE / "templates").rglob("*.html")):
         text = template.read_text(encoding="utf-8")
         for tag in re.findall(r"<script[^>]*>.*?</script>", text, re.S):
-            allowed = ("<script src=\"{{ url_for('static', filename='live.js') }}\" defer></script>",
-                       "<script src=\"{{ url_for('static', filename='review.js') }}\" defer></script>")
+            allowed = tuple("<script src=\"{{ url_for('static', filename='%s.js') }}\" defer></script>" % name
+                            for name in ("ui", "queue", "charts", "live", "review", "chat"))
             assert tag in allowed, template.name
 
 
 def test_the_static_folder_holds_exactly_these_scripts():
-    assert sorted(p.name for p in (CONSOLE / "static").glob("*.js")) == ["live.js", "review.js"]
+    found = sorted(p.name for p in (CONSOLE / "static").glob("*.js"))
+    assert found == ["charts.js", "chat.js", "live.js", "queue.js", "review.js", "ui.js"]
 
 
 # ---------------------------------------------------------------- live.js as text
