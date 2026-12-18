@@ -2,8 +2,9 @@
 
 from shubha.ai.features import extract_features
 from shubha.ai.features_v2 import extract_features_v2
+from shubha.ai.features_v3 import extract_features_v3
 
-FEATURE_SETS = {"v1": extract_features, "v2": extract_features_v2}
+FEATURE_SETS = {"v1": extract_features, "v2": extract_features_v2, "v3": extract_features_v3}
 DEFAULT_SET = "v1"
 
 

@@ -1,0 +1,233 @@
+{
+  "model_version": "nb-v4",
+  "alpha": 1.0,
+  "n_features": 13,
+  "classes": [
+    0,
+    1
+  ],
+  "class_counts": {
+    "0": 9393,
+    "1": 6262
+  },
+  "feature_values": [
+    [
+      "AIRTIME",
+      "BILL_PAY",
+      "CASH_IN",
+      "CASH_OUT",
+      "PAYMENT",
+      "TRANSFER"
+    ],
+    [
+      "high",
+      "much_lower",
+      "normal",
+      "very_high"
+    ],
+    [
+      "established",
+      "new",
+      "old",
+      "young"
+    ],
+    [
+      "established",
+      "new",
+      "old",
+      "young"
+    ],
+    [
+      "no",
+      "yes"
+    ],
+    [
+      "foreign",
+      "other_city",
+      "same_city"
+    ],
+    [
+      "burst",
+      "few",
+      "none",
+      "one"
+    ],
+    [
+      "no",
+      "yes"
+    ],
+    [
+      "none",
+      "one",
+      "several"
+    ],
+    [
+      "none",
+      "one",
+      "several"
+    ],
+    [
+      "agent",
+      "app",
+      "ussd"
+    ],
+    [
+      "basic",
+      "verified"
+    ],
+    [
+      "afternoon",
+      "evening",
+      "morning",
+      "night"
+    ]
+  ],
+  "feature_counts": {
+    "0": [
+      {
+        "BILL_PAY": 1145,
+        "TRANSFER": 2086,
+        "CASH_OUT": 1502,
+        "CASH_IN": 1318,
+        "PAYMENT": 2619,
+        "AIRTIME": 723
+      },
+      {
+        "normal": 6469,
+        "high": 1931,
+        "very_high": 227,
+        "much_lower": 766
+      },
+      {
+        "young": 1654,
+        "established": 4710,
+        "old": 2558,
+        "new": 471
+      },
+      {
+        "old": 5047,
+        "established": 3672,
+        "young": 673,
+        "new": 1
+      },
+      {
+        "no": 8777,
+        "yes": 616
+      },
+      {
+        "same_city": 8508,
+        "other_city": 678,
+        "foreign": 207
+      },
+      {
+        "none": 6973,
+        "one": 2091,
+        "few": 292,
+        "burst": 37
+      },
+      {
+        "no": 8384,
+        "yes": 1009
+      },
+      {
+        "none": 9103,
+        "one": 289,
+        "several": 1
+      },
+      {
+        "none": 8980,
+        "one": 406,
+        "several": 7
+      },
+      {
+        "ussd": 2310,
+        "app": 4369,
+        "agent": 2714
+      },
+      {
+        "basic": 2360,
+        "verified": 7033
+      },
+      {
+        "night": 705,
+        "morning": 2578,
+        "afternoon": 3364,
+        "evening": 2746
+      }
+    ],
+    "1": [
+      {
+        "PAYMENT": 1307,
+        "TRANSFER": 2720,
+        "CASH_OUT": 1719,
+        "BILL_PAY": 324,
+        "AIRTIME": 155,
+        "CASH_IN": 37
+      },
+      {
+        "normal": 1749,
+        "high": 2136,
+        "very_high": 2184,
+        "much_lower": 193
+      },
+      {
+        "young": 1153,
+        "established": 3283,
+        "old": 1817,
+        "new": 9
+      },
+      {
+        "old": 2125,
+        "new": 494,
+        "established": 1885,
+        "young": 1758
+      },
+      {
+        "no": 3442,
+        "yes": 2820
+      },
+      {
+        "same_city": 4013,
+        "other_city": 1355,
+        "foreign": 894
+      },
+      {
+        "burst": 1327,
+        "none": 2446,
+        "one": 1464,
+        "few": 1025
+      },
+      {
+        "yes": 5025,
+        "no": 1237
+      },
+      {
+        "none": 4511,
+        "several": 1307,
+        "one": 444
+      },
+      {
+        "several": 1565,
+        "none": 3391,
+        "one": 1306
+      },
+      {
+        "agent": 1753,
+        "ussd": 1617,
+        "app": 2892
+      },
+      {
+        "basic": 1578,
+        "verified": 4684
+      },
+      {
+        "night": 819,
+        "morning": 1578,
+        "afternoon": 2122,
+        "evening": 1743
+      }
+    ]
+  },
+  "threshold": 0.9,
+  "feature_set": "v3"
+}

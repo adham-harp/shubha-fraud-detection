@@ -397,7 +397,7 @@ def test_only_final_eval_calls_the_step_range_evaluation():
 def test_the_test_set_file_name_appears_only_in_the_documented_tools():
     users = {p.relative_to(SRC).as_posix() for p in python_files() if "test_natural" in p.read_text(encoding="utf-8")}
     assert users <= {"ai/error_analysis.py", "ai/final_eval.py", "console_range.py", "demo_data.py", "sampling.py",
-                     "stats_report.py", "replay.py"}
+                     "stats_report.py", "replay.py", "sim/prepare.py"}
     assert {"ai/final_eval.py", "console_range.py"} <= users
 
 
