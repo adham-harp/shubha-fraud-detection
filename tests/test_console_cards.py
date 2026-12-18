@@ -42,7 +42,7 @@ def test_every_pinned_marker_is_still_there(tmp_path):
     assert re.findall(r'class="prob">([^<]+)%</span>', html) == ["99.5", "90.0"]
     assert html.count('class="alert top"') == 1 and html.count('class="alert"') == 1
     assert "<h2>CASH_OUT 1,234.50 <span" in html and "<h1>Alert queue</h1>" in html
-    assert html.count('class="drain-bar"') == 2
+    assert html.count('class="signs"') == 2
     assert html.count("Confirm fraud") == 2 and html.count("Mark legitimate") == 2
 
 

@@ -26,18 +26,37 @@ def make_specs(seed, n=300):
 
 
 def run_line(range_name, tp, fp, fn, tn, *, rules=(0.14, 0.99, 0.25), when="2026-12-06T10:28:12+00:00",
-             name="final-test-nb-v3", **extra):
+             name="final-test-nb-v4", version="nb-v4", **extra):
     precision = tp / (tp + fp) if tp + fp else None
     recall = tp / (tp + fn) if tp + fn else None
     f1 = 2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else None
-    record = {"time": when, "name": name, "model_version": "nb-v3", "params": {"range": range_name},
+    record = {"time": when, "name": name, "model_version": version, "params": {"range": range_name},
               "metrics": {"tn": tn, "fp": fp, "fn": fn, "tp": tp, "precision": precision, "recall": recall, "f1": f1,
                           "rules_only": {"precision": rules[0], "recall": rules[1], "f1": rules[2]}}}
     record.update(extra)
     return json.dumps(record)
 
 
+def table_rows(total=2000, fraud=800):
+    """Nine thresholds, 0.1 to 0.9: a higher threshold raises fewer alerts."""
+    rows = []
+    for i in range(1, 10):
+        tp = fraud - i * 60
+        fp = (total - fraud) // 10 * (10 - i) // 3
+        rows.append({"threshold": i / 10, "precision": tp / (tp + fp), "recall": tp / fraud,
+                     "f1": 2 * tp / (2 * tp + fp + fraud - tp), "tp": tp, "fp": fp, "fn": fraud - tp,
+                     "tn": total - fraud - fp})
+    return rows
+
+
+def validation_line(version="nb-v4", threshold=0.9, table=None, when="2026-12-06T10:00:00+00:00"):
+    table = table_rows() if table is None else table
+    return json.dumps({"time": when, "name": f"validation-{version}", "model_version": version,
+                       "metrics": {"threshold": threshold, "table": table}})
+
+
 GOOD_RUNS = "\n".join([
-    run_line("all steps (1-743)", 1596, 0, 47, 1270881, when="2026-12-06T10:28:06+00:00"),
-    run_line("held-out (251-743)", 1046, 0, 31, 621544),
+    validation_line(),
+    run_line("all steps (1-720)", 1596, 0, 47, 1270881, when="2026-12-06T10:28:06+00:00"),
+    run_line("held-out (241-720)", 1046, 0, 31, 621544),
 ])

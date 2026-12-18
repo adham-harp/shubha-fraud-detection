@@ -1,6 +1,7 @@
-"""The Statistics page (FR11, UC6): distribution fit, confidence intervals, tests, correlation and regression.
+"""The Statistics page (FR11, UC6): confidence intervals, tests, association, correlation and regression on
+Shubha-Sim.
 
-The page shows numbers that `python -m shubha.stats_report` computed once from the full cleaned data and saved in
+The page shows numbers that `python -m shubha.stats_report` computed once from the training sample and saved in
 src/shubha/console/data/statistics.json. This module only reads that file: it never imports the analysis code, never
 reads the database and never computes a statistic. The file is read defensively: a missing, too big, unreadable or
 malformed file (including NaN or infinity), a wrong version or a file without its main blocks gives a fixed
@@ -27,8 +28,7 @@ from shubha.stats_schema import (
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "statistics.json"
 MAX_BYTES = 1_000_000
-STRAIGHT_LINE_R2 = 0.95   # rule of thumb for "the binned log-odds follow a straight line"
-COMMAND = ("python -m shubha.stats_report --input data/processed/clean.csv "
+COMMAND = ("python -m shubha.stats_report --input data/processed/sim/train_sample.csv "
            "--out src/shubha/console/data/statistics.json")
 EMPTY_TEXT = {
     "missing": "The statistics file has not been generated yet.",
@@ -43,22 +43,20 @@ FIT_STATUS_TEXT = {
     "too_few_rows": "There were too few rows to fit the model.",
     "single_class": "Only one outcome occurs in these rows, so no model can be fitted.",
     "singular_design": "A predictor is constant or repeats another one, so the model cannot be fitted.",
-    "quasi_separation": ("Quasi-separation: one predictor almost (or completely) decides the outcome, so maximum "
-                         "likelihood has no finite answer for it. The maximum-likelihood odds ratios are "
-                         "not reported."),
+    "quasi_separation": ("Quasi-separation: one predictor almost decides the outcome, so maximum likelihood has no "
+                         "finite answer for it. The maximum-likelihood odds ratios are not reported."),
     "perfect_separation": ("Perfect separation: the predictors decide the outcome for every row, so maximum "
                            "likelihood has no finite answer."),
     "not_converged": "The fit did not converge, so its numbers are not reported.",
 }
 NOTE_TEXT = {
     "ml_not_reliable": "Maximum likelihood was not reliable here; the penalised fit is shown instead.",
-    "rows_not_independent": ("Rows are not independent: the same accounts appear in many rows and PaySim fraud comes "
-                             "as a transfer followed by a cash-out. Intervals and p-values are therefore too narrow."),
-    "vif_undefined": "The overlap between the two predictors could not be computed.",
-    "linearity_not_checked": "The linearity check could not be run on these rows.",
+    "rows_not_independent": ("Rows are not independent: the same customers appear in many rows. Intervals and "
+                             "p-values are therefore too narrow."),
+    "synthetic_patterns": ("The fraud patterns are the ones the team wrote into the data specification, so the "
+                           "odds ratios show what the generator does, not what real fraud looks like."),
+    "vif_undefined": "The overlap between the predictors could not be computed.",
 }
-TERM_LABEL = {"intercept": "Intercept (baseline odds)", "log10_amount": "Amount, per tenfold increase",
-              "account_emptied": "Sender account emptied (against not emptied)"}
 
 
 def _reject_constant(_name):
@@ -137,23 +135,16 @@ def vif_label(vif):
 
 
 def derive(view):
-    """Small words and numbers computed from the file's values for the text (no statistic is computed here)."""
-    diff, corr = view["difference"], view["correlation"]
-    reg = view["regression"]
+    """Small words computed from the file's values for the text (no statistic is computed here)."""
+    corr = view["correlation"]
     r = corr["point_biserial"]["r"]
-    line = reg["linearity"]["r_squared"]
+    chi = view["association"]["chi_square"]
     return {
-        "d_label": effect_label(diff["effect_sizes"]["cohens_d"]),
+        "d_label": effect_label(view["difference"]["effect_sizes"]["cohens_d"]),
         "r_label": correlation_label(r), "rho_label": correlation_label(corr["spearman"]["r"]),
         "r_squared": None if r is None else r * r,
-        "larger": None if diff["welch"]["diff"] is None else ("larger" if diff["welch"]["diff"] > 0 else "smaller"),
-        "vif_label": {name: vif_label(value) for name, value in reg["vif"].items()},
-        "chi_ok": view["association"]["chi_square"]["cells_below_five"] == 0
-                  and view["association"]["chi_square"]["min_expected"] is not None,
-        "fraud_types": [row["type"] for row in view["intervals"]["wilson"]
-                        if row["fraud"] and row["type"] and row["type"] != "OVERALL"],
-        "straight": None if line is None else line >= STRAIGHT_LINE_R2, "straight_cut": STRAIGHT_LINE_R2,
-        "within_amount": next((t for t in reg["within_emptied"]["terms"] if t["name"] == "log10_amount"), None),
+        "vif_label": {row["name"]: vif_label(row["vif"]) for row in view["regression"]["vif"]},
+        "chi_ok": chi["cells_below_five"] == 0 and chi["min_expected"] is not None,
     }
 
 
@@ -164,7 +155,8 @@ def register(app, needs_login):
     app.add_template_filter(format_percent, "pct")
     app.add_template_filter(format_p, "pval")
     app.add_template_filter(format_ratio, "ratio")
-    app.add_template_filter(lambda name: TERM_LABEL.get(name, name if isinstance(name, str) else "n/a"), "term_label")
+    app.add_template_filter(lambda name: evidence.TERM_LABEL.get(name, name if isinstance(name, str) else "n/a"),
+                            "term_label")
     app.add_template_filter(lambda status: FIT_STATUS_TEXT.get(status, "The fit status is not recognised."),
                             "fit_status_text")
     app.add_template_filter(lambda code: NOTE_TEXT.get(code), "note_text")
@@ -176,7 +168,6 @@ def register(app, needs_login):
         if view is None:
             return render_template("statistics.html", view=None, empty_text=EMPTY_TEXT[reason], command=COMMAND)
         derived = derive(view)
-        cards = evidence.findings(
-            view, derived, lambda status: FIT_STATUS_TEXT.get(status, "The fit status is not recognised."))
+        cards = evidence.findings(view, derived)
         return render_template("statistics.html", view=view, derived=derived, command=COMMAND, cards=cards,
                                forest=evidence.forest_chart(view))

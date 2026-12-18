@@ -29,8 +29,8 @@ from tests.test_scenarios_final_helpers import (  # noqa: F401
 
 LEAK = "LEAK-FROM-THE-API-77c1"
 GOOD = {"prediction_id": 5, "probability": 0.8, "verdict": "FRAUD", "model_version": VERSION,
-        "reasons": ["Rule: the sender emptied the account", "Model: the type is TRANSFER"]}
-FORM = {"type": "TRANSFER", "amount": "1234.50", "sender_before": "1234.50", "receiver_before": "0"}
+        "reasons": ["Rule: the transaction came from a new device", "Model: the type is TRANSFER"]}
+FORM = dict(try_ai.EXAMPLES["takeover"], amount="1234.50")
 
 
 class Rude:
@@ -216,7 +216,7 @@ def test_the_redirect_is_never_followed_and_the_key_is_never_sent_elsewhere(setu
 
 @pytest.mark.parametrize("bad", [
     {"verdict": "MAYBE"}, {"verdict": None}, {"probability": 1.5}, {"probability": -0.1}, {"probability": "0.5"},
-    {"probability": True}, {"probability": None}, {"reasons": "text"}, {"reasons": [1, 2]}, {"reasons": ["r"] * 6},
+    {"probability": True}, {"probability": None}, {"reasons": "text"}, {"reasons": [1, 2]}, {"reasons": ["r"] * 7},
     {"model_version": "bad version!"}, {"model_version": 3}, {"model_version": None}, {"model_version": "x" * 101}])
 def test_a_200_answer_of_the_wrong_shape_is_unusable(setup, bad):
     client, db, rude = setup

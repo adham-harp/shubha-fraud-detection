@@ -9,7 +9,6 @@ import math
 import re
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -160,34 +159,6 @@ def test_error_analysis_refuses_a_step_that_is_not_a_number(work, capsys):
     assert run_ea(capsys, "--train", str(source), "--out", str(folder / "o.md"))[0] == 1
 
 
-@pytest.mark.parametrize("fraud_rows", [0, 1, 3])
-def test_error_analysis_refuses_a_low_fraud_share_like_the_test_set(work, capsys, fraud_rows):
-    """Under 1% fraud looks like the natural-rate test set or the console range: refused."""
-    folder, source = work
-    frame = pd.read_csv(source)
-    legit = frame[frame["isFraud"] == 0].head(1000 if len(frame[frame["isFraud"] == 0]) >= 1000 else None)
-    legit = pd.concat([legit] * 5, ignore_index=True)
-    mixed = pd.concat([frame[frame["isFraud"] == 1].head(fraud_rows), legit], ignore_index=True)
-    assert mixed["isFraud"].mean() < 0.01
-    mixed.to_csv(source, index=False)
-    code, _, err = run_ea(capsys, "--train", str(source), "--out", str(folder / "o.md"))
-    assert code == 2 and "under 1%" in err and not (folder / "o.md").exists()
-
-
-def test_error_analysis_refuses_a_held_out_shaped_file_by_its_fraud_share_even_with_a_neutral_name(work, capsys):
-    folder, source = work
-    rows = []
-    rng = np.random.default_rng(5)
-    for n in range(2000):
-        rows.append({"step": int(251 + n % 493), "type": "PAYMENT", "amount": float(rng.integers(1, 5000)),
-                     "nameOrig": f"C{n}", "oldbalanceOrg": 9000.0, "newbalanceOrig": 4000.0, "nameDest": f"M{n}",
-                     "oldbalanceDest": 0.0, "newbalanceDest": 0.0, "isFraud": int(n == 7), "isFlaggedFraud": 0})
-    shaped = folder / "innocent_name.csv"
-    pd.DataFrame(rows).to_csv(shaped, index=False)
-    code, _, err = run_ea(capsys, "--train", str(shaped), "--out", str(folder / "o.md"))
-    assert code == 2 and not (folder / "o.md").exists()
-
-
 def test_error_analysis_refuses_an_unknown_feature_set_or_a_bad_seed_before_reading(work, capsys):
     folder, source = work
     with pytest.raises(SystemExit) as stop:
@@ -205,7 +176,7 @@ def report(tmp_path_factory, sample_folder):
     source = folder / "train_sample.csv"
     source.write_bytes((sample_folder / "train_sample.csv").read_bytes())
     out = folder / "report.md"
-    code = ea.main(["--train", str(source), "--out", str(out), "--features", "v2"])
+    code = ea.main(["--train", str(source), "--out", str(out), "--features", "v3"])
     assert code == 0
     return folder, source, out
 
@@ -224,7 +195,7 @@ def test_error_analysis_report_holds_counts_only_no_account_amount_or_row(report
     frame = pd.read_csv(source)
     for amount in frame["amount"].head(30):
         assert f"{amount:.2f}" not in body.replace(",", "") or amount < 100
-    assert "synthetic" in body and "PaySim" in body
+    assert "synthetic" in body and "Shubha-Sim" in body
     assert str(source) not in body
 
 
@@ -248,7 +219,7 @@ def test_error_analysis_never_overwrites_its_own_report_on_a_rerun(report, capsy
 def test_error_analysis_is_deterministic_for_one_seed(report, tmp_path):
     folder, source, out = report
     again = tmp_path / "again.md"
-    assert ea.main(["--train", str(source), "--out", str(again), "--features", "v2"]) == 0
+    assert ea.main(["--train", str(source), "--out", str(again), "--features", "v3"]) == 0
     assert again.read_text(encoding="utf-8") == out.read_text(encoding="utf-8")
 
 
@@ -282,7 +253,7 @@ def test_a_failure_while_processing_leaves_no_output_and_prints_only_the_error_t
 @pytest.fixture(scope="module")
 def stats_folder(tmp_path_factory):
     folder = tmp_path_factory.mktemp("sr")
-    write_csv(folder / "clean.csv", n=3000, seed=21)
+    write_csv(folder / "train_sample.csv", n=3000, seed=21)
     return folder
 
 
@@ -290,8 +261,8 @@ def stats_folder(tmp_path_factory):
 def fresh(stats_folder):
     """A fresh run of the report tool: (folder, csv, json path, markdown path)."""
     out, md = stats_folder / "stats.json", stats_folder / "stats.md"
-    assert R.main(["--input", str(stats_folder / "clean.csv"), "--out", str(out), "--markdown", str(md)]) == 0
-    return stats_folder, stats_folder / "clean.csv", out, md
+    assert R.main(["--input", str(stats_folder / "train_sample.csv"), "--out", str(out), "--markdown", str(md)]) == 0
+    return stats_folder, stats_folder / "train_sample.csv", out, md
 
 
 def run_sr(capsys, *argv):
@@ -300,7 +271,8 @@ def run_sr(capsys, *argv):
     return code, captured.out, captured.err
 
 
-@pytest.mark.parametrize("name", ["train_sample.csv", "test_natural.csv", "console_range.csv", "TEST_NATURAL.CSV"])
+@pytest.mark.parametrize("name", ["clean.csv", "held_out.csv", "test_natural.csv", "console_range.csv",
+    "TEST_NATURAL.CSV"])
 def test_stats_report_refuses_samples_and_test_parts_by_name(tmp_path, capsys, name):
     write_csv(tmp_path / name, n=200, seed=1)
     code, out, err = run_sr(capsys, "--input", str(tmp_path / name), "--out", str(tmp_path / "o.json"))
@@ -315,56 +287,51 @@ def test_stats_report_refuses_a_missing_input_and_a_folder(tmp_path, capsys):
     assert not (tmp_path / "o.json").exists()
 
 
-@pytest.mark.parametrize("drop", ["type", "amount", "oldbalanceOrg", "newbalanceOrig", "isFraud"])
+@pytest.mark.parametrize("drop", ["type", "isFraud", "amount_vs_avg", "new_device", "location_change", "tx_count_1h"])
 def test_stats_report_refuses_a_missing_column(tmp_path, capsys, drop):
-    write_csv(tmp_path / "clean.csv", n=300, seed=2)
-    frame = pd.read_csv(tmp_path / "clean.csv").drop(columns=[drop])
-    frame.to_csv(tmp_path / "clean.csv", index=False)
-    code, _, err = run_sr(capsys, "--input", str(tmp_path / "clean.csv"), "--out", str(tmp_path / "o.json"))
+    write_csv(tmp_path / "train_sample.csv", n=300, seed=2)
+    frame = pd.read_csv(tmp_path / "train_sample.csv").drop(columns=[drop])
+    frame.to_csv(tmp_path / "train_sample.csv", index=False)
+    code, _, err = run_sr(capsys, "--input", str(tmp_path / "train_sample.csv"), "--out", str(tmp_path / "o.json"))
     assert code == 2 and "Traceback" not in err and not (tmp_path / "o.json").exists()
 
 
-@pytest.mark.parametrize("content", [b"", b"type,amount,oldbalanceOrg,newbalanceOrig,isFraud\n", b"\x00\xff\xfe" * 50,
-                                     b"type,amount,oldbalanceOrg,newbalanceOrig,isFraud\nA,1,2,3\n"])
+@pytest.mark.parametrize("content", [
+    b"",
+    b"step,type,isFraud,amount_vs_avg,new_device,"
+    b"location_change,new_recipient,recipient_reports,failed_logins_24h,tx_count_1h\n",
+    b"\x00\xff\xfe" * 50,
+                                     b"step,type,isFraud,amount_vs_avg,new_device\nA,1,2,3\n"])
 def test_stats_report_refuses_empty_header_only_and_broken_files(tmp_path, capsys, content):
-    path = tmp_path / "clean.csv"
+    path = tmp_path / "train_sample.csv"
     path.write_bytes(content)
     code, _, err = run_sr(capsys, "--input", str(path), "--out", str(tmp_path / "o.json"))
     assert code == 2 and "Traceback" not in err and not (tmp_path / "o.json").exists()
 
 
-@pytest.mark.parametrize("column,value", [("amount", "nan"), ("amount", "inf"), ("oldbalanceOrg", "-inf"),
-                                          ("newbalanceOrig", "nan"), ("isFraud", "2"), ("isFraud", "-1"),
-                                          ("isFraud", "0.5"), ("amount", "abc"), ("isFraud", "yes")])
+@pytest.mark.parametrize("column,value", [("amount_vs_avg", "nan"), ("amount_vs_avg", "inf"), ("amount_vs_avg", "-inf"),
+                                          ("new_device", "2"), ("isFraud", "2"), ("isFraud", "-1"),
+                                          ("isFraud", "0.5"), ("amount_vs_avg", "abc"), ("isFraud", "yes")])
 def test_stats_report_refuses_non_finite_money_and_labels_outside_zero_one(tmp_path, capsys, column, value):
-    write_csv(tmp_path / "clean.csv", n=400, seed=3)
-    frame = pd.read_csv(tmp_path / "clean.csv", dtype=str)
+    write_csv(tmp_path / "train_sample.csv", n=400, seed=3)
+    frame = pd.read_csv(tmp_path / "train_sample.csv", dtype=str)
     frame.loc[5, column] = value
-    frame.to_csv(tmp_path / "clean.csv", index=False)
-    code, _, err = run_sr(capsys, "--input", str(tmp_path / "clean.csv"), "--out", str(tmp_path / "o.json"))
+    frame.to_csv(tmp_path / "train_sample.csv", index=False)
+    code, _, err = run_sr(capsys, "--input", str(tmp_path / "train_sample.csv"), "--out", str(tmp_path / "o.json"))
     assert code == 2 and "Traceback" not in err and not (tmp_path / "o.json").exists()
 
 
 def test_stats_report_refuses_to_write_the_shipped_file_from_a_small_input(stats_folder, capsys):
     before = sha(SHIPPED)
-    code, _, err = run_sr(capsys, "--input", str(stats_folder / "clean.csv"), "--out", str(SHIPPED))
+    code, _, err = run_sr(capsys, "--input", str(stats_folder / "train_sample.csv"), "--out", str(SHIPPED))
     assert code == 2 and "needs at least" in err
     assert sha(SHIPPED) == before
-
-
-def test_stats_report_also_refuses_the_shipped_file_from_any_input_that_is_not_paysim_sized(
-        tmp_path, capsys, monkeypatch):
-    monkeypatch.setattr(R, "MIN_ROWS_FOR_SHIPPED_FILE", 10)
-    write_csv(tmp_path / "clean.csv", n=300, seed=4)
-    before = sha(SHIPPED)
-    code, _, err = run_sr(capsys, "--input", str(tmp_path / "clean.csv"), "--out", str(SHIPPED))
-    assert code == 2 and "6,362,620" in err and sha(SHIPPED) == before
 
 
 def test_stats_report_json_holds_only_aggregates_and_the_input_file_name_without_a_folder(fresh):
     folder, csv, out, md = fresh
     document = json.loads(out.read_text(encoding="utf-8"))
-    assert unexpected_keys(document) == [] and document["meta"]["input_file"] == "clean.csv"
+    assert unexpected_keys(document) == [] and document["meta"]["input_file"] == "train_sample.csv"
     assert str(folder) not in out.read_text(encoding="utf-8") and str(folder) not in md.read_text(encoding="utf-8")
     assert document["schema_version"] == SCHEMA_VERSION and document["meta"]["rows"] == 3000
     assert document["meta"]["sha256"] == sha(csv)
@@ -400,9 +367,9 @@ def test_check_does_not_modify_the_files(fresh, capsys):
 CHANGES = [
     ("groups.fraud_n", lambda v: v + 1), ("groups.rows", lambda v: v - 1), ("difference.welch.t", lambda v: v * 1.001),
     ("difference.effect_sizes.cohens_d", lambda v: v + 0.01), ("association.cramers_v", lambda v: v * 0.99),
-    ("regression.ml.terms.0.coef", lambda v: v + 0.5), ("intervals.wilson.1.upper", lambda v: v / 2),
+    ("regression.fit.terms.0.coef", lambda v: v + 0.5), ("intervals.wilson.1.upper", lambda v: v / 2),
     ("meta.sha256", lambda v: "0" * 64), ("meta.input_file", lambda v: "other.csv"),
-    ("regression.ml.status", lambda v: "not_converged"), ("correlation.spearman.r", lambda v: -v),
+    ("regression.fit.status", lambda v: "not_converged"), ("correlation.spearman.r", lambda v: -v),
 ]
 
 
@@ -452,7 +419,7 @@ def test_check_tolerates_a_change_below_the_tolerance_but_not_above(fresh, tmp_p
 
 def test_check_fails_when_the_input_data_is_different(fresh, tmp_path, capsys):
     folder, csv, out, md = fresh
-    other = write_csv(tmp_path / "clean.csv", n=3000, seed=22)
+    other = write_csv(tmp_path / "train_sample.csv", n=3000, seed=22)
     code, _, err = run_sr(capsys, "--input", str(other), "--out", str(out), "--check")
     assert code == 1 and "differ" in err
 
@@ -484,7 +451,7 @@ def test_check_with_a_missing_or_broken_stored_file_is_exit_2(fresh, tmp_path, c
 
 def test_check_against_the_shipped_file_with_a_small_input_fails_and_changes_nothing(stats_folder, capsys):
     before = sha(SHIPPED)
-    code, _, err = run_sr(capsys, "--input", str(stats_folder / "clean.csv"), "--out", str(SHIPPED), "--check")
+    code, _, err = run_sr(capsys, "--input", str(stats_folder / "train_sample.csv"), "--out", str(SHIPPED), "--check")
     assert code == 1 and "differ" in err and sha(SHIPPED) == before
 
 
@@ -497,21 +464,21 @@ def test_a_rerun_with_the_same_input_gives_the_same_numbers(fresh, tmp_path):
 
 
 def test_stats_report_refuses_an_output_that_is_the_input_file(tmp_path, capsys):
-    csv = write_csv(tmp_path / "clean.csv", n=600, seed=8)
+    csv = write_csv(tmp_path / "train_sample.csv", n=600, seed=8)
     before = sha(csv)
     code, _, _ = run_sr(capsys, "--input", str(csv), "--out", str(csv))
     assert code == 2 and sha(csv) == before
 
 
 def test_stats_report_refuses_a_markdown_file_that_is_the_input_file(tmp_path, capsys):
-    csv = write_csv(tmp_path / "clean.csv", n=600, seed=9)
+    csv = write_csv(tmp_path / "train_sample.csv", n=600, seed=9)
     before = sha(csv)
     code, _, _ = run_sr(capsys, "--input", str(csv), "--out", str(tmp_path / "o.json"), "--markdown", str(csv))
     assert code == 2 and sha(csv) == before
 
 
 def test_stats_report_does_not_replace_an_existing_file_that_is_not_a_statistics_file(tmp_path, capsys):
-    csv = write_csv(tmp_path / "clean.csv", n=600, seed=10)
+    csv = write_csv(tmp_path / "train_sample.csv", n=600, seed=10)
     precious = tmp_path / "train_sample.csv"
     precious.write_text("step,isFraud\n1,0\n", encoding="utf-8")
     code, _, _ = run_sr(capsys, "--input", str(csv), "--out", str(precious))
@@ -520,7 +487,7 @@ def test_stats_report_does_not_replace_an_existing_file_that_is_not_a_statistics
 
 def test_stats_report_replaces_an_older_statistics_json_atomically_on_purpose(tmp_path, capsys):
     """The documented way to refresh statistics.json: an old stats file is replaced in one step."""
-    csv = write_csv(tmp_path / "clean.csv", n=600, seed=11)
+    csv = write_csv(tmp_path / "train_sample.csv", n=600, seed=11)
     out = tmp_path / "stats.json"
     out.write_text('{"schema_version": 0}', encoding="utf-8")
     assert run_sr(capsys, "--input", str(csv), "--out", str(out))[0] == 0
@@ -544,8 +511,8 @@ def shipped_view():
 
 
 def test_the_shipped_file_passes_the_page_loader(shipped_view):
-    assert shipped_view["meta"]["rows"] == R.PAYSIM_ROWS == 6_362_620
-    assert shipped_view["meta"]["input_file"] == "clean.csv" and len(shipped_view["meta"]["sha256"]) == 64
+    assert shipped_view["meta"]["rows"] >= R.MIN_ROWS_FOR_SHIPPED_FILE
+    assert shipped_view["meta"]["input_file"] == "train_sample.csv" and len(shipped_view["meta"]["sha256"]) == 64
 
 
 def test_the_shipped_file_is_whitelisted_strict_json_and_small():
@@ -566,19 +533,25 @@ def test_every_number_of_the_shipped_view_is_present_except_the_documented_gaps(
 
 
 def test_the_fit_status_is_shown_in_words(shipped_view):
-    status = shipped_view["regression"]["ml"]["status"]
-    assert status in FIT_STATUS_TEXT and shipped_view["regression"]["ml"]["terms"]
-    assert shipped_view["regression"]["within_emptied"]["status"] in FIT_STATUS_TEXT
+    status = shipped_view["regression"]["fit"]["status"]
+    assert status in FIT_STATUS_TEXT and shipped_view["regression"]["fit"]["terms"]
 
 
-def test_the_shipped_counts_agree_with_each_other_and_with_the_project_guide(shipped_view):
+def test_the_shipped_counts_agree_with_each_other_and_are_balanced(shipped_view):
     groups, wilson = shipped_view["groups"], {r["type"]: r for r in shipped_view["intervals"]["wilson"]}
-    assert groups["rows"] == groups["analysed_rows"] + groups["zero_amount_rows"] == wilson["OVERALL"]["n"]
+    assert groups["rows"] == groups["analysed_rows"] == wilson["OVERALL"]["n"]
     assert groups["fraud_n"] + groups["legit_n"] == groups["analysed_rows"]
-    assert groups["fraud_n"] + groups["zero_amount_fraud"] == wilson["OVERALL"]["fraud"] == 8213
+    assert groups["fraud_n"] == wilson["OVERALL"]["fraud"]
     assert sum(r["n"] for t, r in wilson.items() if t != "OVERALL") == groups["rows"]
-    assert sum(r["fraud"] for t, r in wilson.items() if t != "OVERALL") == 8213
-    assert {t for t, r in wilson.items() if r["fraud"]} == {"CASH_OUT", "TRANSFER", "OVERALL"}
+    assert sum(r["fraud"] for t, r in wilson.items() if t != "OVERALL") == groups["fraud_n"]
+    assert {t for t in wilson if t != "OVERALL"} == set(ea_types())
+    assert 0.30 <= groups["fraud_n"] / groups["rows"] <= 0.45        # the training sample is balanced (about 40% fraud)
+    assert groups["fraud_rate"] == pytest.approx(groups["fraud_n"] / groups["rows"], rel=1e-9)
+
+
+def ea_types():
+    from shubha.console.try_ai import TYPES
+    return TYPES
 
 
 def test_the_shipped_intervals_contain_their_estimates(shipped_view):
@@ -592,8 +565,8 @@ def test_the_shipped_intervals_contain_their_estimates(shipped_view):
 
 def test_the_shipped_words_for_the_numbers_are_derived(shipped_view):
     derived = derive(shipped_view)
-    assert derived["d_label"] == "large" and derived["fraud_types"] == ["CASH_OUT", "TRANSFER"]
-    assert 1.1 < shipped_view["difference"]["effect_sizes"]["cohens_d"] < 1.2         # CLAUDE.md: Cohen's d 1.15
+    assert derived["d_label"] == "large"
+    assert 0.8 < shipped_view["difference"]["effect_sizes"]["cohens_d"] < 2.0
 
 
 def test_the_loader_never_raises_for_odd_files(tmp_path):

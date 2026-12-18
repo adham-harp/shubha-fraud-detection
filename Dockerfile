@@ -1,6 +1,6 @@
 # Shubha demo image: the scoring API, the analyst console and the one-shot tools (db.load, replay_score).
 # One image, started with a different command per service (see docker-compose.yml).
-# Local demo only: no HTTPS, one shared password, invented DEMO data unless you mount your own CSV.
+# Local demo only: no HTTPS, one shared password, invented DEMO data.
 ARG PYTHON_IMAGE=python:3.12-slim
 FROM ${PYTHON_IMAGE}
 
@@ -9,10 +9,10 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# a non-root user; /data holds the SQLite file (a named volume), /input is for an optional read-only CSV mount
+# a non-root user; /data holds the SQLite file (a named volume)
 RUN groupadd --system --gid 10001 shubha \
  && useradd --system --uid 10001 --gid shubha --no-create-home --shell /usr/sbin/nologin shubha \
- && mkdir /app /data /input /demo \
+ && mkdir /app /data /demo \
  && chown shubha:shubha /data
 
 WORKDIR /app
@@ -29,15 +29,15 @@ RUN python -m pip install --no-deps -c constraints.txt . \
  && rm -rf /app/src /app/build /app/pyproject.toml /app/*.egg-info
 
 # 3) the files the app reads at run time: the model and the experiment log
-COPY models/nb_v3.json ./models/nb_v3.json
+COPY models/nb_v4.json ./models/nb_v4.json
 COPY experiments/runs.jsonl ./experiments/runs.jsonl
 
-# 4) the DEMO data: invented, PaySim-shaped, steps 1-250 only, the same file every build (seed 7)
+# 4) the DEMO data: invented, Shubha-Sim-shaped, steps 1-240 only, the same file every build (seed 7)
 RUN python -m shubha.demo_data --out /demo/demo.csv --rows 5000 --seed 7 \
  && chmod -R a-w /demo
 
 # defaults for the services; docker-compose.yml sets the secrets (they are never in the image)
-ENV SHUBHA_MODEL=/app/models/nb_v3.json \
+ENV SHUBHA_MODEL=/app/models/nb_v4.json \
     SHUBHA_DB=/data/shubha.db \
     SHUBHA_RUNS_LOG=/app/experiments/runs.jsonl
 

@@ -5,7 +5,7 @@ Naive Bayes, rules, reasons and the INSERT into predictions_log. It runs in-proc
 test client (no network), on a NEW temporary database built from schema.sql, so the project
 database is never touched.
 
-    python -m shubha.web.benchmark --model models/nb_v3.json --n 2000
+    python -m shubha.web.benchmark --model models/nb_v4.json --n 2000
 """
 
 import argparse
@@ -23,12 +23,18 @@ from shubha.web.scorer import ScoringModel
 
 SCHEMA = Path(__file__).resolve().parents[1] / "db" / "schema.sql"
 SAMPLE_BODIES = [
-    {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
-     "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0},
-    {"step": 1, "type": "PAYMENT", "amount": 9839.64, "nameOrig": "C3", "oldbalanceOrg": 170136.0,
-     "newbalanceOrig": 160296.36, "nameDest": "M4", "oldbalanceDest": 0.0, "newbalanceDest": 0.0},
-    {"step": 300, "type": "CASH_OUT", "amount": 229133.94, "nameOrig": "C5", "oldbalanceOrg": 15325.0,
-     "newbalanceOrig": 0.0, "nameDest": "C6", "oldbalanceDest": 5083.0, "newbalanceDest": 51513.44},
+    {"step": 3, "type": "TRANSFER", "amount": 2400.0, "sender_account_age_days": 300,
+     "recipient_account_age_days": 12, "new_device": 1, "location_change": "foreign", "tx_count_1h": 3,
+     "amount_vs_avg": 3.1, "new_recipient": 1, "recipient_reports": 3, "failed_logins_24h": 2,
+     "channel": "app", "kyc_level": "basic"},
+    {"step": 14, "type": "PAYMENT", "amount": 180.0, "sender_account_age_days": 600,
+     "recipient_account_age_days": 900, "new_device": 0, "location_change": "same_city", "tx_count_1h": 0,
+     "amount_vs_avg": 0.9, "new_recipient": 0, "recipient_reports": 0, "failed_logins_24h": 0,
+     "channel": "app", "kyc_level": "verified"},
+    {"step": 300, "type": "CASH_OUT", "amount": 1500.0, "sender_account_age_days": 40,
+     "recipient_account_age_days": 800, "new_device": 0, "location_change": "other_city", "tx_count_1h": 1,
+     "amount_vs_avg": 1.4, "new_recipient": 1, "recipient_reports": 0, "failed_logins_24h": 0,
+     "channel": "agent", "kyc_level": "verified"},
 ]
 
 

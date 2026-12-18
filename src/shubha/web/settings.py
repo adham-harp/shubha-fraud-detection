@@ -5,15 +5,12 @@ The API refuses to start with a clear message instead of failing later:
                     it is never created here, so a wrong path cannot leave an empty database behind
   SHUBHA_MODEL      an existing NaiveBayes JSON file (required)
   SHUBHA_THRESHOLD  optional override, a number from 0 to 1; when unset the threshold saved inside
-                    the model file is used. An older file without a saved threshold needs this variable.
+                    the model file is used.
   SHUBHA_API_KEY    required: the secret that POST /score callers send as "Authorization: Bearer <key>"
                     (at least 16 characters, no spaces). /health needs no key. For local development only,
                     SHUBHA_ALLOW_NO_AUTH=1 starts the API without a key.
-  SHUBHA_TRUE_PRIOR optional, a fraud rate strictly between 0 and 1; when set, probabilities are moved
-                    from the training fraud rate to this one (shubha.ai.calibration). Alerts do not change.
 """
 
-import json
 import math
 import sqlite3
 from contextlib import closing
@@ -27,8 +24,10 @@ from shubha.web.scorer import ScoringModel
 DEFAULT_DB = "data/shubha.db"
 MIN_API_KEY_LENGTH = 16
 # a valid transaction, only used to count how many feature values a model's feature set builds
-PROBE_TRANSACTION = {"step": 1, "type": "TRANSFER", "amount": 1.0, "oldbalanceOrg": 1.0, "newbalanceOrig": 0.0,
-                     "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+PROBE_TRANSACTION = {"step": 1, "type": "TRANSFER", "amount": 1.0, "sender_account_age_days": 100,
+                     "recipient_account_age_days": 100, "new_device": 0, "location_change": "same_city",
+                     "tx_count_1h": 0, "amount_vs_avg": 1.0, "new_recipient": 0, "recipient_reports": 0,
+                     "failed_logins_24h": 0, "channel": "app", "kyc_level": "verified"}
 
 
 class ConfigError(RuntimeError):
@@ -43,22 +42,8 @@ def _required(env, name: str) -> str:
     return value
 
 
-def _declares_other_model_type(model_path: Path) -> bool:
-    """True when the file is a small JSON object whose model_type is something other than naive_bayes."""
-    try:
-        with open(model_path, "rb") as fh:
-            raw = fh.read(64 * 1024 * 1024)       # the largest gradient boosting file the loader accepts
-        data = json.loads(raw.decode("utf-8"))
-    except (OSError, ValueError, RecursionError):
-        return False
-    return isinstance(data, dict) and "model_type" in data and data["model_type"] != "naive_bayes"
-
-
 def _load_model(model_path: Path) -> NaiveBayes:
-    """Load the saved model or raise ConfigError naming SHUBHA_MODEL. Only NaiveBayes files can be served."""
-    if _declares_other_model_type(model_path):
-        raise ConfigError(f"SHUBHA_MODEL: {model_path} is not a NaiveBayes model; this API serves NaiveBayes models "
-                          "only (other model types are for offline evaluation).")
+    """Load the saved model or raise ConfigError naming SHUBHA_MODEL."""
     try:
         model = NaiveBayes.load(model_path)
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
@@ -95,20 +80,6 @@ def _read_threshold(env, model_path: Path) -> float:
     if not math.isfinite(threshold) or not 0 <= threshold <= 1:
         raise ConfigError(f"SHUBHA_THRESHOLD must be a number from 0 to 1, got {raw!r}.")
     return threshold
-
-
-def read_true_prior(env):
-    """Return SHUBHA_TRUE_PRIOR as a number strictly between 0 and 1, or None when it is not set."""
-    raw = env.get("SHUBHA_TRUE_PRIOR", "").strip()
-    if not raw:
-        return None
-    try:
-        value = float(raw)
-    except ValueError:
-        value = math.nan
-    if not math.isfinite(value) or not 0 < value < 1:
-        raise ConfigError(f"SHUBHA_TRUE_PRIOR must be a number strictly between 0 and 1, got {raw!r}.")
-    return value
 
 
 def read_api_key(env):
@@ -185,13 +156,10 @@ def read_settings(env) -> tuple:
 def app_from_env(env):
     """Build the Flask app from the environment; raise ConfigError with a clear message if a setting is wrong."""
     db_path, model_path, threshold = read_settings(env)
-    true_prior = read_true_prior(env)
     api_key = read_api_key(env)
     classifier = _load_model(model_path)
     try:
-        model = ScoringModel(classifier, threshold, true_prior=true_prior)
+        model = ScoringModel(classifier, threshold)
     except ValueError:
-        if true_prior is None:
-            raise ConfigError(f"SHUBHA_MODEL: {model_path} cannot be used for scoring.") from None
-        raise ConfigError(f"SHUBHA_MODEL: {model_path} cannot be used with SHUBHA_TRUE_PRIOR.") from None
+        raise ConfigError(f"SHUBHA_MODEL: {model_path} cannot be used for scoring.") from None
     return create_app(db_path, model, api_key=api_key)

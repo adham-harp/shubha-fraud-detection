@@ -6,20 +6,11 @@ from pathlib import Path
 import pytest
 
 from shubha.web.app import create_app
+from tests.sim_helpers import API_FIELDS, EVERYDAY, sim_body, sim_row
 
 SCHEMA = Path(__file__).resolve().parents[1] / "src" / "shubha" / "db" / "schema.sql"
 
-VALID = {
-    "step": 1,
-    "type": "TRANSFER",
-    "amount": 181.0,
-    "nameOrig": "C1305486145",
-    "oldbalanceOrg": 181.0,
-    "newbalanceOrig": 0.0,
-    "nameDest": "C553264065",
-    "oldbalanceDest": 0.0,
-    "newbalanceDest": 0.0,
-}
+VALID = sim_body()  # a takeover-like transfer; the 14 fields of docs/sim_spec.md the API reads
 
 
 class FakeModel:
@@ -29,7 +20,7 @@ class FakeModel:
     model_version = "fake-0.1"
     threshold = 0.5
 
-    def __init__(self, probability=0.9, reasons=("amount equals the whole balance",), error=None):
+    def __init__(self, probability=0.9, reasons=("a new device from another country",), error=None):
         self.probability = probability
         self.reasons = list(reasons)
         self.error = error
@@ -93,7 +84,7 @@ def test_successful_prediction_creates_exactly_one_row(client, db_path):
     assert len(rows) == 1
     tx_id, name, version, prob, verdict, reasons, decision, reviewed, created = rows[0]
     assert (tx_id, name, version, prob, verdict) == (None, "fake", "fake-0.1", 0.9, "FRAUD")
-    assert json.loads(reasons) == ["amount equals the whole balance"]
+    assert json.loads(reasons) == ["a new device from another country"]
     assert decision is None and reviewed is None
     assert created is not None  # filled by the database default
 
@@ -117,17 +108,33 @@ def test_unknown_type_returns_400(client, db_path):
 
 @pytest.mark.parametrize("changes", [
     {"amount": -1},                  # negative
-    {"oldbalanceDest": -0.01},
-    {"amount": "181"},               # number sent as text
+    {"amount_vs_avg": -0.01},
+    {"amount": "2400"},              # number sent as text
     {"amount": None},
     {"amount": True},                # bool must not pass as a number
+    {"amount_vs_avg": True},
     {"step": True},
     {"step": 0},                     # step must be 1 or more
+    {"step": 721},                   # and at most 720
     {"step": 1.5},                   # step must be a whole number
-    {"nameOrig": ""},                # empty text
-    {"nameDest": "   "},
-    {"nameOrig": 123},               # wrong kind of value
+    {"new_device": 2},               # a flag is 0 or 1
+    {"new_device": True},
+    {"new_device": 1.0},
+    {"new_recipient": "1"},
+    {"tx_count_1h": -1},
+    {"tx_count_1h": 2.5},
+    {"failed_logins_24h": None},
+    {"recipient_reports": True},
+    {"sender_account_age_days": -1},
+    {"recipient_account_age_days": 10 ** 9},
+    {"location_change": "mars"},     # not in the list
+    {"location_change": "Foreign"},  # wrong case
+    {"location_change": 5},
+    {"channel": ""},
+    {"channel": None},
+    {"kyc_level": "gold"},
     {"type": "transfer"},            # wrong case
+    {"type": "DEBIT"},               # a PaySim type, not a Shubha-Sim type
     {"type": None},
     {"amount": 10 ** 400},           # integer too big for a float
 ])
@@ -140,9 +147,11 @@ def test_invalid_values_return_400_and_log_nothing(client, db_path, changes):
 
 @pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity"])
 def test_non_finite_numbers_return_400(client, db_path, literal):
-    raw = json.dumps(VALID).replace('"amount": 181.0', f'"amount": {literal}')
-    response = client.post("/score", data=raw, content_type="application/json")
-    assert response.status_code == 400
+    for field, value in (("amount", "2400.0"), ("amount_vs_avg", "3.1")):
+        raw = json.dumps(VALID).replace(f'"{field}": {value}', f'"{field}": {literal}')
+        assert literal in raw  # the replacement really happened
+        response = client.post("/score", data=raw, content_type="application/json")
+        assert response.status_code == 400
     assert count_rows(db_path) == 0
 
 
@@ -209,7 +218,8 @@ def test_deleted_database_returns_500_and_is_not_recreated(client, db_path):
 
 def test_sql_injection_text_is_stored_as_plain_text(client, db_path):
     evil = "x'); DROP TABLE predictions_log; --"
-    assert client.post("/score", json={**VALID, "nameOrig": evil}).status_code == 200
+    assert client.post("/score", json={**VALID, "nameOrig": evil}).status_code == 200  # an extra field is ignored
+    assert client.post("/score", json={**VALID, "channel": evil}).status_code == 400   # and a known field is checked
     assert count_rows(db_path) == 1  # the table still exists
 
 
@@ -229,16 +239,15 @@ def test_unknown_route_and_wrong_method_return_json(client):
 
 
 def test_oversized_body_is_refused_with_json_and_logs_nothing(client, db_path):
-    response = client.post("/score", json={**VALID, "nameOrig": "C" * 50_000})
+    response = client.post("/score", json={**VALID, "note": "C" * 50_000})
     assert response.status_code in (400, 413) and response.is_json
     assert count_rows(db_path) == 0
 
 
-@pytest.mark.parametrize("name", ["nameOrig", "nameDest"])
-def test_overlong_account_names_are_refused(client, db_path, name):
-    response = client.post("/score", json={**VALID, name: "C" * 101})
-    assert response.status_code == 400 and name in response.get_json()["error"]
-    assert client.post("/score", json={**VALID, name: "C" * 100}).status_code == 200
+def test_a_long_text_in_a_checked_field_is_refused_and_extra_fields_are_not_stored(client, db_path):
+    response = client.post("/score", json={**VALID, "channel": "a" * 5000})
+    assert response.status_code == 400 and "channel" in response.get_json()["error"]
+    assert client.post("/score", json={**VALID, "nameOrig": "C" * 5000}).status_code == 200  # ignored, not stored
     assert count_rows(db_path) == 1
 
 
@@ -260,16 +269,18 @@ def store_transaction(db_path, tx=VALID):
     with closing(sqlite3.connect(db_path)) as conn:
         with conn:
             conn.execute("INSERT OR IGNORE INTO transaction_types (type_name) VALUES (?)", (tx["type"],))
-            for name in (tx["nameOrig"], tx["nameDest"]):
+            for name in ("C0000001", "C0000002"):
                 conn.execute("INSERT OR IGNORE INTO accounts (account_name) VALUES (?)", (name,))
+            columns = ", ".join(API_FIELDS[3:])
+            marks = ", ".join("?" * len(API_FIELDS[3:]))
             cursor = conn.execute(
                 "INSERT INTO transactions (step, type_id, amount, sender_id, receiver_id, old_balance_orig, "
-                "new_balance_orig, old_balance_dest, new_balance_dest) VALUES (?, "
+                "new_balance_orig, old_balance_dest, new_balance_dest, " + columns + ") VALUES (?, "
                 "(SELECT type_id FROM transaction_types WHERE type_name = ?), ?, "
-                "(SELECT account_id FROM accounts WHERE account_name = ?), "
-                "(SELECT account_id FROM accounts WHERE account_name = ?), ?, ?, ?, ?)",
-                (tx["step"], tx["type"], tx["amount"], tx["nameOrig"], tx["nameDest"], tx["oldbalanceOrg"],
-                 tx["newbalanceOrig"], tx["oldbalanceDest"], tx["newbalanceDest"]),
+                "(SELECT account_id FROM accounts WHERE account_name = 'C0000001'), "
+                "(SELECT account_id FROM accounts WHERE account_name = 'C0000002'), 1.0, 1.0, 1.0, 1.0, "
+                + marks + ")",
+                (tx["step"], tx["type"], tx["amount"], *[tx[name] for name in API_FIELDS[3:]]),
             )
             return cursor.lastrowid
 
@@ -314,10 +325,12 @@ def test_an_unknown_transaction_id_is_404_and_nothing_is_saved(db_path, client):
     assert count_rows(db_path) == 0
 
 
-@pytest.mark.parametrize("change", [
-    {"amount": 182.0}, {"type": "CASH_OUT"}, {"step": 2}, {"nameDest": "C999"}, {"nameOrig": "C999"},
-    {"oldbalanceOrg": 500.0}, {"newbalanceOrig": 1.0}, {"oldbalanceDest": 1.0}, {"newbalanceDest": 1.0},
-])
+@pytest.mark.parametrize("change", [{"amount": 2401.0}, {"type": "CASH_OUT"}, {"step": 4}] + [
+    {name: (value + 1 if isinstance(value, (int, float)) and not isinstance(value, bool) else value)}
+    for name, value in VALID.items() if name not in ("step", "amount", "type", "location_change", "channel",
+                                                     "kyc_level", "new_device", "new_recipient")
+] + [{"location_change": "same_city"}, {"channel": "ussd"}, {"kyc_level": "verified"}, {"new_device": 0},
+     {"new_recipient": 0}])
 def test_a_request_that_does_not_match_the_stored_transaction_is_400(db_path, client, change):
     transaction_id = store_transaction(db_path)
     response = client.post("/score", json={**VALID, **change, "transaction_id": transaction_id})
@@ -327,9 +340,9 @@ def test_a_request_that_does_not_match_the_stored_transaction_is_400(db_path, cl
 
 
 def test_rounding_noise_in_the_numbers_is_accepted(db_path, client):
-    tx = {**VALID, "amount": 9839.64, "oldbalanceOrg": 170136.0, "newbalanceOrig": 160296.36}
+    tx = {**VALID, "amount": 9839.64, "amount_vs_avg": 3.1234}
     transaction_id = store_transaction(db_path, tx)
-    noisy = {**tx, "amount": 9839.640000001, "transaction_id": transaction_id}
+    noisy = {**tx, "amount": 9839.640000001, "amount_vs_avg": 3.1234000000001, "transaction_id": transaction_id}
     assert client.post("/score", json=noisy).status_code == 200
 
 
@@ -385,20 +398,17 @@ def test_a_transaction_loaded_by_the_real_loader_can_be_linked(tmp_path):
     from shubha.db.load import load_csv
 
     csv = tmp_path / "sample.csv"
+    from tests.sim_helpers import CSV_COLUMNS
     pd.DataFrame([
-        {"step": 1, "type": "PAYMENT", "amount": 9839.64, "nameOrig": "C100", "oldbalanceOrg": 170136.0,
-         "newbalanceOrig": 160296.36, "nameDest": "M200", "oldbalanceDest": 0.0, "newbalanceDest": 0.0,
-         "isFraud": 0, "isFlaggedFraud": 0},
-        {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1305486145", "oldbalanceOrg": 181.0,
-         "newbalanceOrig": 0.0, "nameDest": "C553264065", "oldbalanceDest": 0.0, "newbalanceDest": 0.0,
-         "isFraud": 1, "isFlaggedFraud": 0},
-    ]).to_csv(csv, index=False)
+        sim_row(1, "PAYMENT", 98.4, orig="C0000100", dest="M0000200", features=EVERYDAY),
+        sim_row(3, "TRANSFER", 2400.0, fraud=1, orig="C0000300", dest="C0000400"),
+    ], columns=CSV_COLUMNS).to_csv(csv, index=False)
     db = tmp_path / "loaded.db"
     load_csv(csv, db)
     with closing(sqlite3.connect(db)) as conn:
         loaded_id = conn.execute(
             "SELECT t.transaction_id FROM transactions t JOIN accounts a ON a.account_id = t.sender_id "
-            "WHERE a.account_name = ?", (VALID["nameOrig"],)
+            "WHERE a.account_name = ?", ("C0000300",)
         ).fetchone()[0]
     client = make_client(db)
     assert client.post("/score", json={**VALID, "transaction_id": loaded_id}).status_code == 200

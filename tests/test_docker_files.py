@@ -17,7 +17,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 COMPOSE = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-REAL_DATA = (ROOT / "docker-compose.real-data.yml").read_text(encoding="utf-8")
 DOCKERIGNORE = (ROOT / ".dockerignore").read_text(encoding="utf-8")
 ENV_EXAMPLE = (ROOT / ".env.example").read_text(encoding="utf-8")
 SECRET_NAMES = ("SHUBHA_API_KEY", "SHUBHA_CONSOLE_SECRET", "SHUBHA_CONSOLE_PASSWORD")
@@ -66,7 +65,7 @@ def test_only_the_needed_files_are_copied():
         assert keyword != "ADD", "use COPY, not ADD"
         if keyword == "COPY":
             copied.update(rest.split()[:-1])  # every word but the destination
-    assert copied == {"requirements-runtime.txt", "constraints.txt", "pyproject.toml", "src", "models/nb_v3.json",
+    assert copied == {"requirements-runtime.txt", "constraints.txt", "pyproject.toml", "src", "models/nb_v4.json",
                       "experiments/runs.jsonl"}
 
 
@@ -85,7 +84,7 @@ def test_the_package_is_installed_for_real_not_editable():
 def test_runtime_settings_are_in_the_image_but_no_secret_is():
     env_text = " ".join(rest for keyword, rest in instructions(DOCKERFILE) if keyword == "ENV")
     assert "SHUBHA_RUNS_LOG=/app/experiments/runs.jsonl" in env_text
-    assert "SHUBHA_MODEL=/app/models/nb_v3.json" in env_text
+    assert "SHUBHA_MODEL=/app/models/nb_v4.json" in env_text
     for name in SECRET_NAMES + ("SHUBHA_ALLOW_NO_AUTH", "SHUBHA_CONSOLE_INSECURE_COOKIE"):
         assert name not in DOCKERFILE, f"{name} must not be set in the image"
     assert not re.search(r"(?i)(password|secret|api_key|token)\s*=\s*\S+", DOCKERFILE)
@@ -120,7 +119,7 @@ CONSTRAINTS = (ROOT / "constraints.txt").read_text(encoding="utf-8")
 def test_runtime_requirements_have_only_what_the_app_imports():
     names = set(requirement_names(RUNTIME))
     assert names == {"flask", "numpy", "pandas", "scipy", "gunicorn"}
-    for dev_only in ("pytest", "nbclient", "ipykernel", "matplotlib", "seaborn", "scikit-learn", "statsmodels"):
+    for dev_only in ("pytest", "nbclient", "ipykernel", "matplotlib", "scikit-learn", "statsmodels"):
         assert dev_only not in names
 
 
@@ -197,7 +196,7 @@ def test_secrets_are_required_variables_and_never_literals(name):
 
 
 def test_no_secret_looking_literal_in_any_docker_file():
-    for text in (DOCKERFILE, COMPOSE, REAL_DATA):
+    for text in (DOCKERFILE, COMPOSE):
         for line in code_lines(text):
             assert not re.search(r"(?i)(password|secret|api_key|token)\w*\s*[:=]\s*[\"']?(?!\$\{)[A-Za-z0-9_-]{8,}",
                                  line), line
@@ -206,7 +205,7 @@ def test_no_secret_looking_literal_in_any_docker_file():
 def test_compose_starts_things_in_the_right_order_and_uses_existing_modules():
     assert re.search(r"api:\n\s+condition: service_healthy", COMPOSE)
     assert "condition: service_completed_successfully" in COMPOSE
-    for fragment in ('"shubha.db.load"', "shubha.replay_score", "--allow-remote", "http://api:5000", "nb-v3",
+    for fragment in ('"shubha.db.load"', "shubha.replay_score", "--allow-remote", "http://api:5000", "nb-v4",
                      "shubha.console.wsgi:app", "SHUBHA_CONSOLE_ALLOW_REMOTE_API", "SHUBHA_CONSOLE_INSECURE_COOKIE",
                      "SHUBHA_DEMO", "SHUBHA_RUNS_LOG: /app/experiments/runs.jsonl"):
         assert fragment in COMPOSE, fragment
@@ -237,14 +236,6 @@ def test_build_db_is_not_part_of_a_plain_up():
 def test_the_console_and_scorer_mount_the_database_read_only():
     assert COMPOSE.count("- db:/data:ro") == 2
     assert COMPOSE.count("- db:/data\n") == 2  # build-db and api write
-
-
-def test_real_data_override_mounts_a_read_only_bind_and_turns_the_demo_banner_off():
-    assert "read_only: true" in REAL_DATA and "target: /input" in REAL_DATA and "type: bind" in REAL_DATA
-    assert "create_host_path: false" in REAL_DATA
-    assert 'SHUBHA_DEMO: "0"' in REAL_DATA
-    assert "./data/processed" in REAL_DATA
-    assert not re.search(r"(?i)(password|secret|api_key)", REAL_DATA)
 
 
 # ---------------------------------------------------------------- .env.example and .gitignore
@@ -321,7 +312,7 @@ MUST_BE_EXCLUDED = [
 ]
 MUST_BE_SENT = [
     "src/shubha/__init__.py", "src/shubha/db/schema.sql", "src/shubha/console/templates/base.html",
-    "src/shubha/console/static/console.css", "models/nb_v3.json", "experiments/runs.jsonl", "pyproject.toml",
+    "src/shubha/console/static/console.css", "models/nb_v4.json", "experiments/runs.jsonl", "pyproject.toml",
     "requirements-runtime.txt", "constraints.txt", "Dockerfile", ".env.example",
 ]
 
@@ -347,7 +338,7 @@ def test_dockerignore_has_the_required_entries():
 def test_no_tracked_file_the_image_copies_is_excluded_by_mistake():
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     rules = dockerignore_rules(DOCKERIGNORE)
-    for needed in ("models/nb_v3.json", "experiments/runs.jsonl", "requirements-runtime.txt", "constraints.txt",
+    for needed in ("models/nb_v4.json", "experiments/runs.jsonl", "requirements-runtime.txt", "constraints.txt",
                    "pyproject.toml"):
         if needed in tracked:
             assert not is_ignored(needed, rules)
@@ -394,7 +385,7 @@ def test_compose_config_resolves_and_ports_are_loopback():
     assert console["depends_on"]["scorer"]["condition"] == "service_completed_successfully"
     scorer = config["services"]["scorer"]
     assert scorer["depends_on"]["api"]["condition"] == "service_healthy"
-    assert "--allow-remote" in scorer["command"] and "nb-v3" in scorer["command"]
+    assert "--allow-remote" in scorer["command"] and "nb-v4" in scorer["command"]
     assert config["services"]["api"]["environment"]["SHUBHA_API_KEY"] == GOOD_ENV["SHUBHA_API_KEY"]
 
 
@@ -414,18 +405,6 @@ def test_compose_refuses_an_empty_secret():
     assert result.returncode != 0
 
 
-@pytest.mark.skipif(not HAS_COMPOSE, reason="docker compose is not installed")
-def test_real_data_override_adds_one_read_only_bind_mount_to_build_db_only():
-    result = compose_config(GOOD_ENV, "docker-compose.yml", "docker-compose.real-data.yml")
-    assert result.returncode == 0, result.stderr
-    services = json.loads(result.stdout)["services"]
-    binds = [(name, v) for name, s in services.items() for v in s.get("volumes", []) if v["type"] == "bind"]
-    assert [name for name, _ in binds] == ["build-db"]
-    assert binds[0][1]["target"] == "/input/console_range.csv" and binds[0][1]["read_only"] is True
-    assert "/input/console_range.csv" in services["build-db"]["command"]
-    assert services["console"]["environment"]["SHUBHA_DEMO"] == "0"
-
-
 # ---------------------------------------------------------------- CI
 
 WORKFLOW = (ROOT / ".github" / "workflows" / "python-app.yml").read_text(encoding="utf-8")
@@ -440,14 +419,6 @@ def test_ci_has_a_docker_job_that_builds_starts_checks_and_cleans_up():
     # the secrets are made on the runner, never written into the workflow
     assert not re.search(r"SHUBHA_(API_KEY|CONSOLE_SECRET|CONSOLE_PASSWORD)=[A-Za-z0-9]{8,}", job)
     assert job.index("docker compose build") < job.index("build-db") < job.index("up --wait") < job.index("down -v")
-
-
-def test_real_data_override_mounts_one_file_never_a_folder():
-    """The folder data/processed also holds the held-out test set; only console_range.csv may be visible."""
-    text = "\n".join(code_lines(REAL_DATA))
-    assert "target: /input/console_range.csv" in text
-    assert "target: /input\n" not in text + "\n"
-    assert "SHUBHA_INPUT_FILE" in text and "SHUBHA_INPUT_DIR" not in text
 
 
 # ---------------------------------------------------------------- the optional "live" profile (scorer-live)
@@ -477,11 +448,11 @@ def test_scorer_live_is_a_separate_service_in_the_live_profile_only():
         assert "live" not in service_block(other).replace("scorer-live", ""), other
 
 
-def test_scorer_live_replays_slowly_over_steps_101_to_250_through_the_same_tool():
+def test_scorer_live_replays_slowly_over_steps_101_to_240_through_the_same_tool():
     block = service_block("scorer-live")
-    for fragment in ("shubha.replay_score", "--allow-remote", "http://api:5000", "nb-v3", "/data/shubha.db"):
+    for fragment in ("shubha.replay_score", "--allow-remote", "http://api:5000", "nb-v4", "/data/shubha.db"):
         assert fragment in block, fragment
-    assert re.search(r"- --steps\n\s+- 101-250\n", block) and re.search(r'- --pace\n\s+- "0\.2"\n', block)
+    assert re.search(r"- --steps\n\s+- 101-240\n", block) and re.search(r'- --pace\n\s+- "0\.2"\n', block)
 
 
 def test_scorer_live_takes_everything_else_from_scorer_so_it_has_the_same_read_only_rules():
@@ -504,7 +475,7 @@ def test_without_the_live_profile_the_stack_has_exactly_the_three_services_and_n
     result = compose_profiles(GOOD_ENV)
     assert result.returncode == 0, result.stderr
     assert set(json.loads(result.stdout)["services"]) == {"api", "scorer", "console"}
-    assert "--pace" not in result.stdout and "101-250" not in result.stdout and "scorer-live" not in result.stdout
+    assert "--pace" not in result.stdout and "101-240" not in result.stdout and "scorer-live" not in result.stdout
     setup = compose_profiles(GOOD_ENV, "setup")
     assert set(json.loads(setup.stdout)["services"]) == {"build-db", "api", "scorer", "console"}
 
@@ -518,8 +489,8 @@ def test_the_live_profile_adds_one_read_only_scorer_and_changes_nothing_else():
         assert live["services"][name] == plain["services"][name], name
     scorer, fast = live["services"]["scorer"], live["services"]["scorer-live"]
     assert fast["command"][:-4] == scorer["command"][:-2]
-    assert fast["command"][-4:] == ["--steps", "101-250", "--pace", "0.2"]
-    assert fast["command"][fast["command"].index("--steps") + 1] == "101-250"
+    assert fast["command"][-4:] == ["--steps", "101-240", "--pace", "0.2"]
+    assert fast["command"][fast["command"].index("--steps") + 1] == "101-240"
     assert fast["command"][fast["command"].index("--pace") + 1] == "0.2"
     assert [v["read_only"] for v in fast["volumes"]] == [True] and fast["volumes"][0]["target"] == "/data"
     assert fast["depends_on"]["api"]["condition"] == "service_healthy"
@@ -533,3 +504,10 @@ def test_the_live_profile_still_needs_the_three_secrets():
     for missing in SECRET_NAMES:
         env = {k: v for k, v in GOOD_ENV.items() if k != missing}
         assert compose_profiles(env, "live").returncode != 0, missing
+
+
+def test_docker_files_mention_no_other_data_set_and_the_live_scorer_stays_in_the_console_range():
+    for text in (DOCKERFILE, COMPOSE, DOCKERIGNORE, ENV_EXAMPLE):
+        for word in ("paysim", "ieee", "real data", "nb_v3", "nb-v3"):
+            assert word not in text.lower(), word
+    assert not re.search(r"\b2[4-9][1-9]\b|\b25\d\b", ENV_EXAMPLE.split("SHUBHA_REPLAY_STEPS")[1].split("\n")[0])

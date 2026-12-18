@@ -3,9 +3,9 @@
 import sqlite3
 from pathlib import Path
 
-# docs/data_split.md: steps 1-250 are the console / replay range; 251-743 is held out for the final evaluation
-CONSOLE_LAST_STEP = 250
-LAST_STEP = 743
+# docs/data_split.md: steps 1-240 are the console / replay range; 241-720 is held out for the final evaluation
+CONSOLE_LAST_STEP = 240
+LAST_STEP = 720
 
 QUERY = """
 SELECT t.transaction_id, t.step, tt.type_name, t.amount,
@@ -31,16 +31,3 @@ def replay(db_path, start_step: int = 1, end_step: int = CONSOLE_LAST_STEP):
             yield dict(row)
     finally:
         conn.close()
-
-
-def replay_by_step(db_path, start_step: int = 1, end_step: int = CONSOLE_LAST_STEP):
-    """Yield (step, [transactions of that hour]) so a console can refresh once per simulated hour."""
-    current, batch = None, []
-    for tx in replay(db_path, start_step, end_step):
-        if current is not None and tx["step"] != current:
-            yield current, batch
-            batch = []
-        current = tx["step"]
-        batch.append(tx)
-    if batch:
-        yield current, batch

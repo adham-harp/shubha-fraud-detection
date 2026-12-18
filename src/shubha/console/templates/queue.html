@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_signs.html" import signs %}
 {% block title %}Alerts - Shubha console{% endblock %}
 {% block body %}
 <h1>Alert queue</h1>
@@ -8,7 +9,7 @@
 <p class="live-line" id="live-line" role="status" aria-live="polite" data-live-mode="empty" data-live-version=""><span class="live-note" id="live-note" hidden></span></p>
 {% else %}
 <p class="note">Model version {{ version }}. {{ total }} open alert{{ '' if total == 1 else 's' }}, {{ 'newest first' if newest else 'highest risk first' }}{% if total > limit %} (showing the first {{ limit }}){% endif %}.
-The probability is inflated because the model was trained on a sample with 6.2% fraud, and PaySim is synthetic.</p>
+The probability is only a ranking aid: the model was trained on a data set with about 39% fraud, and Shubha-Sim is synthetic.</p>
 <p class="live-line" id="live-line" role="status" aria-live="polite" data-live-version="{{ version }}"><a class="pill" id="live-pill" href="{{ url_for('queue', version=version) }}" hidden></a><span class="live-note" id="live-note" hidden></span></p>
 <div class="sortbar" role="group" aria-label="Order of the alerts">
   {% if newest %}<a href="{{ url_for('queue', version=version) }}">Highest risk first</a><span class="on" aria-current="true">Newest first</span>
@@ -21,10 +22,10 @@ The probability is inflated because the model was trained on a sample with 6.2% 
   {% set pwidth = '{:.1f}'.format([[a.probability * 100, 100] | min, 0] | max) %}<svg class="pbar" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label="Fraud probability: {{ pwidth }}%"><rect width="100" height="4" class="ptrack"/><rect width="{{ pwidth }}" height="4" class="pfill"/></svg>
   <div class="facts">
     <div class="meta"><span>Alert</span> #{{ a.prediction_id }}, transaction {{ a.transaction_id }}, step {{ a.step }}</div>
-    <div class="party from"><span>Sender</span> {{ a.sender }}: {{ '{:,.2f}'.format(a.old_sender) }} to {{ '{:,.2f}'.format(a.new_sender) }}</div>
-    <div class="party to"><span>Receiver</span> {{ a.receiver }}: {{ '{:,.2f}'.format(a.old_receiver) }} to {{ '{:,.2f}'.format(a.new_receiver) }}</div>
+    <div class="party from"><span>Sender</span> {{ a.sender }}</div>
+    <div class="party to"><span>Receiver</span> {{ a.receiver }}</div>
   </div>
-  {% if a.old_sender > 0 %}{% set left = '{:.1f}'.format([[a.new_sender / a.old_sender * 100, 100] | min, 0] | max) %}<svg class="drain-bar" viewBox="0 0 100 3" preserveAspectRatio="none" role="img" aria-label="Sender balance left after the transaction: {{ left }}%"><rect width="100" height="3" class="track"/><rect width="{{ left }}" height="3" class="left"/></svg>{% endif %}
+  {{ signs(a.signs, true) }}
   {% for kind, items in a.reason_groups %}<ul class="reasons {{ kind }}">{% for reason in items %}<li>{{ reason }}</li>{% endfor %}</ul>{% endfor %}
   <div class="card-actions">
     <form class="inline" method="post" action="{{ url_for('decide', prediction_id=a.prediction_id) }}">

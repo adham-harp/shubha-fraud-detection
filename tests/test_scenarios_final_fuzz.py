@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from shubha.console import try_ai
 from shubha.console.queries import VERSION_PATTERN
 from tests.test_scenarios_final_helpers import (  # noqa: F401
     KEY,
@@ -73,7 +74,7 @@ def test_every_get_route_survives_every_hostile_value_in_every_parameter(viewer,
 RAW_QUERIES = ["%", "%zz", "%ff%fe", "%c0%af", "version=%", "version=%00", "t=%ff", "t=1&t=%ff",
                "version=&t=", "&&&&", "=", "=&=", "version[]=a", "version=a;version=b", "t=0.5#frag",
                "version=" + "%41" * 5000, "a=" + "b&a=" * 300, "t=0." + "0" * 5000,
-               "example=normal%00", "example=%6eormal", "version=nb-v3%0d%0aX-Evil: 1"]
+               "example=normal%00", "example=%6eormal", "version=nb-v4%0d%0aX-Evil: 1"]
 
 
 @pytest.mark.parametrize("route", ["/queue", "/dashboard", "/review", "/try", "/statistics"])
@@ -90,7 +91,7 @@ def test_raw_malformed_query_strings_never_break_a_page(viewer, route):
 def test_many_duplicate_parameters_are_a_400_or_ignored(viewer):
     day = viewer
     for route in ("/queue", "/dashboard", "/review"):
-        response = day.client.get(route + "?version=nb-v3&version=nb-v3&t=0.5&t=0.5")
+        response = day.client.get(route + "?version=nb-v4&version=nb-v4&t=0.5&t=0.5")
         assert response.status_code in (200, 400)
     assert day.client.get("/try?example=normal&example=normal").status_code == 400
 
@@ -179,8 +180,8 @@ def test_login_cannot_be_bypassed_by_json_or_headers(day):
 
 # ------------------------------------------------------------------ POST /try
 
-TRY_FIELDS = ("type", "amount", "sender_before", "receiver_before")
-GOOD_TRY = {"type": "TRANSFER", "amount": "100", "sender_before": "500", "receiver_before": "0"}
+GOOD_TRY = dict(try_ai.EXAMPLES["takeover"], amount="100")
+TRY_FIELDS = tuple(try_ai.FIELDS)
 
 
 def try_post(day, **fields):
@@ -214,7 +215,7 @@ def test_try_form_field_missing_or_duplicated_is_refused_and_logs_nothing(day, f
 
 
 def test_try_form_with_extra_unknown_fields_ignores_them(day):
-    response = try_post(day, extra="<script>", sender_after="0", transaction_id="1", nameOrig="X")
+    response = try_post(day, extra="<script>", extra_number="0", transaction_id="1", nameOrig="X")
     assert response.status_code == 302
     last = day.predictions()[-1]
     assert last[1] is None            # a transaction_id typed into the form is never forwarded
@@ -326,7 +327,7 @@ def test_decision_ids_that_do_not_name_an_open_alert_are_404_and_change_nothing(
 def test_decision_for_a_wrong_version_is_404(day):
     first = alert_ids(text(day.client, "/queue"))[0]
     before = day.predictions()
-    for version in ("nb-v2", "nb-v3.", "NB-V3", "x" * 100):
+    for version in ("nb-v2", "nb-v4.", "NB-V3", "x" * 100):
         assert decision_post(day, first, version=version).status_code == 404
     assert day.predictions() == before
 

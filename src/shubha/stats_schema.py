@@ -9,28 +9,26 @@ p-values): never a row, an account name or a transaction id.
 """
 import math
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_LIST_ITEMS = 100
 MAX_TEXT = 300
 
 _CORRELATION = {"method": "str", "r": "num", "n": "int", "lower": "num", "upper": "num", "p_value": "num",
                 "ci_method": "str", "confidence": "num"}
-_FIT = {"n": "int", "params": {"a": "num", "loc": "num", "scale": "num"}, "ks_d": "num", "ks_p": "num",
-        "log_likelihood": "num", "aic": "num"}
 _TERM = {"name": "str", "coef": "num", "se": "num", "z": "num", "p_value": "num", "odds_ratio": "num",
          "or_lower": "num", "or_upper": "num"}
 _LOGISTIC = {"status": "str", "n": "int", "events": "int", "converged": "bool", "iterations": "int",
              "terms": [_TERM], "log_likelihood": "num", "null_log_likelihood": "num", "mcfadden_r2": "num",
              "aic": "num", "warnings": ["str"]}
-_GROUP = {"mean": "num", "sd": "num", "median": "num", "median_amount": "num"}
+_GROUP = {"mean": "num", "sd": "num", "median": "num", "median_ratio": "num"}
 
 SCHEMA = {
     "schema_version": "int",
     "meta": {"input_file": "str", "rows": "int", "sha256": "str", "date": "str", "git_commit": "str",
              "python": "str", "packages": {"numpy": "str", "pandas": "str", "scipy": "str", "statsmodels": "str"}},
-    "groups": {"rows": "int", "zero_amount_rows": "int", "zero_amount_fraud": "int", "analysed_rows": "int",
-               "fraud_n": "int", "legit_n": "int", "fraud_rate": "num", "fraud": _GROUP, "legit": _GROUP},
-    "fits": {"fraud": {"norm": _FIT, "skewnorm": _FIT}, "legit": {"norm": _FIT, "skewnorm": _FIT}},
+    # log10(amount_vs_avg) of the two classes; median_ratio is the median of amount_vs_avg itself
+    "groups": {"rows": "int", "analysed_rows": "int", "fraud_n": "int", "legit_n": "int", "fraud_rate": "num",
+               "fraud": _GROUP, "legit": _GROUP},
     "intervals": {"confidence": "num",
                   "wilson": [{"type": "str", "n": "int", "fraud": "int", "rate": "num", "lower": "num",
                               "upper": "num"}]},
@@ -38,7 +36,6 @@ SCHEMA = {
         "confidence": "num",
         "welch": {"t": "num", "df": "num", "p_value": "num", "diff": "num", "se": "num", "lower": "num",
                   "upper": "num", "ratio": "num", "ratio_lower": "num", "ratio_upper": "num"},
-        "student": {"t": "num", "df": "num", "p_value": "num"},
         "sd_ratio": "num",
         "mann_whitney": {"u": "num", "p_value": "num"},
         "effect_sizes": {"cohens_d": "num", "cles": "num", "rank_biserial": "num"}},
@@ -46,20 +43,14 @@ SCHEMA = {
         "chi_square": {"statistic": "num", "df": "int", "p_value": "num", "n": "int", "min_expected": "num",
                        "cells_below_five": "int"},
         "cramers_v": "num",
-        "table": [{"type": "str", "legit": "int", "fraud": "int"}]},
+        "table": [{"type": "str", "legit": "int", "fraud": "int"}],
+        "others": [{"name": "str", "statistic": "num", "df": "int", "p_value": "num", "cramers_v": "num",
+                    "n": "int"}]},
     "correlation": {"rows": "int", "fraud": "int", "point_biserial": _CORRELATION, "spearman": _CORRELATION},
-    "regression": {
-        "confidence": "num",
-        "population": {"rows_other_types": "int", "rows_dropped_non_finite": "int",
-                       "rows_dropped_nonpositive_amount": "int", "n": "int", "fraud": "int", "legit": "int"},
-        "emptied_table": {"emptied_fraud": "int", "emptied_legit": "int", "not_emptied_fraud": "int",
-                          "not_emptied_legit": "int"},
-        "ml": _LOGISTIC, "penalised": _LOGISTIC, "within_emptied": _LOGISTIC,
-        "vif": {"log10_amount": "num", "account_emptied": "num"},
-        "linearity": {"slope": "num", "intercept": "num", "r_squared": "num", "max_abs_gap": "num",
-                      "bins": [{"lower_edge": "num", "upper_edge": "num", "n": "int", "events": "int",
-                                "mean_x": "num", "log_odds": "num", "line_log_odds": "num"}]},
-        "notes": ["str"]},
+    "regression": {"confidence": "num", "fit": _LOGISTIC, "vif": [{"name": "str", "vif": "num"}],
+                   "notes": ["str"]},
+    # fraud rate of the training sample by group, for the Dashboard charts
+    "rates": [{"variable": "str", "value": "str", "n": "int", "fraud": "int", "rate": "num"}],
 }
 
 

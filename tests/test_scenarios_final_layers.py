@@ -1,6 +1,6 @@
 """Scenarios 2 and 8: the layer rules (console never imports the model, the API or the analysis libraries, no
 console file reads labels, no inline script or style, CSP everywhere) and the held-out safety (no code path scores
-steps 251-743; replay_score refuses a database that has them). Everything lives in tmp_path."""
+steps 241-720; replay_score refuses a database that has them). Everything lives in tmp_path."""
 import ast
 import io
 import os
@@ -16,6 +16,7 @@ import pytest
 from shubha import replay_score
 from shubha.console import queries
 from shubha.db.load import load_csv
+from tests.sim_helpers import CSV_COLUMNS, sim_body, sim_row
 from tests.test_scenarios_final_helpers import (  # noqa: F401
     CONSOLE_SRC,
     KEY,
@@ -69,14 +70,13 @@ client = wsgi.app.test_client()
 client.get("/login")
 client.post("/login", data={"password": "wrong password"})
 client.post("/login", data={"password": os.environ["SHUBHA_CONSOLE_PASSWORD"]})
-for path in ("/queue", "/dashboard", "/dashboard?i=3&slice=test", "/statistics", "/try", "/try?example=emptying",
-             "/queue?version=nb-v3", "/nope"):
+for path in ("/queue", "/dashboard", "/dashboard?i=3&slice=test", "/statistics", "/try", "/try?example=takeover",
+             "/queue?version=nb-v4", "/nope"):
     client.get(path)
 page = client.get("/try").get_data(as_text=True)
 token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
-client.post("/try", data={"csrf_token": token, "type": "TRANSFER", "amount": "5", "sender_before": "5",
-                          "receiver_before": "0"})
-client.post("/queue/1/decision", data={"csrf_token": token, "decision": "fraud", "version": "nb-v3"})
+client.post("/try", data={"csrf_token": token, "type": "TRANSFER", "amount": "5", "hour": "3"})
+client.post("/queue/1/decision", data={"csrf_token": token, "decision": "fraud", "version": "nb-v4"})
 client.post("/logout", data={"csrf_token": token})
 names = ("shubha.ai", "shubha.web", "scipy", "pandas", "statsmodels", "numpy", "sklearn", "shubha.stats",
          "shubha.stats_report", "shubha.demo_data", "shubha.db.load")
@@ -214,8 +214,8 @@ def test_only_the_alerts_page_loads_a_script_and_each_loads_only_its_own_local_f
         assert scripts == expected, path
 
 
-@pytest.mark.parametrize("path", [*PAGES, "/dashboard?i=3&slice=test", "/try?example=normal", "/try?example=emptying",
-                                  "/queue?version=nb-v3", "/dashboard?version=nb-v3"])
+@pytest.mark.parametrize("path", [*PAGES, "/dashboard?i=3&slice=test", "/try?example=normal", "/try?example=takeover",
+                                  "/queue?version=nb-v4", "/dashboard?version=nb-v4"])
 def test_rendered_pages_have_no_inline_style_handler_or_external_url(viewer, path):
     day = viewer
     html = strip_allowed(text(day.client, path))
@@ -293,7 +293,7 @@ def test_csp_on_the_login_page_and_a_wrong_password_401(viewer):
 
 @pytest.mark.parametrize("path", ["/queue?version=bad%20version", "/queue?version=" + "a" * 101,
                                   "/try?example=nothing",
-                                  "/try?example=normal&example=emptying"])
+                                  "/try?example=normal&example=takeover"])
 def test_csp_on_bad_requests_400(viewer, path):
     day = viewer
     response = day.client.get(path)
@@ -378,8 +378,8 @@ def int_constants(path):
 
 
 def test_only_the_final_evaluation_and_the_replay_constant_mention_the_held_out_steps():
-    users = sorted(p.relative_to(SRC).as_posix() for p in python_files() if int_constants(p) & {251, 743})
-    assert users == ["ai/final_eval.py", "replay.py"]
+    users = sorted(p.relative_to(SRC).as_posix() for p in python_files() if int_constants(p) & {241})
+    assert users == ["ai/final_eval.py", "sim/prepare.py"]  # the replay constant stops at 240
 
 
 def test_only_final_eval_calls_the_step_range_evaluation():
@@ -396,8 +396,8 @@ def test_only_final_eval_calls_the_step_range_evaluation():
 
 def test_the_test_set_file_name_appears_only_in_the_documented_tools():
     users = {p.relative_to(SRC).as_posix() for p in python_files() if "test_natural" in p.read_text(encoding="utf-8")}
-    assert users <= {"ai/error_analysis.py", "ai/final_eval.py", "console_range.py", "demo_data.py", "sampling.py",
-                     "stats_report.py", "replay.py"}
+    assert users <= {"ai/error_analysis.py", "ai/final_eval.py", "console_range.py", "demo_data.py",
+                     "stats_report.py", "replay.py", "sim/prepare.py"}
     assert {"ai/final_eval.py", "console_range.py"} <= users
 
 
@@ -419,19 +419,17 @@ def test_the_offline_tools_refuse_the_test_set_by_name():
         assert parts in (SRC / name).read_text(encoding="utf-8")
 
 
-def test_the_replay_range_constant_is_250():
+def test_the_replay_range_constant_is_240():
     from shubha import replay
-    assert replay.CONSOLE_LAST_STEP == 250 and replay.LAST_STEP == 743
-    assert replay_score.CONSOLE_LAST_STEP == 250 and replay_score.CONSOLE_FIRST_STEP == 1
+    assert replay.CONSOLE_LAST_STEP == 240 and replay.LAST_STEP == 720
+    assert replay_score.CONSOLE_LAST_STEP == 240 and replay_score.CONSOLE_FIRST_STEP == 1
 
 
 # ------------------------------------------------------------------ 8. replay_score refuses held-out data (dynamic)
 
 def csv_with_steps(path, steps):
-    rows = [{"step": s, "type": "TRANSFER", "amount": 1000.0, "nameOrig": f"C{n}", "oldbalanceOrg": 1000.0,
-             "newbalanceOrig": 0.0, "nameDest": f"D{n}", "oldbalanceDest": 0.0, "newbalanceDest": 0.0, "isFraud": 1,
-             "isFlaggedFraud": 0} for n, s in enumerate(steps)]
-    pd.DataFrame(rows).to_csv(path, index=False)
+    rows = [sim_row(s, "TRANSFER", 1000.0, fraud=1, orig=f"C{n:07d}", dest=f"D{n:07d}") for n, s in enumerate(steps)]
+    pd.DataFrame(rows, columns=CSV_COLUMNS).to_csv(path, index=False)
     return path
 
 
@@ -452,8 +450,8 @@ def run_main(monkeypatch, argv):
     return code, out.getvalue(), err.getvalue()
 
 
-@pytest.mark.parametrize("steps", [[1, 251], [250, 251], [743], [251, 252, 700], [0, 5], [1, 2, 3, 1000]])
-def test_replay_score_refuses_a_database_with_a_step_outside_1_to_250_and_sends_nothing(tmp_path, monkeypatch, steps):
+@pytest.mark.parametrize("steps", [[1, 241], [240, 241], [720], [241, 242, 700], [0, 5], [1, 2, 3, 1000]])
+def test_replay_score_refuses_a_database_with_a_step_outside_1_to_240_and_sends_nothing(tmp_path, monkeypatch, steps):
     db = tmp_path / "held.db"
     load_csv(csv_with_steps(tmp_path / "x.csv", steps), db)
     with Served(real_api(db)) as api:
@@ -464,7 +462,7 @@ def test_replay_score_refuses_a_database_with_a_step_outside_1_to_250_and_sends_
     assert KEY not in out + err
 
 
-@pytest.mark.parametrize("steps", ["251", "1-251", "250-251", "251-743", "0", "0-5", "5-1", "1-",
+@pytest.mark.parametrize("steps", ["241", "1-241", "240-241", "241-720", "0", "0-5", "5-1", "1-",
     "-5", "1 -2", "\u0663",
                                    "1-24-30", "", " ", "1.5", "+3", "1e2", "0x10", "9999", "１２"])
 def test_replay_score_refuses_a_bad_steps_argument_with_exit_2(tmp_path, monkeypatch, steps):
@@ -476,21 +474,20 @@ def test_replay_score_refuses_a_bad_steps_argument_with_exit_2(tmp_path, monkeyp
     assert sql(db, "SELECT COUNT(*) FROM predictions_log") == [(0,)]
 
 
-@pytest.mark.parametrize("first,last", [(1, 250), (1, 1), (250, 250), (24, 24), (100, 200)])
-def test_replay_score_accepts_every_step_range_inside_1_to_250(first, last):
+@pytest.mark.parametrize("first,last", [(1, 240), (1, 1), (240, 240), (24, 24), (100, 200)])
+def test_replay_score_accepts_every_step_range_inside_1_to_240(first, last):
     assert replay_score.parse_steps(f"{first}-{last}") == (first, last)
 
 
 def test_score_one_refuses_to_send_a_held_out_row_even_if_the_database_check_were_skipped():
-    body = {"step": 251, "type": "TRANSFER", "amount": 1.0, "nameOrig": "a", "oldbalanceOrg": 1.0,
-            "newbalanceOrig": 0.0, "nameDest": "b", "oldbalanceDest": 0.0, "newbalanceDest": 0.0, "transaction_id": 1}
+    body = {**sim_body(step=241, amount=1.0), "transaction_id": 1}
     opener = CountingOpener()
     with pytest.raises(replay_score.StopRun):
         replay_score.score_one(opener, "http://127.0.0.1:1", KEY, body, VERSION)
     assert opener.calls == 0
 
 
-@pytest.mark.parametrize("step", [0, -1, 251, 743, 10**6])
+@pytest.mark.parametrize("step", [0, -1, 241, 720, 10**6])
 def test_score_one_refuses_every_step_outside_the_range(step):
     opener = CountingOpener()
     body = {"step": step, "transaction_id": 1}
@@ -531,4 +528,4 @@ def test_the_demo_data_never_contains_a_held_out_step_for_any_seed():
     from shubha import demo_data
     for seed in (0, 1, 7, 99):
         frame = demo_data.generate(1000, seed)
-        assert frame["step"].min() >= 1 and frame["step"].max() <= 250
+        assert frame["step"].min() >= 1 and frame["step"].max() <= 240

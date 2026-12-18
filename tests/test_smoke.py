@@ -13,22 +13,19 @@ from werkzeug.serving import make_server
 from shubha.db.load import load_csv
 from shubha.web import smoke
 from shubha.web.settings import app_from_env
+from tests.sim_helpers import CSV_COLUMNS, EVERYDAY, sim_row
 
 KEY = "smoke-key-0123456789"
-MODEL = Path(__file__).resolve().parents[1] / "models" / "nb_v3.json"
+MODEL = Path(__file__).resolve().parents[1] / "models" / "nb_v4.json"
 
 
 @pytest.fixture
 def loaded_db(tmp_path):
     csv = tmp_path / "sample.csv"
     pd.DataFrame([
-        {"step": 1, "type": "PAYMENT", "amount": 9839.64, "nameOrig": "C100", "oldbalanceOrg": 170136.0,
-         "newbalanceOrig": 160296.36, "nameDest": "M200", "oldbalanceDest": 0.0, "newbalanceDest": 0.0,
-         "isFraud": 0, "isFlaggedFraud": 0},
-        {"step": 2, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C300", "oldbalanceOrg": 181.0,
-         "newbalanceOrig": 0.0, "nameDest": "C400", "oldbalanceDest": 0.0, "newbalanceDest": 0.0,
-         "isFraud": 1, "isFlaggedFraud": 0},
-    ]).to_csv(csv, index=False)
+        sim_row(1, "PAYMENT", 98.4, orig="C0000100", dest="M0000200", features=EVERYDAY),
+        sim_row(2, "TRANSFER", 2400.0, fraud=1, orig="C0000300", dest="C0000400"),
+    ], columns=CSV_COLUMNS).to_csv(csv, index=False)
     db = tmp_path / "smoke.db"
     load_csv(csv, db)
     return db
@@ -97,7 +94,7 @@ def test_scenarios_fail_against_an_api_without_auth(loaded_db):
     from shubha.web.scorer import ScoringModel
 
     classifier = NaiveBayes.load(MODEL)
-    model = ScoringModel(classifier, classifier.threshold)  # 0.9, saved inside nb_v3.json
+    model = ScoringModel(classifier, classifier.threshold)  # 0.9, saved inside nb_v4.json
     httpd = _serve(create_app(loaded_db, model))  # no api_key: the 401 scenarios must FAIL
     try:
         results = dict((name, passed) for name, passed, _ in smoke.run_scenarios(

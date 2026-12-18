@@ -57,7 +57,7 @@ def test_the_demo_banner_is_the_first_thing_in_the_body_and_appears_once(client,
     html = html_of(client, path)
     body_end = html.index(">", html.index("<body")) + 1
     assert html[body_end:].lstrip().startswith('<div class="demo-banner"')
-    assert html.count("DEMO DATA - not PaySim") == 1
+    assert html.count("DEMO DATA - invented rows") == 1
 
 
 @pytest.mark.parametrize("path", PAGES)

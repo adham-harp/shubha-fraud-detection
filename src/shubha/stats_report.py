@@ -1,18 +1,19 @@
-"""Compute every number of the Statistics page (FR11) from one CSV and save it as statistics.json.
+"""Compute every number of the Statistics page (FR11) and of the Dashboard charts from the TRAINING sample of
+Shubha-Sim and save them as statistics.json.
 
-    python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json
-    python -m shubha.stats_report --input data/processed/clean.csv --out src/shubha/console/data/statistics.json --check
+    python -m shubha.stats_report --input data/processed/sim/train_sample.csv
+        --out src/shubha/console/data/statistics.json
+    python -m shubha.stats_report --input data/processed/sim/train_sample.csv
+    --out src/shubha/console/data/statistics.json --check
 
-The file holds only aggregates (counts, estimates, intervals, p-values) and a `meta` block (input file name, row
-count, sha256 of the input, date, git commit, versions). The console page reads this file and nothing else; it
-never imports this module. `--markdown PATH` also writes the same numbers as tables for docs/statistics_tables.md.
-`--check` recomputes everything and fails (exit 1) when a stored number differs.
+The file holds only aggregates (counts, estimates, intervals, p-values, fraud rates by group) and a `meta` block (input
+file name, row count, sha256 of the input, date, git commit, versions). The console pages read this file and nothing
+else; they never import this module. `--markdown PATH` also writes the same numbers as tables for
+docs/statistics_tables.md. `--check` recomputes everything and fails (exit 1) when a stored number differs.
 
-The input must be the cleaned full data (clean.csv), never train_sample.csv (fraud is over-sampled to 6.2%) or a part
-of the test set. Writing to the shipped file src/shubha/console/data/statistics.json needs exactly 6,362,620 rows
-(the size of PaySim; --allow-small lifts this and the 1,000,000-row minimum, for test runs only),
-so numbers from a small or synthetic CSV can never end up in the shipped file.
-The CSV is read with only the five needed columns and compact types (clean.csv has 6.36 million rows).
+The input must be the training sample (train_sample.csv), never the test set, the console range or the held-out range
+(data_split.md): they are refused by name. Writing to the shipped file needs at least 400,000 rows (--allow-small
+lifts this, for test runs only), so numbers from a small or invented CSV can never end up in the shipped file.
 """
 import argparse
 import hashlib
@@ -44,15 +45,21 @@ from shubha.stats_schema import (
 )
 
 CONFIDENCE = 0.95
-MIN_ROWS_FOR_SHIPPED_FILE = 1_000_000
-PAYSIM_ROWS = 6_362_620   # the cleaned PaySim file; the shipped file is only ever made from exactly this many rows
+MIN_ROWS_FOR_SHIPPED_FILE = 400_000
 SHIPPED_JSON = Path(__file__).resolve().parent / "console" / "data" / "statistics.json"
-COLUMNS = ["type", "amount", "oldbalanceOrg", "newbalanceOrig", "isFraud"]
-DTYPES = {"type": "category", "amount": "float64", "oldbalanceOrg": "float64", "newbalanceOrig": "float64",
-          "isFraud": "int8"}
-REFUSED_INPUT_NAMES = ("train_sample.csv", "test_natural.csv", "console_range.csv")
+COLUMNS = ["step", "type", "isFraud", "amount_vs_avg", "new_device", "location_change", "new_recipient",
+           "recipient_reports", "failed_logins_24h", "tx_count_1h"]
+DTYPES = {"step": "int32", "type": "category", "isFraud": "int8", "amount_vs_avg": "float64", "new_device": "int8",
+          "location_change": "category", "new_recipient": "int8", "recipient_reports": "int32",
+          "failed_logins_24h": "int32", "tx_count_1h": "int32"}
+REFUSED_INPUT_NAMES = ("test_natural.csv", "held_out.csv", "console_range.csv", "clean.csv")
 VOLATILE_META = ("date", "git_commit", "python", "packages")  # not compared by --check
 DEFAULT_TOLERANCE = 1e-6
+HOUR_BANDS = (("night (00-05)", 0, 5), ("morning (06-11)", 6, 11), ("afternoon (12-17)", 12, 17),
+              ("evening (18-23)", 18, 23))
+# the regression terms: name -> how it is built from the table
+TERMS = ("new_device", "new_recipient", "recipient_reports_1plus", "failed_logins_1plus",
+         "log2_amount_vs_avg", "tx_count_1h_2plus")
 
 
 class ReportError(Exception):
@@ -60,17 +67,18 @@ class ReportError(Exception):
 
 
 def read_input(path) -> pd.DataFrame:
-    """Read the five needed columns of the PaySim CSV with compact types."""
+    """Read the needed columns of the Shubha-Sim training CSV with compact types."""
     path = Path(path)
     if path.name.lower() in REFUSED_INPUT_NAMES:
-        raise ReportError(f"{path.name} is a sample or a part of the test set; use the full cleaned data (clean.csv)")
+        raise ReportError(f"{path.name} is part of the test data or the cleaned full file; "
+                          "use the training sample (train_sample.csv)")
     if not path.is_file():
         raise ReportError("The input file does not exist")
     try:
         return pd.read_csv(path, usecols=COLUMNS, dtype=DTYPES)
     except (ValueError, pd.errors.ParserError, UnicodeDecodeError):
-        raise ReportError("The input file is not a PaySim CSV with the columns "
-                          + ", ".join(COLUMNS) + " (and 0/1 labels)") from None
+        raise ReportError("The input file is not a Shubha-Sim CSV with the columns "
+                          + ", ".join(COLUMNS)) from None
 
 
 def file_sha256(path) -> str:
@@ -110,55 +118,93 @@ def build_meta(path, rows: int) -> dict:
 
 
 def _check_frame(df: pd.DataFrame) -> None:
-    """Raise ReportError unless the table has the columns, finite money values and 0/1 labels."""
+    """Raise ReportError unless the table has the columns, finite numbers and 0/1 labels."""
     missing = [c for c in COLUMNS if c not in df.columns]
     if missing:
         raise ReportError("The table is missing columns: " + ", ".join(missing))
     if len(df) == 0:
         raise ReportError("The input has no rows")
-    for column in ("amount", "oldbalanceOrg", "newbalanceOrig"):
-        if not np.all(np.isfinite(df[column].to_numpy(dtype=float))):
-            raise ReportError(f"Column {column} has NaN or infinity; use the cleaned data (clean.csv)")
-    if not df["isFraud"].isin([0, 1]).all():
-        raise ReportError("isFraud must contain only 0 and 1")
+    if not np.all(np.isfinite(df["amount_vs_avg"].to_numpy(dtype=float))):
+        raise ReportError("Column amount_vs_avg has NaN or infinity")
+    for column in ("isFraud", "new_device", "new_recipient"):
+        if not df[column].isin([0, 1]).all():
+            raise ReportError(f"{column} must contain only 0 and 1")
 
 
-def _group_block(log_values: np.ndarray, raw_values: np.ndarray) -> dict:
-    """Mean, sample sd and median of log10(amount) and the median raw amount of one class."""
+def _group_block(log_values: np.ndarray, ratios: np.ndarray) -> dict:
+    """Mean, sample sd and median of log10(amount_vs_avg) of one class, and the median amount_vs_avg."""
     return {"mean": float(np.mean(log_values)), "sd": float(np.std(log_values, ddof=1)),
-            "median": float(np.median(log_values)), "median_amount": float(np.median(raw_values))}
+            "median": float(np.median(log_values)), "median_ratio": float(np.median(ratios))}
+
+
+def _rate_rows(df: pd.DataFrame, variable: str, values) -> list:
+    """Fraud count and rate per value of one grouping column (or of an array of group names)."""
+    frame = pd.DataFrame({"value": np.asarray(values).astype(str), "isFraud": df["isFraud"].to_numpy()})
+    counts = frame.groupby("value").agg(n=("isFraud", "size"), fraud=("isFraud", "sum"))
+    return [{"variable": variable, "value": str(name), "n": int(row.n), "fraud": int(row.fraud),
+             "rate": float(row.fraud) / float(row.n)} for name, row in counts.iterrows()]
+
+
+def _hour_band(step: np.ndarray) -> np.ndarray:
+    hour = (step.astype(int) - 1) % 24
+    names = np.empty(len(hour), dtype=object)
+    for name, low, high in HOUR_BANDS:
+        names[(hour >= low) & (hour <= high)] = name
+    return names
+
+
+def _chi_row(name: str, table: np.ndarray) -> dict:
+    chi2, p_value, dof, _ = stats.chi2_contingency(table)
+    return {"name": name, "statistic": float(chi2), "df": int(dof), "p_value": float(p_value),
+            "cramers_v": shubha_stats.cramers_v(float(chi2), int(table.sum()), table.shape), "n": int(table.sum())}
+
+
+def _regression_block(df: pd.DataFrame, confidence: float) -> dict:
+    """Logistic regression of fraud on the six chosen predictors (odds ratios), plus the VIF of the predictors."""
+    ratio = df["amount_vs_avg"].to_numpy(dtype=float)
+    keep = ratio > 0
+    sub = df.loc[keep]
+    columns = {"new_device": sub["new_device"].to_numpy(dtype=float),
+               "new_recipient": sub["new_recipient"].to_numpy(dtype=float),
+               "recipient_reports_1plus": (sub["recipient_reports"].to_numpy() >= 1).astype(float),
+               "failed_logins_1plus": (sub["failed_logins_24h"].to_numpy() >= 1).astype(float),
+               "log2_amount_vs_avg": np.log2(sub["amount_vs_avg"].to_numpy(dtype=float)),
+               "tx_count_1h_2plus": (sub["tx_count_1h"].to_numpy() >= 2).astype(float)}
+    x = np.column_stack([columns[name] for name in TERMS])
+    y = sub["isFraud"].to_numpy(dtype=float)
+    fit = shubha_stats.logistic_fit(x, y, list(TERMS), confidence)
+    notes = ["rows_not_independent", "synthetic_patterns"]
+    if fit["status"] in ("quasi_separation", "perfect_separation", "not_converged"):
+        fit = shubha_stats.firth_fit(x, y, list(TERMS), confidence)
+        notes.append("ml_not_reliable")
+    try:
+        vif = [{"name": k, "vif": v} for k, v in shubha_stats.variance_inflation(x, list(TERMS)).items()]
+    except ValueError:
+        vif, notes = [], notes + ["vif_undefined"]
+    keys = ("status", "n", "events", "converged", "iterations", "terms", "log_likelihood", "null_log_likelihood",
+            "mcfadden_r2", "aic", "warnings")
+    return {"confidence": confidence, "fit": {key: fit[key] for key in keys}, "vif": vif, "notes": notes}
 
 
 def compute_statistics(df: pd.DataFrame, confidence: float = CONFIDENCE) -> dict:
     """Every number of the page, as a dict that follows stats_schema.SCHEMA (without the meta block).
 
-    The input is a table with the columns type, amount, oldbalanceOrg, newbalanceOrig, isFraud. Amount-based tests
-    use rows with amount > 0 (log10 of 0 is undefined); the type table and the Wilson intervals use every row,
-    exactly as in docs/statistics.md. Raises ReportError when a class is missing or the data are not clean.
+    The input is the training table (see COLUMNS). The amount tests use log10(amount_vs_avg) of the rows with
+    amount_vs_avg above zero; the type table, the Wilson intervals and the rates use every row.
+    Raises ReportError when a class is missing or the data are not clean.
     """
     _check_frame(df)
-    amount = df["amount"].to_numpy(dtype=float)
+    ratio = df["amount_vs_avg"].to_numpy(dtype=float)
     flag = df["isFraud"].to_numpy(dtype=np.int8)
-    valid = amount > 0
+    valid = ratio > 0
     fraud_mask, legit_mask = valid & (flag == 1), valid & (flag == 0)
     n_fraud, n_legit = int(fraud_mask.sum()), int(legit_mask.sum())
     if n_fraud < 2 or n_legit < 2:
-        raise ReportError("At least two fraud and two legitimate rows with a positive amount are needed")
-    log_fraud, log_legit = np.log10(amount[fraud_mask]), np.log10(amount[legit_mask])
-
-    groups = {"rows": int(len(df)), "zero_amount_rows": int((~valid).sum()),
-              "zero_amount_fraud": int(((~valid) & (flag == 1)).sum()), "analysed_rows": n_fraud + n_legit,
-              "fraud_n": n_fraud, "legit_n": n_legit, "fraud_rate": float(flag.mean()),
-              "fraud": _group_block(log_fraud, amount[fraud_mask]),
-              "legit": _group_block(log_legit, amount[legit_mask])}
-
-    fits = {}
-    for label, values in (("fraud", log_fraud), ("legit", log_legit)):
-        fitted = shubha_stats.fit_distributions(values)
-        fits[label] = {name: {"n": item["n"], "params": {"a": item["params"].get("a"), "loc": item["params"]["loc"],
-                                                         "scale": item["params"]["scale"]},
-                              "ks_d": item["ks_d"], "ks_p": item["ks_p"], "log_likelihood": item["log_likelihood"],
-                              "aic": item["aic"]} for name, item in fitted.items()}
+        raise ReportError("At least two fraud and two legitimate rows with a positive amount_vs_avg are needed")
+    log_fraud, log_legit = np.log10(ratio[fraud_mask]), np.log10(ratio[legit_mask])
+    groups = {"rows": int(len(df)), "analysed_rows": n_fraud + n_legit, "fraud_n": n_fraud, "legit_n": n_legit,
+              "fraud_rate": float(flag.mean()),
+              "fraud": _group_block(log_fraud, ratio[fraud_mask]), "legit": _group_block(log_legit, ratio[legit_mask])}
 
     table = (df.groupby(["type", "isFraud"], observed=True).size().unstack(fill_value=0)
              .reindex(columns=[0, 1], fill_value=0).sort_index())
@@ -174,7 +220,6 @@ def compute_statistics(df: pd.DataFrame, confidence: float = CONFIDENCE) -> dict
                         "upper": high})
 
     welch = stats.ttest_ind(log_fraud, log_legit, equal_var=False)
-    student = stats.ttest_ind(log_fraud, log_legit, equal_var=True)
     interval = shubha_stats.welch_mean_diff_ci(log_fraud, log_legit, confidence)
     mann = stats.mannwhitneyu(log_fraud, log_legit, alternative="two-sided")
     difference = {
@@ -183,61 +228,38 @@ def compute_statistics(df: pd.DataFrame, confidence: float = CONFIDENCE) -> dict
                   "diff": interval["diff"], "se": interval["se"], "lower": interval["lower"],
                   "upper": interval["upper"], "ratio": 10 ** interval["diff"], "ratio_lower": 10 ** interval["lower"],
                   "ratio_upper": 10 ** interval["upper"]},
-        "student": {"t": float(student.statistic), "df": float(n_fraud + n_legit - 2),
-                    "p_value": float(student.pvalue)},
         "sd_ratio": groups["fraud"]["sd"] / groups["legit"]["sd"],
         "mann_whitney": {"u": float(mann.statistic), "p_value": float(mann.pvalue)},
         "effect_sizes": {"cohens_d": shubha_stats.cohens_d(log_fraud, log_legit),
                          "cles": shubha_stats.common_language_effect_size(mann.statistic, n_fraud, n_legit),
                          "rank_biserial": shubha_stats.rank_biserial(mann.statistic, n_fraud, n_legit)}}
 
-    chi2, p_value, dof, expected = stats.chi2_contingency(table.to_numpy())
+    chi = _chi_row("type", table.to_numpy())
+    expected = stats.chi2_contingency(table.to_numpy())[3]
+    others = []
+    for column in ("new_device", "location_change"):
+        pair = pd.crosstab(df[column].astype(str), df["isFraud"]).reindex(columns=[0, 1], fill_value=0)
+        others.append(_chi_row(column, pair.to_numpy()))
     association = {
-        "chi_square": {"statistic": float(chi2), "df": int(dof), "p_value": float(p_value), "n": n_all,
+        "chi_square": {"statistic": chi["statistic"], "df": chi["df"], "p_value": chi["p_value"], "n": n_all,
                        "min_expected": float(expected.min()), "cells_below_five": int((expected < 5).sum())},
-        "cramers_v": shubha_stats.cramers_v(float(chi2), n_all, table.shape),
-        "table": [{"type": str(name), "legit": int(row[0]), "fraud": int(row[1])} for name, row in table.iterrows()]}
+        "cramers_v": chi["cramers_v"],
+        "table": [{"type": str(name), "legit": int(row[0]), "fraud": int(row[1])} for name, row in table.iterrows()],
+        "others": others}
 
-    log_all = np.concatenate([log_fraud, log_legit])
-    flag_all = np.concatenate([np.ones(n_fraud), np.zeros(n_legit)])
+    ratio_valid, flag_valid = ratio[valid], flag[valid].astype(float)
     correlation = {"rows": n_fraud + n_legit, "fraud": n_fraud,
-                   "point_biserial": shubha_stats.point_biserial(log_all, flag_all, confidence),
-                   "spearman": shubha_stats.correlation_with_ci(log_all, flag_all, "spearman", confidence)}
-    del log_all, flag_all
+                   "point_biserial": shubha_stats.point_biserial(ratio_valid, flag_valid, confidence),
+                   "spearman": shubha_stats.correlation_with_ci(ratio_valid, flag_valid, "spearman", confidence)}
 
-    wanted = df["type"].isin(shubha_stats.REGRESSION_TYPES).to_numpy()
-    subset = df.loc[wanted]
-    prepared = shubha_stats.prepare_fraud_regression_data(
-        subset["type"].astype(str).to_numpy(), subset["amount"].to_numpy(), subset["oldbalanceOrg"].to_numpy(),
-        subset["newbalanceOrig"].to_numpy(), subset["isFraud"].to_numpy())
-    prepared["rows_other_types"] = int((~wanted).sum())
-    regression = _regression_block(shubha_stats.fraud_regression_analysis(prepared, confidence))
-
-    return {"schema_version": SCHEMA_VERSION, "groups": groups, "fits": fits,
+    rates = _rate_rows(df, "type", df["type"].astype(str))
+    rates += _rate_rows(df, "location_change", df["location_change"].astype(str))
+    rates += _rate_rows(df, "new_device", np.where(df["new_device"].to_numpy() == 1, "new device", "known device"))
+    rates += _rate_rows(df, "hour_band", _hour_band(df["step"].to_numpy()))
+    return {"schema_version": SCHEMA_VERSION, "groups": groups,
             "intervals": {"confidence": confidence, "wilson": wilson_rows}, "difference": difference,
-            "association": association, "correlation": correlation, "regression": regression}
-
-
-_FIT_KEYS = ("status", "n", "events", "converged", "iterations", "terms", "log_likelihood", "null_log_likelihood",
-             "mcfadden_r2", "aic", "warnings")
-
-
-def _regression_block(analysis: dict) -> dict:
-    """Keep only the whitelisted keys of the regression analysis (no per-row data can pass through here)."""
-    def fit(result):
-        if result is None:
-            return None
-        return {key: result[key] for key in _FIT_KEYS}
-
-    linearity = analysis["linearity"]
-    block = {"confidence": analysis["confidence"], "population": analysis["population"],
-             "emptied_table": analysis["emptied_table"], "ml": fit(analysis["ml"]),
-             "penalised": fit(analysis["penalised"]), "within_emptied": fit(analysis["within_emptied"]),
-             "vif": analysis["vif"],
-             "linearity": None if linearity is None else {k: linearity[k] for k in (
-                 "slope", "intercept", "r_squared", "max_abs_gap", "bins")},
-             "notes": analysis["notes"]}
-    return block
+            "association": association, "correlation": correlation,
+            "regression": _regression_block(df, confidence), "rates": rates}
 
 
 def to_jsonable(value):
@@ -349,40 +371,28 @@ def render_markdown(document: dict) -> str:
     """The numbers of a document as markdown tables (for docs/statistics_tables.md). Every cell comes from the JSON."""
     meta, groups = document["meta"], document["groups"]
     lines = ["# Statistics tables", "",
-             "Generated by `python -m shubha.stats_report`; do not edit by hand. PaySim is synthetic data.", "",
-             f"Source: `{meta['input_file']}`, {format_count(meta['rows'])} rows, sha256 `{meta['sha256']}`, "
-             f"date {meta['date']}.", ""]
-    lines += ["## Groups (rows with amount above zero)", ""]
-    lines += _table(["Class", "n", "mean log10 amount", "sd", "median log10", "median amount"], [
+             "Generated by `python -m shubha.stats_report`; do not edit by hand. Shubha-Sim is synthetic data.", "",
+             f"Source: `{meta['input_file']}` (training sample), {format_count(meta['rows'])} rows, "
+             f"sha256 `{meta['sha256']}`, date {meta['date']}.", ""]
+    lines += ["## Amount compared with the customer's usual amount (log10 of amount_vs_avg)", ""]
+    lines += _table(["Class", "n", "mean", "sd", "median", "median amount_vs_avg"], [
         [label, format_count(groups[key + "_n"]), format_number(groups[key]["mean"]), format_number(groups[key]["sd"]),
-         format_number(groups[key]["median"]), format_number(groups[key]["median_amount"], 2)]
+         format_number(groups[key]["median"]), format_number(groups[key]["median_ratio"], 2)]
         for label, key in (("Fraud", "fraud"), ("Legitimate", "legit"))])
-    lines += ["## Distribution fit of log10(amount)", ""]
-    fit_rows = []
-    for label, key in (("Fraud", "fraud"), ("Legitimate", "legit")):
-        for name in ("norm", "skewnorm"):
-            fit = document["fits"][key][name]
-            params = fit["params"]
-            fit_rows.append([label, name, format_count(fit["n"]), format_number(params["loc"], 3),
-                             format_number(params["scale"], 3), format_number(params["a"], 3),
-                             format_number(fit["ks_d"]), format_p(fit["ks_p"]), format_number(fit["aic"], 1)])
-    lines += _table(["Class", "Distribution", "n", "loc", "scale", "shape a", "KS D", "KS p", "AIC"], fit_rows)
     lines += ["## Fraud rate by type (Wilson interval)", ""]
     lines += _table(["Type", "n", "Fraud", "Rate", "Lower", "Upper"], [
-        [r["type"], format_count(r["n"]), format_count(r["fraud"]), format_percent(r["rate"], 4),
-         format_percent(r["lower"], 6), format_percent(r["upper"], 6)] for r in document["intervals"]["wilson"]])
+        [r["type"], format_count(r["n"]), format_count(r["fraud"]), format_percent(r["rate"], 2),
+         format_percent(r["lower"], 2), format_percent(r["upper"], 2)] for r in document["intervals"]["wilson"]])
     d = document["difference"]
     welch = d["welch"]
-    lines += ["## Amounts: fraud against legitimate", ""]
+    lines += ["## Amount against usual: fraud against legitimate", ""]
     lines += _table(["Quantity", "Value", "Lower", "Upper"], [
-        ["Mean difference of log10 amount", format_number(welch["diff"]), format_number(welch["lower"]),
+        ["Mean difference of log10", format_number(welch["diff"]), format_number(welch["lower"]),
          format_number(welch["upper"])],
-        ["Ratio of typical amounts", format_number(welch["ratio"]), format_number(welch["ratio_lower"]),
+        ["Ratio of typical relative amounts", format_number(welch["ratio"]), format_number(welch["ratio_lower"]),
          format_number(welch["ratio_upper"])]])
     lines += _table(["Test", "Statistic", "df", "p"], [
         ["Welch t", format_number(welch["t"]), format_number(welch["df"], 2), format_p(welch["p_value"])],
-        ["Student t (comparison)", format_number(d["student"]["t"]), format_number(d["student"]["df"], 0),
-         format_p(d["student"]["p_value"])],
         ["Mann-Whitney U", format_number(d["mann_whitney"]["u"], 1), "", format_p(d["mann_whitney"]["p_value"])]])
     sizes = d["effect_sizes"]
     lines += _table(["Effect size", "Value"], [["Cohen's d", format_number(sizes["cohens_d"])],
@@ -390,55 +400,46 @@ def render_markdown(document: dict) -> str:
                                               ["Rank-biserial", format_number(sizes["rank_biserial"])],
                                               ["SD ratio (fraud / legitimate)", format_number(d["sd_ratio"])]])
     chi = document["association"]["chi_square"]
-    lines += ["## Type and fraud", ""]
-    lines += _table(["Quantity", "Value"], [
-        ["Chi-square", format_number(chi["statistic"])], ["df", format_count(chi["df"])],
-        ["p", format_p(chi["p_value"])], ["Cramer's V", format_number(document["association"]["cramers_v"])],
-        ["Smallest expected count", format_number(chi["min_expected"], 2)],
-        ["Cells with expected count below five", format_count(chi["cells_below_five"])]])
-    lines += ["## Correlation of log10(amount) with the fraud flag", ""]
+    lines += ["## Association with fraud (chi-square and Cramer's V)", ""]
+    lines += _table(["Variable", "Chi-square", "df", "p", "Cramer's V"],
+                    [["type", format_number(chi["statistic"]), format_count(chi["df"]), format_p(chi["p_value"]),
+                      format_number(document["association"]["cramers_v"])]]
+                    + [[o["name"], format_number(o["statistic"]), format_count(o["df"]), format_p(o["p_value"]),
+                        format_number(o["cramers_v"])] for o in document["association"]["others"]])
+    lines += ["## Correlation of amount_vs_avg with the fraud flag", ""]
     lines += _table(["Coefficient", "r", "Lower", "Upper", "p", "Interval method"], [
         [c["method"], format_number(c["r"]), format_number(c["lower"]), format_number(c["upper"]),
          format_p(c["p_value"]), c["ci_method"]]
         for c in (document["correlation"]["point_biserial"], document["correlation"]["spearman"])])
     reg = document["regression"]
-    lines += ["## Logistic regression (TRANSFER and CASH_OUT rows)", ""]
-    pop = reg["population"]
-    lines += [f"Rows used: {format_count(pop['n'])} ({format_count(pop['fraud'])} fraud). Dropped: "
-              f"{format_count(pop['rows_dropped_nonpositive_amount'])} with amount zero or less, "
-              f"{format_count(pop['rows_dropped_non_finite'])} with NaN or infinity. Other types: "
-              f"{format_count(pop['rows_other_types'])} rows (no fraud, complete separation).", ""]
-    et = reg["emptied_table"]
-    lines += _table(["", "Fraud", "Legitimate"], [
-        ["Account emptied", format_count(et["emptied_fraud"]), format_count(et["emptied_legit"])],
-        ["Not emptied", format_count(et["not_emptied_fraud"]), format_count(et["not_emptied_legit"])]])
-    for title, key in (("Maximum likelihood", "ml"), ("Penalised (Firth)", "penalised"),
-                       ("Among rows that emptied the account", "within_emptied")):
-        fit = reg[key]
-        if not fit:
-            continue
-        lines += [f"### {title}: status `{fit['status']}`", ""]
-        if fit["terms"]:
-            lines += _table(["Term", "Coefficient", "SE", "Odds ratio", "Lower", "Upper", "p"], [
-                [t["name"], format_number(t["coef"]), format_number(t["se"]), format_ratio(t["odds_ratio"]),
-                 format_ratio(t["or_lower"]), format_ratio(t["or_upper"]), format_p(t["p_value"])]
-                for t in fit["terms"]])
+    fit = reg["fit"]
+    lines += [f"## Logistic regression: status `{fit['status']}`", ""]
+    if fit["terms"]:
+        lines += _table(["Term", "Coefficient", "SE", "Odds ratio", "Lower", "Upper", "p"], [
+            [t["name"], format_number(t["coef"]), format_number(t["se"]), format_ratio(t["odds_ratio"]),
+             format_ratio(t["or_lower"]), format_ratio(t["or_upper"]), format_p(t["p_value"])]
+            for t in fit["terms"]])
     if reg["vif"]:
         lines += ["### Variance inflation factors", ""]
-        lines += _table(["Predictor", "VIF"], [[k, format_number(v)] for k, v in reg["vif"].items()])
+        lines += _table(["Predictor", "VIF"], [[v["name"], format_number(v["vif"])] for v in reg["vif"]])
+    lines += ["## Fraud rate by group (training sample)", ""]
+    lines += _table(["Variable", "Group", "n", "Fraud", "Rate"], [
+        [r["variable"], r["value"], format_count(r["n"]), format_count(r["fraud"]), format_percent(r["rate"], 2)]
+        for r in document["rates"]])
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def _build_parser() -> argparse.ArgumentParser:
     """The command-line options."""
     parser = argparse.ArgumentParser(prog="python -m shubha.stats_report", description=__doc__.split("\n\n")[0])
-    parser.add_argument("--input", required=True, help="the cleaned PaySim CSV (data/processed/clean.csv)")
+    parser.add_argument("--input", required=True, help="the Shubha-Sim training sample "
+        "(data/processed/sim/train_sample.csv)")
     parser.add_argument("--out", default=str(SHIPPED_JSON), help="the JSON file to write (default: the shipped file)")
     parser.add_argument("--markdown", help="also write the numbers as markdown tables to this file")
     parser.add_argument("--check", action="store_true",
                         help="recompute and fail when a number in --out (and in --markdown) differs")
     parser.add_argument("--allow-small", action="store_true",
-                        help="let a CSV that is not the full PaySim size (6,362,620 rows) write the shipped file "
+                        help="let a CSV with fewer than 400,000 rows write the shipped file "
                              "(tests only)")
     parser.add_argument("--tolerance", type=float, default=DEFAULT_TOLERANCE,
                         help="relative tolerance for --check (default 1e-6)")
@@ -508,11 +509,6 @@ def main(argv=None) -> int:
             and not args.allow_small:
         print(f"Error: the input has {document['meta']['rows']:,} rows; the shipped file needs at least "
               f"{MIN_ROWS_FOR_SHIPPED_FILE:,} (use --allow-small only for a test run)", file=sys.stderr)
-        return 2
-    if _same_file(args.out, SHIPPED_JSON) and document["meta"]["rows"] != PAYSIM_ROWS and not args.allow_small:
-        print(f"Error: the shipped file is made only from the cleaned PaySim file ({PAYSIM_ROWS:,} rows), "
-              f"not from an input with {document['meta']['rows']:,} rows (use --allow-small only for a test run)",
-              file=sys.stderr)
         return 2
     for target, kind in ((args.out, "json"), (args.markdown, "markdown")):
         if target and not _may_replace(Path(target), kind):

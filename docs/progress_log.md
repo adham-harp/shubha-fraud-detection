@@ -1,5 +1,7 @@
 # Weekly progress log
 
+Note (2026-12-18): the entries below describe the work as it was done at the time. Until 2026-12-18 the project used the PaySim and IEEE-CIS data sets; their code, data and results were removed that day and the project now uses only Shubha-Sim ([`sim_spec.md`](sim_spec.md)). Files named below that no longer exist are in git history.
+
 | Week | Done this week (by member) | Planned next week | Blockers | Supervisor comment |
 | --- | --- | --- | --- | --- |
 | 1 (3-9 Nov) | **Adham:** repository, issues, project board, CI workflow, CONTRIBUTING, ROADMAP; sample builder with tests (PR #5); requirements and design diagrams (PR #11); README update (PR #12); database loader with 4 tests (PR #10).<br>**Abdelrahman:** schema design started (issue #2).<br>**Fathy:** data cleaning started (issue #1).<br>**Nasr:** AI skeleton started (issue #3). | Merge the schema; run the loader on the real PaySim sample; finish cleaning, data dictionary, EDA notebook and the Naive Bayes skeleton. | None. | |

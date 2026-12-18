@@ -1,4 +1,4 @@
-"""Scenario tests for task B2: console_range (steps 1-250 only) and replay_score (scoring through the API).
+"""Scenario tests for task B2: console_range (steps 1-240 only) and replay_score (scoring through the API).
 
 They go beyond tests/test_console_range.py and tests/test_replay_score.py: a full pipeline, hostile CSV
 inputs, hostile API answers, odd paths and cross-cutting invariants. Nothing here reads data/ or a real
@@ -28,37 +28,36 @@ from shubha.db.load import load_csv
 from shubha.replay_score import main as score_main
 from shubha.web.app import create_app
 from shubha.web.settings import app_from_env
+from tests.sim_helpers import API_FIELDS, CSV_COLUMNS, sim_row
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = str(ROOT / "models" / "nb_v3.json")
+MODEL = str(ROOT / "models" / "nb_v4.json")
 KEY = "scenario-key-0123456789abcdef"
 COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
            "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud"]
 HEADER = ",".join(COLUMNS)
-TYPES = ["PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "DEBIT"]
+TYPES = ["PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "BILL_PAY", "AIRTIME"]
 SKIPPED = "skipped (already scored with this model version)"
 
 
 # ---------------------------------------------------------------- helpers
 
 def make_rows(steps, per_step=2, fraud_every=7):
-    """Rows for the given steps: all five types; fraud (account emptied) only in TRANSFER / CASH_OUT."""
+    """Rows for the given steps (22 Shubha-Sim columns): all six types;
+    takeover-like fraud only in TRANSFER / CASH_OUT."""
     rows, n = [], 0
     for step in steps:
         for k in range(per_step):
             n += 1
-            kind = TYPES[(step + k) % 5]
+            kind = TYPES[(step + k) % 6]
             fraud = 1 if (kind in ("TRANSFER", "CASH_OUT") and step % fraud_every == 0) else 0
             amount = 1000.0 + n
-            if fraud:
-                rows.append([step, kind, amount, f"C{n}", amount, 0.0, f"C9{n}", 0.0, 0.0, 1, 0])
-            else:
-                dest = f"M9{n}" if kind == "PAYMENT" else f"C9{n}"
-                rows.append([step, kind, amount, f"C{n}", amount + 500.0, 500.0, dest, 0.0, 0.0, 0, 0])
+            dest = f"M9{n}" if kind in ("PAYMENT", "BILL_PAY", "AIRTIME") else f"C9{n}"
+            rows.append(sim_row(step, kind, amount, fraud=fraud, orig=f"C{n}", dest=dest))
     return rows
 
 
-def write_csv(path, rows, columns=COLUMNS):
+def write_csv(path, rows, columns=CSV_COLUMNS):
     pd.DataFrame(rows, columns=columns).to_csv(path, index=False)
     return path
 
@@ -249,7 +248,7 @@ def quiet_werkzeug():
     logger.disabled = old
 
 
-def score_cli(capsys, db, url, steps, version="nb-v3", extra=()):
+def score_cli(capsys, db, url, steps, version="nb-v4", extra=()):
     code = score_main(["--db", str(db), "--api-url", url, "--model-version", version, "--steps", steps, *extra])
     captured = capsys.readouterr()
     assert KEY not in captured.out + captured.err, "the API key was printed"
@@ -264,7 +263,7 @@ def range_cli(capsys, src, out):
     return code, captured.out, captured.err
 
 
-def valid_answer(version="nb-v3", verdict="NOT_FRAUD"):
+def valid_answer(version="nb-v4", verdict="NOT_FRAUD"):
     return json.dumps({"prediction_id": 1, "probability": 0.1, "verdict": verdict, "reasons": [],
                        "model_version": version}).encode()
 
@@ -272,23 +271,23 @@ def valid_answer(version="nb-v3", verdict="NOT_FRAUD"):
 # ---------------------------------------------------------------- end to end
 
 def test_end_to_end_pipeline_pieces_two_versions_and_decisions(tmp_path, serve, capsys):
-    rows = make_rows(range(1, 261), per_step=2)
+    rows = make_rows(range(1, 251), per_step=2)
     random.Random(42).shuffle(rows)
     src = write_csv(tmp_path / "test_natural.csv", rows)
     out_csv = tmp_path / "console_range.csv"
 
     code, out, _ = range_cli(capsys, src, out_csv)
     assert code == 0
-    in_range = [r for r in rows if r[0] <= 250]
-    assert number(out, "rows read") == 520 and number(out, "rows kept (steps 1-250)") == 500
+    in_range = [r for r in rows if r[0] <= 240]
+    assert number(out, "rows read") == 500 and number(out, "rows kept (steps 1-240)") == 480
     assert number(out, "rows skipped") == 20
     assert number(out, "fraud rows kept") == sum(r[9] for r in in_range)
     kept = pd.read_csv(out_csv)
-    assert kept["step"].between(1, 250).all() and len(kept) == 500
+    assert kept["step"].between(1, 240).all() and len(kept) == 480
 
     db = tmp_path / "console.db"
     load_csv(out_csv, db)
-    assert query(db, "SELECT MAX(step), MIN(step), COUNT(*) FROM transactions") == [(250, 1, 500)]
+    assert query(db, "SELECT MAX(step), MIN(step), COUNT(*) FROM transactions") == [(240, 1, 480)]
     before = snapshot(db)
 
     seen = {"real": [], "fake": []}
@@ -317,40 +316,40 @@ def test_end_to_end_pipeline_pieces_two_versions_and_decisions(tmp_path, serve, 
         frauds += number(out, "FRAUD")
         assert number(out, "FRAUD") + number(out, "NOT_FRAUD") == number(out, "scored")
     assert (scored, skipped) == (20, 20)  # 1-3 and 4-10 scored 20 rows; 1-10 skipped all of them
-    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE model_version='nb-v3'") == [(20,)]
+    assert query(db, "SELECT COUNT(*) FROM predictions_log WHERE model_version='nb-v4'") == [(20,)]
 
-    code, out, _ = score_cli(capsys, db, real.url, "1-250")
-    assert code == 0 and number(out, "scored") == 480 and number(out, SKIPPED) == 20
+    code, out, _ = score_cli(capsys, db, real.url, "1-240")
+    assert code == 0 and number(out, "scored") == 460 and number(out, SKIPPED) == 20
     scored += number(out, "scored")
     frauds += number(out, "FRAUD")
 
-    # exactly one prediction per transaction for nb-v3, all linked; printed counts equal the database
+    # exactly one prediction per transaction for nb-v4, all linked; printed counts equal the database
     assert query(db, "SELECT COUNT(*), COUNT(DISTINCT transaction_id), SUM(transaction_id IS NULL) "
-                     "FROM predictions_log WHERE model_version='nb-v3'") == [(500, 500, 0)]
-    assert scored == 500 and frauds > 0
+                     "FROM predictions_log WHERE model_version='nb-v4'") == [(480, 480, 0)]
+    assert scored == 480 and frauds > 0
     assert query(db,
-                 "SELECT COUNT(*) FROM predictions_log WHERE verdict='FRAUD' AND model_version='nb-v3'") == [(frauds,)]
+                 "SELECT COUNT(*) FROM predictions_log WHERE verdict='FRAUD' AND model_version='nb-v4'") == [(frauds,)]
 
     # second model version: independent, again exactly once per transaction
-    code, out, _ = score_cli(capsys, db, fake.url, "1-250", version="fake-v1")
-    assert code == 0 and number(out, "scored") == 500
-    code, out, _ = score_cli(capsys, db, fake.url, "1-250", version="fake-v1")
-    assert code == 0 and number(out, "scored") == 0 and number(out, SKIPPED) == 500
+    code, out, _ = score_cli(capsys, db, fake.url, "1-240", version="fake-v1")
+    assert code == 0 and number(out, "scored") == 480
+    code, out, _ = score_cli(capsys, db, fake.url, "1-240", version="fake-v1")
+    assert code == 0 and number(out, "scored") == 0 and number(out, SKIPPED) == 480
     assert query(db, "SELECT model_version, COUNT(*), COUNT(DISTINCT transaction_id) FROM predictions_log "
-                     "GROUP BY model_version ORDER BY 1") == [("fake-v1", 500, 500), ("nb-v3", 500, 500)]
+                     "GROUP BY model_version ORDER BY 1") == [("fake-v1", 480, 480), ("nb-v4", 480, 480)]
 
-    # nothing above step 250 reached the API or the database, and no label was sent
+    # nothing above step 240 reached the API or the database, and no label was sent
     for bucket in seen.values():
-        assert bucket and all(isinstance(b, dict) and 1 <= b["step"] <= 250 for b in bucket)
+        assert bucket and all(isinstance(b, dict) and 1 <= b["step"] <= 240 for b in bucket)
         assert all("isFraud" not in b and "is_fraud" not in b for b in bucket)
-    assert max(fake_model.steps) <= 250 and len(fake_model.steps) == 500
+    assert max(fake_model.steps) <= 240 and len(fake_model.steps) == 480
     assert query(db, "SELECT COUNT(*) FROM predictions_log p JOIN transactions t USING (transaction_id) "
-                     "WHERE t.step > 250 OR t.step < 1") == [(0,)]
+                     "WHERE t.step > 240 OR t.step < 1") == [(0,)]
     assert snapshot(db) == before
 
     # the FRAUD rows can now get an analyst decision, once
     fraud_ids = [r[0] for r in query(db, "SELECT prediction_id FROM predictions_log "
-                                          "WHERE verdict='FRAUD' AND model_version='nb-v3' ORDER BY 1")]
+                                          "WHERE verdict='FRAUD' AND model_version='nb-v4' ORDER BY 1")]
 
     def post(body):
         req = urllib.request.Request(real.url + "/decisions", data=json.dumps(body).encode(), method="POST",
@@ -392,8 +391,8 @@ def run_raw(tmp_path, data, capsys):
 
 
 def test_crlf_input(tmp_path, capsys):
-    code, out, _, _ = run_raw(tmp_path, raw_csv([line(1), line(251), line(250, "C2")], eol="\r\n"), capsys)
-    assert code == 0 and sorted(pd.read_csv(out)["step"]) == [1, 250]
+    code, out, _, _ = run_raw(tmp_path, raw_csv([line(1), line(241), line(240, "C2")], eol="\r\n"), capsys)
+    assert code == 0 and sorted(pd.read_csv(out)["step"]) == [1, 240]
     assert b"\r" not in out.read_bytes()
 
 
@@ -407,15 +406,15 @@ def test_utf8_bom_input_is_accepted_and_bom_not_leaked(tmp_path, capsys):
 def test_quoted_fields_with_commas_quotes_and_newlines_round_trip(tmp_path, capsys):
     tricky = ['"C1,2"', '"C ""x"" 3"', '"C\n4"', '"=SUM(A1)"', "C5é日"]
     lines = [f"{i + 1},TRANSFER,10.5,{n},20.0,9.5,C9,0.0,10.5,0,0" for i, n in enumerate(tricky)]
-    code, out, _, _ = run_raw(tmp_path, raw_csv(lines + [line(251, "CX")]), capsys)
+    code, out, _, _ = run_raw(tmp_path, raw_csv(lines + [line(241, "CX")]), capsys)
     assert code == 0
     kept = pd.read_csv(out, dtype=str, keep_default_na=False, encoding="utf-8")
     assert list(kept["nameOrig"]) == ["C1,2", 'C "x" 3', "C\n4", "=SUM(A1)", "C5é日"]
 
 
 @pytest.mark.parametrize("text,kept", [
-    ("1.0", True), (" 7", True), ("007", True), ("1e2", True), ("+5", True), ("250.0", True), ("250", True),
-    ("-3", False), ("0", False), ("251", False), ("0.0", False), ("99999999999999999999", False), ("-1e300", False),
+    ("1.0", True), (" 7", True), ("007", True), ("1e2", True), ("+5", True), ("240.0", True), ("240", True),
+    ("-3", False), ("0", False), ("241", False), ("0.0", False), ("99999999999999999999", False), ("-1e300", False),
 ])
 def test_odd_but_numeric_steps(tmp_path, capsys, text, kept):
     code, out, _, _ = run_raw(tmp_path, raw_csv([line(text, "CA"), line(5, "CB")]), capsys)
@@ -425,10 +424,10 @@ def test_odd_but_numeric_steps(tmp_path, capsys, text, kept):
     if kept:  # whatever text was kept must still load into the console database and stay in range
         db = tmp_path / "c.db"
         load_csv(out, db)
-        assert query(db, "SELECT COUNT(*) FROM transactions WHERE step BETWEEN 1 AND 250") == [(len(names),)]
+        assert query(db, "SELECT COUNT(*) FROM transactions WHERE step BETWEEN 1 AND 240") == [(len(names),)]
 
 
-@pytest.mark.parametrize("text", ["250.5", "0.5", "nan", "NaN", "inf", "-inf", "1e400", "abc", "", "0x10",
+@pytest.mark.parametrize("text", ["240.5", "0.5", "nan", "NaN", "inf", "-inf", "1e400", "abc", "", "0x10",
                                   '"1,5"', "12 34", "\u0663", "1_0"])
 def test_non_integer_or_non_numeric_steps_fail_cleanly(tmp_path, capsys, text):
     code, out, _, _ = run_raw(tmp_path, raw_csv([line(text, "CA"), line(5, "CB")]), capsys)
@@ -442,9 +441,9 @@ def test_blank_lines_are_ignored(tmp_path, capsys):
 
 
 def test_shuffled_columns_keep_their_order_and_load(tmp_path, capsys):
-    cols = list(reversed(COLUMNS))
+    cols = list(reversed(CSV_COLUMNS))
     src = tmp_path / "test_natural.csv"
-    pd.DataFrame(make_rows([1, 2, 251], per_step=1), columns=COLUMNS)[cols].to_csv(src, index=False)
+    pd.DataFrame(make_rows([1, 2, 241], per_step=1), columns=CSV_COLUMNS)[cols].to_csv(src, index=False)
     out = tmp_path / "console_range.csv"
     assert range_cli(capsys, src, out)[0] == 0
     assert list(pd.read_csv(out).columns) == cols
@@ -455,17 +454,17 @@ def test_shuffled_columns_keep_their_order_and_load(tmp_path, capsys):
 
 def test_duplicate_column_names_never_leak_held_out_rows(tmp_path, capsys):
     header = HEADER + ",step"
-    code, out, _, _ = run_raw(tmp_path, raw_csv([line(1) + ",900", line(251, "C2") + ",1"], header=header), capsys)
+    code, out, _, _ = run_raw(tmp_path, raw_csv([line(1) + ",900", line(241, "C2") + ",1"], header=header), capsys)
     if code == 0:
         kept = pd.read_csv(out)
-        assert kept["step"].between(1, 250).all() and "C2" not in set(kept["nameOrig"])
+        assert kept["step"].between(1, 240).all() and "C2" not in set(kept["nameOrig"])
 
 
 @pytest.mark.parametrize("bad", ["1,TRANSFER,10.5", "1,TRANSFER,10.5,C1,20.0,9.5,C9,0.0,10.5,0,0,1,2,3"])
 def test_rows_with_wrong_field_counts_never_produce_a_bad_file(tmp_path, capsys, bad):
     code, out, _, _ = run_raw(tmp_path, raw_csv([line(2, "C2"), bad, line(3, "C3")]), capsys)
     if code == 0:  # tolerated: then nothing out of range may be written
-        assert pd.read_csv(out)["step"].between(1, 250).all()
+        assert pd.read_csv(out)["step"].between(1, 240).all()
 
 
 def test_invalid_utf8_is_refused_without_output(tmp_path, capsys):
@@ -477,27 +476,27 @@ def test_invalid_utf8_is_refused_without_output(tmp_path, capsys):
 def test_only_console_rows_survive_in_a_large_chunked_file(tmp_path, capsys):
     n = 430_000  # more than two chunks of 200,000 rows
     frame = pd.DataFrame({
-        "step": [(i * 7) % 743 + 1 for i in range(n)], "type": "TRANSFER", "amount": 1.5,
+        "step": [(i * 7) % 720 + 1 for i in range(n)], "type": "TRANSFER", "amount": 1.5,
         "nameOrig": [f"C{i}" for i in range(n)], "oldbalanceOrg": 2.0, "newbalanceOrig": 0.0, "nameDest": "C0",
         "oldbalanceDest": 0.0, "newbalanceDest": 0.0, "isFraud": [1 if i % 997 == 0 else 0 for i in range(n)],
         "isFlaggedFraud": 0})
     src = tmp_path / "test_natural.csv"
     frame.to_csv(src, index=False)
-    expected = frame[frame["step"] <= 250]
+    expected = frame[frame["step"] <= 240]
     out = tmp_path / "console_range.csv"
     code, so, _ = range_cli(capsys, src, out)
     assert code == 0
-    assert number(so, "rows read") == n and number(so, "rows kept (steps 1-250)") == len(expected)
+    assert number(so, "rows read") == n and number(so, "rows kept (steps 1-240)") == len(expected)
     assert number(so, "fraud rows kept") == int(expected["isFraud"].sum())
     got = pd.read_csv(out)
-    assert len(got) == len(expected) and got["step"].between(1, 250).all()
+    assert len(got) == len(expected) and got["step"].between(1, 240).all()
     assert list(got["nameOrig"]) == list(expected["nameOrig"])  # order preserved across chunk borders
     assert out.read_bytes().count(b"step,type") == 1  # one header only
 
 
 def test_small_chunks_do_not_lose_or_duplicate_rows(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(console_range, "CHUNKSIZE", 3)
-    rows = make_rows(range(1, 40), per_step=1) + make_rows(range(251, 300), per_step=1)
+    rows = make_rows(range(1, 40), per_step=1) + make_rows(range(241, 300), per_step=1)
     src = write_csv(tmp_path / "test_natural.csv", rows)
     out = tmp_path / "console_range.csv"
     assert range_cli(capsys, src, out)[0] == 0
@@ -526,7 +525,7 @@ def test_refusals_leave_nothing_behind(tmp_path, capsys):
 
 
 def test_input_never_modified(tmp_path, capsys):
-    data = raw_csv([line(1), line(251, "C2")], eol="\r\n", bom=True)
+    data = raw_csv([line(1), line(241, "C2")], eol="\r\n", bom=True)
     src = tmp_path / "test_natural.csv"
     src.write_bytes(data)
     assert range_cli(capsys, src, tmp_path / "o.csv")[0] == 0
@@ -543,16 +542,16 @@ def test_written_text_is_kept_exactly_as_read(tmp_path, capsys):
 
 @pytest.mark.parametrize("answer", [
     b"{}", b"[]", b"null", b'"text"', b"123", b"\xff\xfe", b"",
-    b'{"model_version": "nb-v3"}',
+    b'{"model_version": "nb-v4"}',
     b'{"verdict": "FRAUD"}',
-    b'{"model_version": "nb-v3", "verdict": "fraud"}',
-    b'{"model_version": "nb-v3", "verdict": null}',
-    b'{"model_version": "nb-v3", "verdict": ["FRAUD"]}',
-    b'{"model_version": "nb-v3", "verdict": {"a": 1}}',
-    b'{"model_version": ["nb-v3"], "verdict": "FRAUD"}',
+    b'{"model_version": "nb-v4", "verdict": "fraud"}',
+    b'{"model_version": "nb-v4", "verdict": null}',
+    b'{"model_version": "nb-v4", "verdict": ["FRAUD"]}',
+    b'{"model_version": "nb-v4", "verdict": {"a": 1}}',
+    b'{"model_version": ["nb-v4"], "verdict": "FRAUD"}',
     b'{"model_version": null, "verdict": "FRAUD"}',
     b'{"model_version": "NB-V3", "verdict": "FRAUD"}',
-    b'{"model_version": "nb-v3 ", "verdict": "FRAUD"}',
+    b'{"model_version": "nb-v4 ", "verdict": "FRAUD"}',
 ])
 def test_200_with_unusable_body_stops_cleanly(tmp_path, stub, capsys, answer):
     db = tiny_db(tmp_path)
@@ -705,20 +704,20 @@ def test_database_with_zero_transactions(tmp_path, serve, capsys):
     db = tmp_path / "empty.db"
     load_csv(write_csv(tmp_path / "e.csv", []), db)
     api = serve(create_app(db, FakeModel("fake-v1"), api_key=KEY))
-    code, out, _ = score_cli(capsys, db, api.url, "1-250", version="fake-v1")
-    assert code == 0 and number(out, "scored") == 0 and number(out, "steps done") == 250
+    code, out, _ = score_cli(capsys, db, api.url, "1-240", version="fake-v1")
+    assert code == 0 and number(out, "scored") == 0 and number(out, "steps done") == 240
 
 
-@pytest.mark.parametrize("steps,expected", [("1", 2), ("250", 2), ("1-250", 6), ("250-250", 2), ("2-249", 2), ("1-1",
+@pytest.mark.parametrize("steps,expected", [("1", 2), ("240", 2), ("1-240", 6), ("240-240", 2), ("2-239", 2), ("1-1",
     2)])
 def test_steps_at_the_edges(tmp_path, serve, capsys, steps, expected):
-    db = make_db(tmp_path / "edge.db", make_rows([1, 125, 250], per_step=2))
+    db = make_db(tmp_path / "edge.db", make_rows([1, 125, 240], per_step=2))
     api = serve(create_app(db, FakeModel("fake-v1"), api_key=KEY))
     code, out, _ = score_cli(capsys, db, api.url, steps, version="fake-v1")
     assert code == 0 and number(out, "scored") == expected
 
 
-@pytest.mark.parametrize("bad_step", [0, 251, 743, -1])
+@pytest.mark.parametrize("bad_step", [0, 241, 720, -1])
 def test_one_row_outside_the_range_anywhere_blocks_every_run(tmp_path, stub, capsys, bad_step):
     db = make_db(tmp_path / "bad.db", make_rows([1, 2], per_step=1) + make_rows([bad_step], per_step=1))
     server = stub(score=lambda b, h: (200, valid_answer()))
@@ -802,8 +801,7 @@ def test_requests_carry_exactly_the_api_fields(tmp_path, stub, capsys):
         assert path == "/score" and headers["Authorization"] == "Bearer " + KEY
         assert headers["Content-Type"] == "application/json"
         sent = json.loads(body)
-        assert set(sent) == {"step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig", "nameDest",
-                             "oldbalanceDest", "newbalanceDest", "transaction_id"}
+        assert set(sent) == {*API_FIELDS, "transaction_id"}  # no name, no balance, never a label
         assert isinstance(sent["step"], int) and isinstance(sent["transaction_id"], int)
     assert sorted(json.loads(r[3])["transaction_id"] for r in sent_posts) == [1, 2]
 
@@ -835,7 +833,7 @@ def test_keys_http_cannot_carry_fail_cleanly(tmp_path, stub, capsys, monkeypatch
     db = tiny_db(tmp_path)
     monkeypatch.setenv("SHUBHA_API_KEY", bad_key)
     server = stub(score=lambda b, h: (200, valid_answer()))
-    code = score_main(["--db", str(db), "--api-url", server.url, "--model-version", "nb-v3", "--steps", "1-2"])
+    code = score_main(["--db", str(db), "--api-url", server.url, "--model-version", "nb-v4", "--steps", "1-2"])
     captured = capsys.readouterr()
     assert code in (1, 2)
     assert "Traceback" not in captured.err and bad_key not in captured.out + captured.err
@@ -845,7 +843,7 @@ def test_keys_http_cannot_carry_fail_cleanly(tmp_path, stub, capsys, monkeypatch
 def test_key_echoed_back_by_the_api_is_not_printed(tmp_path, stub, capsys):
     db = tiny_db(tmp_path)
     server = stub(score=lambda b, h: (401, json.dumps({"error": "bad header: " + h["Authorization"]}).encode()))
-    code = score_main(["--db", str(db), "--api-url", server.url, "--model-version", "nb-v3", "--steps", "1-2"])
+    code = score_main(["--db", str(db), "--api-url", server.url, "--model-version", "nb-v4", "--steps", "1-2"])
     captured = capsys.readouterr()
     assert code == 1
     assert KEY not in captured.out + captured.err

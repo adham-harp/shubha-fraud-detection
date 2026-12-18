@@ -1,9 +1,9 @@
 """The analyst console app: login, the alert queue and the analyst's decision.
 
 Layers: the console reads the database read-only (queries.py) and saves a decision only by calling the API's
-POST /decisions. The console never reads the fraud labels of the database: the Dashboard page draws only a saved
-JSON file (real_dashboard.json). The API key and the console secret stay on the server. The console never imports
-the model.
+POST /decisions. The console never reads the fraud labels of the database: the Dashboard and Evidence pages draw only
+a saved JSON file (statistics.json) and the experiment log. The API key and the console secret stay on the server.
+The console never imports the model.
 Every message shown to the analyst is a fixed sentence: nothing from the API, the database or an exception
 is ever put into a page.
 """
@@ -19,7 +19,6 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import IntegerConverter
 
 from shubha.console import (
-    about,
     casefile,
     dashboard,
     investigate,
@@ -61,8 +60,8 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
                    login_delay=1.0, runs_log=None, demo=False):
     """opener is for tests; the default never uses a proxy and never follows a redirect (the key must not leave).
 
-    runs_log is accepted for the SHUBHA_RUNS_LOG setting (default experiments/runs.jsonl); no page reads it any more.
-    demo=True puts the banner "DEMO DATA - not PaySim" on every page (the Docker demo database is invented).
+    runs_log is the experiment log the Dashboard reads (SHUBHA_RUNS_LOG, default experiments/runs.jsonl).
+    demo=True puts the banner "DEMO DATA" on every page (the Docker demo database is invented).
     """
     for name, value in (("api_url", api_url), ("api_key", api_key), ("secret_key", secret_key),
                         ("password", password)):
@@ -71,6 +70,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     opener = opener or make_opener()
     app = Flask(__name__)
     app.url_map.converters["ascii_int"] = AsciiIntConverter
+    app.config["RUNS_LOG_PATH"] = runs_log
     app.config.update(
         SECRET_KEY=secret_key,
         MAX_CONTENT_LENGTH=MAX_BODY_BYTES,
@@ -186,7 +186,12 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
     try_ai.register(app, api_url, api_key, opener, needs_login, csrf_ok)
     dashboard.register(app, needs_login)
     statistics_page.register(app, needs_login)
-    about.register(app, needs_login)
+
+    @app.route("/about")
+    @needs_login
+    def about():
+        return render_template("about.html")
+
     casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
     investigate.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
 

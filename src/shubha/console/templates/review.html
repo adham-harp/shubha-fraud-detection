@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_signs.html" import signs %}
 {% block title %}Review - Shubha console{% endblock %}
 {% block body %}
 <h1>Review</h1>
@@ -14,21 +15,13 @@
   <header>
     <p class="review-kind" id="review-title">{{ alert.type }}</p>
     <p class="review-amount">{{ '{:,.2f}'.format(alert.amount) }}</p>
-    <p class="review-prob">{{ '{:.1f}'.format(alert.probability * 100) }}% fraud probability. It is inflated because the model was trained on a sample with 6.2% fraud, and PaySim is synthetic.</p>
+    <p class="review-prob">{{ '{:.1f}'.format(alert.probability * 100) }}% fraud probability. It is only a ranking aid: the model was trained on a data set with about 39% fraud, and Shubha-Sim is synthetic.</p>
   </header>
-  {% if drained is not none %}
-  <figure class="drain-strip">
-    <svg viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="Share of the sender balance that left: {{ drained }}%"><rect class="track" width="100" height="10"/><rect class="gone" width="{{ drained }}" height="10"/></svg>
-    <figcaption><strong>{{ drained }}%</strong> of the sender's balance left: {{ '{:,.2f}'.format(alert.old_sender) }} to {{ '{:,.2f}'.format(alert.new_sender) }}.</figcaption>
-  </figure>
-  {% else %}
-  <p class="review-note">The sender had no balance before, so no share can be drawn.</p>
-  {% endif %}
   <dl class="review-parties">
     <div><dt>Sender</dt><dd>{{ alert.sender }}</dd></div>
-    <div><dt>Receiver</dt><dd>{{ alert.receiver }}: {{ '{:,.2f}'.format(alert.old_receiver) }} to {{ '{:,.2f}'.format(alert.new_receiver) }}</dd></div>
+    <div><dt>Receiver</dt><dd>{{ alert.receiver }}</dd></div>
   </dl>
-  {% if receiver_empty %}<p class="review-note">The receiver balances are 0 before and after. PaySim often records a receiver like this, so it is not proof of anything.</p>{% endif %}
+  {{ signs(alert.signs) }}
   <form class="review-actions" method="post" action="{{ url_for('review_decision', prediction_id=alert.prediction_id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="version" value="{{ version }}">

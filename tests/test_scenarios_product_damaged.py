@@ -73,7 +73,7 @@ def test_probabilities_of_exactly_zero_and_one_draw_finite_bars_inside_the_strip
         tid = b.tx(step=step)
         b.pred(tid, p=p, verdict=verdict)
     client = console_client(b.done(), tmp=tmp_path)
-    view = overview.overview_view(client.application.shubha_db, "nb-v3")
+    view = overview.overview_view(client.application.shubha_db, "nb-v4")
     for bar in view["bars"]:
         x, y, w, h = (float(bar[key]) for key in ("x", "y", "width", "height"))
         assert 0 <= x and x + w <= 900.01 and y >= 0 and y + h <= 170.01
@@ -108,7 +108,7 @@ def test_an_alert_whose_transaction_is_missing_is_in_no_count_and_has_no_case_fi
     assert check_agreement(snap) == (3, 3, 0)
     assert orphan not in snap["queue_ids"] and client.get(f"/alerts/{orphan}").status_code == 404
     token = re.search(r'name="csrf_token" value="([^"]+)"', body(client, "/queue")).group(1)
-    response = client.post(f"/queue/{orphan}/decision", data={"decision": "fraud", "version": "nb-v3",
+    response = client.post(f"/queue/{orphan}/decision", data={"decision": "fraud", "version": "nb-v4",
                                                               "csrf_token": token})
     assert response.status_code == 404
 
@@ -188,7 +188,7 @@ def test_a_version_with_only_held_out_rows_is_empty_everywhere_except_the_queue(
     b = DbBuilder(tmp_path / "h.db")
     good_rows(b)
     for n in range(4):
-        b.scored(step=251 + n * 100, p=0.99, version="nb-held")
+        b.scored(step=241 + n * 100, p=0.99, version="nb-held")
     client = console_client(b.done(), tmp=tmp_path)
     assert live(client, "?version=nb-held") == {"latest_id": 0, "scored": 0, "alerts": 0, "decided": 0, "recent": []}
     assert overview_figures(client, "?version=nb-held")["scored"] is None
@@ -210,10 +210,10 @@ def test_every_alert_the_queue_lists_opens_and_is_counted_by_the_overview(tmp_pa
 
 def test_steps_at_the_edge_of_the_console_range(tmp_path):
     b = DbBuilder(tmp_path / "h.db")
-    for step in (0, 1, 250, 251, -1, 10**9):
+    for step in (0, 1, 240, 241, -1, 10**9):
         b.scored(step=step, p=0.97, sender=f"E{step}")
     client = console_client(b.done(), tmp=tmp_path)
-    assert [i["step"] for i in live(client)["recent"]] == [1, 250]
+    assert [i["step"] for i in live(client)["recent"]] == [1, 240]
     assert overview_figures(client)["scored"] == 2
 
 
@@ -263,7 +263,7 @@ def test_a_damaged_prediction_row_never_breaks_a_page_that_reads_it(tmp_path, na
     b.conn.execute(
         "INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, verdict, reasons, "
         "analyst_decision) VALUES (?, 'm', ?, ?, ?, ?, ?)",
-        (tid, fields.get("version", "nb-v3"), fields.get("p"), fields.get("verdict", "FRAUD"),
+        (tid, fields.get("version", "nb-v4"), fields.get("p"), fields.get("verdict", "FRAUD"),
          fields.get("reasons", "[]"), fields.get("decision")))
     db = b.done()
     client = console_client(db, tmp=tmp_path)
@@ -284,7 +284,7 @@ def test_a_damaged_probability_is_counted_as_scored_but_never_drawn(tmp_path, na
     tid = b.tx(step=9)
     fields = PRED_DAMAGE[name]
     b.conn.execute("INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, verdict, "  # noqa: E501
-                   "reasons) VALUES (?, 'm', 'nb-v3', ?, 'NOT_FRAUD', '[]')", (tid, fields["p"]))
+                   "reasons) VALUES (?, 'm', 'nb-v4', ?, 'NOT_FRAUD', '[]')", (tid, fields["p"]))
     client = console_client(b.done(), tmp=tmp_path)
     ov = overview_figures(client)
     data = live(client)
@@ -501,7 +501,7 @@ def test_a_page_built_from_damaged_rows_is_not_kept_when_nothing_could_be_drawn(
     b = DbBuilder(tmp_path / "d.db", loose=True)
     tid = b.tx(step=3)
     b.conn.execute("INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, verdict) "  # noqa: E501
-                   "VALUES (?, 'm', 'nb-v3', NULL, 'FRAUD')", (tid,))
+                   "VALUES (?, 'm', 'nb-v4', NULL, 'FRAUD')", (tid,))
     client = console_client(b.done(), tmp=tmp_path)
     first = live(client)
     assert first["scored"] == 1 and first["recent"] == []
@@ -551,7 +551,7 @@ def test_a_broken_database_gives_a_fixed_503_or_an_empty_page_never_a_500_or_a_p
     client = make_console(db, runs_log=tmp_path / "n.jsonl").test_client()
     login(client)
     for path in ("/queue", "/queue?sort=new", "/dashboard", "/review", "/live.json", "/alerts/1",
-                 "/review?version=nb-v3", "/live.json?after=3"):
+                 "/review?version=nb-v4", "/live.json?after=3"):
         response = client.get(path)
         text = response.get_data(as_text=True)
         assert response.status_code in (200, 404, 503), (kind, path, response.status_code)

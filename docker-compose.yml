@@ -43,7 +43,7 @@ services:
     environment:
       SHUBHA_API_KEY: ${SHUBHA_API_KEY:?set SHUBHA_API_KEY in .env (16+ characters, see .env.example)}
       SHUBHA_DB: /data/shubha.db
-      SHUBHA_MODEL: /app/models/nb_v3.json
+      SHUBHA_MODEL: /app/models/nb_v4.json
     volumes:
       - db:/data
     ports:
@@ -70,7 +70,7 @@ services:
       - http://api:5000
       - --allow-remote
       - --model-version
-      - nb-v3
+      - nb-v4
       - --steps
       - ${SHUBHA_REPLAY_STEPS:-1-100}
     environment:
@@ -84,7 +84,7 @@ services:
       disable: true
 
   # Optional, for a live demo (profile "live", so `docker compose up --wait` never starts it): the same scorer,
-  # read-only on the same database like `scorer`, but slow (0.2 seconds after each row) and over steps 101-250, so
+  # read-only on the same database like `scorer`, but slow (0.2 seconds after each row) and over steps 101-240, so
   # the console's Overview and Alerts pages visibly fill while it runs. Start it once the stack is up:
   #   docker compose run --rm scorer-live
   # Rows that already have a prediction of this model version are skipped, so running it again is safe.
@@ -101,9 +101,9 @@ services:
       - http://api:5000
       - --allow-remote
       - --model-version
-      - nb-v3
+      - nb-v4
       - --steps
-      - 101-250
+      - 101-240
       - --pace
       - "0.2"
 
@@ -120,7 +120,7 @@ services:
       SHUBHA_CONSOLE_SECRET: ${SHUBHA_CONSOLE_SECRET:?set SHUBHA_CONSOLE_SECRET in .env (32+ characters, see .env.example)}
       SHUBHA_CONSOLE_PASSWORD: ${SHUBHA_CONSOLE_PASSWORD:?set SHUBHA_CONSOLE_PASSWORD in .env (12+ characters, see .env.example)}
       SHUBHA_CONSOLE_INSECURE_COOKIE: ${SHUBHA_CONSOLE_INSECURE_COOKIE:-1}   # LOCAL ONLY: the cookie travels over plain http
-      SHUBHA_DEMO: "1"                          # banner "DEMO DATA - not PaySim" on every page
+      SHUBHA_DEMO: "1"                          # banner "DEMO DATA - invented rows" on every page
       SHUBHA_RUNS_LOG: /app/experiments/runs.jsonl   # read by the dashboard page (the image sets it too)
     volumes:
       - db:/data:ro

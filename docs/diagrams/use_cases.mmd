@@ -2,14 +2,14 @@ flowchart LR
     analyst([Fraud analyst])
     maint([Team / maintainer])
     subgraph Shubha["Shubha system (every analyst page needs the shared-password login)"]
-        UC1("UC1 View dashboard")
+        UC1("UC1 View the dashboard")
         UC2("UC2 Try the AI on a transaction")
         UC3("UC3 Review alert queue")
         UC4("UC4 Record decision: fraud or legitimate")
-        UC5("UC5 Explore alert thresholds")
+        UC5("UC5 Explore alert thresholds (what-if card)")
         UC6("UC6 Read statistics")
-        UC7("UC7 Read about the model")
-        UC8("UC8 Build sample and load database")
+        UC7("UC7 Read about the model and its limits")
+        UC8("UC8 Generate the data and load the database")
         UC9("UC9 Train and save model")
     end
     analyst --> UC1

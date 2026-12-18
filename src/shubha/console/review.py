@@ -7,7 +7,6 @@ the browser is sent back to /review with a validated position; no address is eve
 Reads go through queries.py (read-only, no fraud labels, console range only) and overview.totals (counts of the
 predictions log only).
 """
-import math
 import re
 from contextlib import closing
 
@@ -22,17 +21,6 @@ POSITION_PATTERN = re.compile(r"[0-9]{1,%d}" % MAX_POSITION_DIGITS, re.ASCII)
 def parse_position(text):
     """The i value: ASCII digits only, at most MAX_POSITION_DIGITS of them; anything else counts as 0."""
     return int(text) if isinstance(text, str) and POSITION_PATTERN.fullmatch(text) else 0
-
-
-def drain_view(old, new):
-    """The share of the sender's balance that left, as a text from 0.0 to 100.0, or None when old is not above 0."""
-    try:
-        old, new = float(old), float(new)
-    except (TypeError, ValueError):
-        return None
-    if not (math.isfinite(old) and math.isfinite(new)) or old <= 0:
-        return None
-    return f"{min(max((old - new) / old * 100, 0.0), 100.0):.1f}"
 
 
 def alert_at(db_path, version, position):
@@ -63,12 +51,9 @@ def register(app, db_path, needs_login, read_version, error_page, save_decision)
         messages = get_flashed_messages(with_categories=True)
         if alert is None:
             return render_template("review.html", version=version, alert=None, messages=messages)
-        left = drain_view(alert["old_sender"], alert["new_sender"])
-        receiver_empty = alert["old_receiver"] == 0 and alert["new_receiver"] == 0
         return render_template(
             "review.html", version=version, alert=alert, messages=messages, counts=counts, position=position,
-            next_position=position + 1, drained=left, receiver_empty=receiver_empty,
-            open_count=max(counts["alerts"] - counts["decided"], 0))
+            next_position=position + 1, open_count=max(counts["alerts"] - counts["decided"], 0))
 
     @app.route("/review/<ascii_int:prediction_id>/decision", methods=["POST"])
     @needs_login

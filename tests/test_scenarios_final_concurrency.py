@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from shubha.replay_score import make_opener, request_json
+from tests.sim_helpers import EVERYDAY, sim_body, stored_api_body
 from tests.test_scenarios_final_helpers import (  # noqa: F401
     KEY,
     VERSION,
@@ -24,10 +25,8 @@ from tests.test_scenarios_final_helpers import (  # noqa: F401
 )
 
 THREADS = 12
-PAYMENT = {"step": 1, "type": "PAYMENT", "amount": 100.0, "nameOrig": "CNEW1", "oldbalanceOrg": 500.0,
-           "newbalanceOrig": 400.0, "nameDest": "MNEW1", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
-EMPTYING = {"step": 1, "type": "TRANSFER", "amount": 900.0, "nameOrig": "CNEW2", "oldbalanceOrg": 900.0,
-            "newbalanceOrig": 0.0, "nameDest": "DNEW2", "oldbalanceDest": 0.0, "newbalanceDest": 900.0}
+PAYMENT = sim_body(step=1, kind="PAYMENT", amount=100.0, features=EVERYDAY)
+EMPTYING = sim_body(step=1, kind="TRANSFER", amount=900.0)  # a takeover-like transfer (the name is historic)
 
 
 def api_call(url, path, body):
@@ -164,14 +163,8 @@ def test_the_same_input_scored_concurrently_gives_the_same_answer(day):
 
 
 def test_concurrent_scores_of_one_stored_transaction_all_log_but_the_page_counts_it_once(day):
-    tid, step, kind, amount, sender, ob, nb, receiver, od, nd = sql(
-        day.db, "SELECT t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, "
-                "t.new_balance_orig, r.account_name, t.old_balance_dest, t.new_balance_dest FROM transactions t "
-                "JOIN transaction_types tt ON tt.type_id = t.type_id JOIN accounts s ON s.account_id = t.sender_id "
-                "JOIN accounts r ON r.account_id = t.receiver_id WHERE t.step = 2 LIMIT 1")[0]
-    body = {"step": step, "type": kind, "amount": amount, "nameOrig": sender, "oldbalanceOrg": ob,
-            "newbalanceOrig": nb, "nameDest": receiver, "oldbalanceDest": od, "newbalanceDest": nd,
-            "transaction_id": tid}
+    body = stored_api_body(day.db, 2)
+    tid = body["transaction_id"]
     before = day.client.get("/live.json").get_json()["scored"]
     results = run_parallel(lambda _: api_call(day.api_url, "/score", body), range(8), workers=8)
     assert [s for s, _ in results] == [200] * 8

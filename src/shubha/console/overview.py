@@ -119,11 +119,6 @@ def clear_cache():
     _cache.clear()
 
 
-def cached(key, build, keep=None):
-    """The cached answer for key (same 3 s cache, single flight and bound as the Overview), for other pages."""
-    return _cache.get(key, build, keep=keep)
-
-
 def _usable(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and 0 <= value <= 1
 
@@ -245,7 +240,7 @@ def _build_overview(db_path, version):
 
 
 def overview_view(db_path, version):
-    """The counts, decisions and strips of one version, as used by Review and the sidebar (cached for CACHE_SECONDS)."""
+    """The counts, decisions and strips of one version, kept for tests and helpers (cached for CACHE_SECONDS)."""
     return _cache.get((str(db_path), "overview", version), lambda: _build_overview(db_path, version),
                       keep=lambda value: value["scored"] > 0 or bool(value["items"]))
 

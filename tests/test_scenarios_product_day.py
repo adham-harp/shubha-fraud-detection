@@ -14,6 +14,7 @@ import pytest
 
 from shubha import export_decisions
 from shubha.console import overview, queries
+from tests.sim_helpers import api_body_of, give_everyday_features, sim_body
 from tests.test_scenarios_product_helpers import (
     KEY,
     VERSION,
@@ -46,8 +47,8 @@ def no_cache(monkeypatch):
 
 @pytest.fixture(scope="module")
 def template(tmp_path_factory):
-    """4,000 invented rows, steps 1-40 scored by the real model through the real API (copy it, never use it)."""
-    return build_scored_database(tmp_path_factory.mktemp("product_day"), rows=4000, seed=11, last=40)
+    """1,000 invented rows, steps 1-24 scored by the real model through the real API (copy it, never use it)."""
+    return build_scored_database(tmp_path_factory.mktemp("product_day"), rows=1000, seed=11, last=24)
 
 
 class Day:
@@ -55,7 +56,7 @@ class Day:
         self.db, self.api, self.client, self.runs = db, api, client, runs
 
     def replay(self, version, steps):
-        """Score steps with a second model version (a copy of nb_v3 under another name) through a second real API."""
+        """Score steps with a second model version (a copy of nb_v4 under another name) through a second real API."""
         with Served(api_with_version(self.db, self.runs.parent, version)) as other:
             return quiet_replay(["--db", str(self.db), "--api-url", other.url, "--model-version", version,
                                  "--steps", steps])
@@ -75,14 +76,8 @@ class Day:
     def score_again(self, transaction_id, version=None):
         """POST /score for a stored transaction (same fields as the row) through the real API."""
         from shubha.replay_score import make_opener, request_json
-        row = sql(self.db, "SELECT t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, "
-                           "t.new_balance_orig, r.account_name, t.old_balance_dest, t.new_balance_dest "
-                           "FROM transactions t JOIN transaction_types tt ON tt.type_id = t.type_id "
-                           "JOIN accounts s ON s.account_id = t.sender_id JOIN accounts r ON r.account_id = t.receiver_id "  # noqa: E501
-                           "WHERE t.transaction_id = ?", (transaction_id,))[0]
-        keys = ("step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig", "nameDest",
-                "oldbalanceDest", "newbalanceDest")
-        payload = dict(zip(keys, row), transaction_id=transaction_id)
+        give_everyday_features(self.db)
+        payload = api_body_of(self.db, transaction_id)
         status, answer = request_json(make_opener(), "POST", self.api + "/score", KEY, payload)
         assert status == 200, answer
         return answer["prediction_id"]
@@ -105,7 +100,7 @@ def day(template, tmp_path):
 
 def test_the_demo_day_has_enough_alerts_to_work_with(day):
     scored, alerts, decided = check_agreement(day.snap())
-    assert scored > 300 and alerts >= 8 and decided == 0
+    assert scored > 80 and alerts >= 8 and decided == 0
 
 
 def test_every_page_agrees_with_the_database_before_any_decision(day):
@@ -286,9 +281,7 @@ def test_rescoring_a_quiet_transaction_adds_a_bar_but_no_count(day):
 def test_a_typed_prediction_from_the_try_page_changes_no_number(day):
     from shubha.replay_score import make_opener, request_json
     before = check_agreement(day.snap())
-    status, _ = request_json(make_opener(), "POST", day.api + "/score", KEY, {
-        "step": 1, "type": "TRANSFER", "amount": 25000, "nameOrig": "Ctyped", "oldbalanceOrg": 25000,
-        "newbalanceOrig": 0, "nameDest": "Dtyped", "oldbalanceDest": 0, "newbalanceDest": 25000})
+    status, _ = request_json(make_opener(), "POST", day.api + "/score", KEY, sim_body(step=1, amount=25000))
     assert status == 200
     assert check_agreement(day.snap()) == before
 
@@ -297,17 +290,17 @@ def test_a_typed_prediction_from_the_try_page_changes_no_number(day):
 
 def test_two_versions_interleaved_each_have_their_own_consistent_numbers(day):
     scored1, alerts1, _ = check_agreement(day.snap(VERSION))
-    assert day.replay("nb-v4", "10-20") == 0
-    v4 = day.snap("nb-v4")
+    assert day.replay("nb-v5", "10-20") == 0
+    v4 = day.snap("nb-v5")
     scored4, alerts4, _ = check_agreement(v4)
-    assert scored4 == sql(day.db, "SELECT COUNT(*) FROM predictions_log WHERE model_version = 'nb-v4'")[0][0]
+    assert scored4 == sql(day.db, "SELECT COUNT(*) FROM predictions_log WHERE model_version = 'nb-v5'")[0][0]
     assert check_agreement(day.snap(VERSION)) == (scored1, alerts1, 0), "the other version did not move"
     default = overview_figures(day.client)
     assert default["scored"] == scored4, "the newest version is the default"
     # a decision on one version leaves the other alone
-    first = queue_ids(body(day.client, "/queue?version=nb-v4"))[0]
-    assert day.decide(first, "fraud", version="nb-v4").status_code == 302
-    assert check_agreement(day.snap("nb-v4"))[2] == 1
+    first = queue_ids(body(day.client, "/queue?version=nb-v5"))[0]
+    assert day.decide(first, "fraud", version="nb-v5").status_code == 302
+    assert check_agreement(day.snap("nb-v5"))[2] == 1
     assert check_agreement(day.snap(VERSION))[2] == 0
 
 
@@ -318,8 +311,8 @@ def test_a_decision_with_the_wrong_version_is_a_404_and_changes_nothing(day):
 
 
 def test_the_same_transaction_scored_by_two_versions_is_one_bar_in_each(day):
-    assert day.replay("nb-v4", "1-5") == 0
-    for version in (VERSION, "nb-v4"):
+    assert day.replay("nb-v5", "1-5") == 0
+    for version in (VERSION, "nb-v5"):
         recent = live(day.client, f"?version={version}")["recent"]
         txs = [item["tx"] for item in recent]
         assert len(txs) == len(set(txs))

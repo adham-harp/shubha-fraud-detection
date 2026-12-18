@@ -70,14 +70,14 @@ footer a{margin-right:1rem}
     <p class="lead">Shubha screens mobile-wallet transactions, ranks the suspicious ones for a fraud analyst, says why each one was flagged, and stores the analyst's decision as training data for the next model. It flags; it never blocks a payment.</p>
     <div class="btns"><a class="btn primary" href="#video">Watch the demo</a><a class="btn" href="https://github.com/adham-harp/shubha-fraud-detection">View the code</a><a class="btn" href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/final_report.md">Read the report</a></div>
   </div>
-  <img class="shot" src="assets/review.png" width="1360" height="860" alt="The Review page of the analyst console: one open alert with its amount, probability, drain strip and reasons">
+  <img class="shot" src="assets/review.png" width="1360" height="860" alt="The Review page of the analyst console: one open alert with its amount, probability, the signs that look unusual and the reasons">
 </div></div>
 
 <section id="how"><div class="wrap">
   <h2>Three layers, kept apart</h2>
   <p class="sub">Each layer can be replaced without touching the others. The console never imports the model, and it saves a decision only by calling the API.</p>
   <div class="layers">
-    <div class="layer"><h3>Model</h3><p>A Naive Bayes classifier written from scratch, plus three readable rules. A gradient boosting model, also from scratch, is evaluated offline on real data.</p></div>
+    <div class="layer"><h3>Model</h3><p>A Naive Bayes classifier written from scratch on 13 plain-words features, plus three readable rules.</p></div>
     <div class="layer"><h3>Scoring API</h3><p>Flask. <code>POST /score</code> returns a probability, a verdict and plain-words reasons; <code>POST /decisions</code> stores one decision per prediction.</p></div>
     <div class="layer"><h3>Analyst console</h3><p>Flask. Reads the SQLite database read-only: review one alert at a time, the alert queue, a case file per alert, a dashboard and statistics.</p></div>
   </div>
@@ -85,29 +85,29 @@ footer a{margin-right:1rem}
 </div></section>
 
 <section id="results"><div class="wrap">
-  <h2>Results on real data</h2>
-  <p class="sub">IEEE-CIS Fraud Detection: one payment processor, split by time, test slice never used to choose anything. Every number comes from the project's own code.</p>
+  <h2>Results on the team-made data</h2>
+  <p class="sub">Shubha-Sim: 600,000 synthetic wallet transactions with several separate causes of fraud. Held-out range (steps 241 to 720), looked at once, threshold chosen on validation data only. Every number comes from the project's own code.</p>
   <table>
-    <thead><tr><th scope="col">Model</th><th scope="col">PR-AUC</th><th scope="col">Precision</th><th scope="col">Recall</th></tr></thead>
+    <thead><tr><th scope="col">Model</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th></tr></thead>
     <tbody>
-      <tr><td>Gradient boosting (from scratch)</td><td class="n">0.5429</td><td class="n">57.48%</td><td class="n">48.98%</td></tr>
-      <tr><td>Naive Bayes</td><td class="n">0.1286</td><td class="n">16.23%</td><td class="n">36.43%</td></tr>
-      <tr><td>Never fraud (baseline)</td><td class="n">0.0348</td><td>n/a</td><td>0%</td></tr>
+      <tr><td>Naive Bayes (nb-v4)</td><td class="n">98.35%</td><td class="n">80.27%</td><td class="n">88.39%</td></tr>
+      <tr><td>Three rules only</td><td class="n">99.36%</td><td class="n">48.44%</td><td class="n">65.13%</td></tr>
+      <tr><td>Never fraud (baseline)</td><td>n/a</td><td class="n">0%</td><td class="n">0%</td></tr>
     </tbody>
   </table>
-  <p class="sub" style="margin-top:1rem">ROC-AUC of the gradient boosting model is 0.9113. The running system is demonstrated on PaySim, a synthetic data set, with Naive Bayes. Method and limits: <a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/real_data.md">docs/real_data.md</a>.</p>
+  <p class="sub" style="margin-top:1rem">About 39% of the rows are fraud by design, so precision is higher than a real operator would see. The model misses about one fraud in five. The data and its rules are written down in <a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/sim_spec.md">docs/sim_spec.md</a>.</p>
 </div></section>
 
 <section id="tour"><div class="wrap">
   <h2>A tour of the console</h2>
-  <p class="sub">Screenshots from the local demo with invented data (the banner says so). Nothing on them is a result of the project.</p>
+  <p class="sub">Screenshots from the local demo with invented rows (the banner says so). Nothing on them is a result of the project.</p>
   <div class="tour">
     <figure><img class="shot" loading="lazy" src="assets/queue.png" width="1360" height="860" alt="The alert queue"><figcaption><b>Alert queue.</b> Open alerts, riskiest first, each with its reasons and two decision buttons.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="assets/casefile.png" width="1360" height="860" alt="A case file"><figcaption><b>Case file.</b> The whole transaction, balances before and after, and the history of both accounts.</figcaption></figure>
+    <figure><img class="shot" loading="lazy" src="assets/casefile.png" width="1360" height="860" alt="A case file"><figcaption><b>Case file.</b> The whole transaction, the signs that look unusual, and the history of both accounts.</figcaption></figure>
     <figure><img class="shot" loading="lazy" src="assets/investigate.png" width="1360" height="860" alt="The investigation page"><figcaption><b>Investigate.</b> Numbered evidence and a points tally. A suggestion only; it is a heuristic and claims no accuracy.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="assets/dashboard.png" width="1360" height="860" alt="The dashboard"><figcaption><b>Dashboard.</b> The real-data models compared, and a what-if threshold with precision and recall.</figcaption></figure>
+    <figure><img class="shot" loading="lazy" src="assets/dashboard.png" width="1360" height="860" alt="The dashboard"><figcaption><b>Dashboard.</b> The models compared on the held-out range, and a what-if threshold with precision and recall.</figcaption></figure>
     <figure><img class="shot" loading="lazy" src="assets/try.png" width="1360" height="860" alt="Try the AI"><figcaption><b>Try the AI.</b> Enter a payment and read the verdict with its reasons.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="assets/statistics.png" width="1360" height="860" alt="The statistics page"><figcaption><b>Statistics.</b> Confidence intervals, tests with their assumptions, and a regression, in plain words.</figcaption></figure>
+    <figure><img class="shot" loading="lazy" src="assets/statistics.png" width="1360" height="860" alt="The statistics page"><figcaption><b>Statistics.</b> Effect sizes, confidence intervals, tests with their assumptions, and odds ratios, in plain words.</figcaption></figure>
   </div>
 </div></section>
 
@@ -126,14 +126,14 @@ cp .env.example .env
 docker compose build
 docker compose run --rm build-db
 docker compose up --wait</pre>
-  <p>Then open <code>http://127.0.0.1:5001</code>. The full guide, including the Windows setup and the real data, is in the <a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/user_guide.md">user guide</a>.</p>
+  <p>Then open <code>http://127.0.0.1:5001</code>. The full guide, including the Windows setup, is in the <a href="https://github.com/adham-harp/shubha-fraud-detection/blob/main/docs/user_guide.md">user guide</a>.</p>
 </div></section>
 
 <section><div class="wrap">
   <h2>Limits</h2>
   <div class="limits">
-    <p>PaySim is synthetic and its fraud almost always empties the sender's account, so results show how the method behaves, not how it would perform at a real company.</p>
-    <p>Probabilities are inflated because training used 6.2% fraud. The real-data model is evaluated offline only, and its test slice was scored four times.</p>
+    <p>The data is synthetic and made by the project team. Its fraud patterns are the ones written in the specification, so a good result shows that the model recovers them, not that it would detect real fraud.</p>
+    <p>The fraud share (about 39%) is far above a real operator's, and the probabilities are only a ranking aid. The data generator's fraud rates were raised once, before the final evaluation was run, and this is recorded in the specification.</p>
   </div>
 </div></section>
 </main>

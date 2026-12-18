@@ -71,7 +71,7 @@ jobs:
         run: |
           curl --fail --silent --show-error http://127.0.0.1:5000/health
           echo
-          curl --fail --silent --show-error http://127.0.0.1:5001/login | grep --quiet "DEMO DATA - not PaySim"
+          curl --fail --silent --show-error http://127.0.0.1:5001/login | grep --quiet "DEMO DATA - invented rows"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST http://127.0.0.1:5000/score)" = "401"
           docker compose ps
 

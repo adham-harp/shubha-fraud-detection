@@ -29,8 +29,8 @@ def no_cache(monkeypatch):
 
 
 STEP_PATTERNS = {
-    "one_step": [1], "last_step": [250], "edges": [1, 250], "all": list(range(1, 251)), "middle": [125],
-    "gap": [1, 2, 3, 200, 201], "every_tenth": list(range(1, 251, 10)), "two_apart": [100, 102],
+    "one_step": [1], "last_step": [240], "edges": [1, 240], "all": list(range(1, 241)), "middle": [125],
+    "gap": [1, 2, 3, 200, 201], "every_tenth": list(range(1, 241, 10)), "two_apart": [100, 102],
 }
 ALERT_SHARES = {"none": 0.0, "some": 0.2, "all": 1.0}
 DECISION_SHARES = {"none": 0.0, "half": 0.5, "all": 1.0}
@@ -93,7 +93,7 @@ def test_every_shape_of_data_gives_charts_inside_their_boxes_and_numbers_that_ag
 @pytest.mark.parametrize("seed", range(12))
 def test_random_data_keeps_every_page_in_agreement(tmp_path, seed):
     rng = random.Random(seed)
-    steps = sorted(rng.sample(range(1, 251), rng.randint(1, 40)))
+    steps = sorted(rng.sample(range(1, 241), rng.randint(1, 40)))
     client = shaped(tmp_path, steps, rng.random(), rng.random(), per_step=rng.randint(1, 5), seed=seed)
     check_agreement(snapshot(client))
     assert inside_the_boxes(body(client, "/queue")) == []
@@ -102,11 +102,11 @@ def test_random_data_keeps_every_page_in_agreement(tmp_path, seed):
 def test_the_strip_shows_the_150_newest_of_a_thousand_and_says_so(tmp_path):
     b = DbBuilder(tmp_path / "many.db")
     for n in range(1000):
-        b.scored(step=1 + n % 250, p=0.97 if n % 100 == 99 else 0.05, sender=f"S{n}", receiver=f"R{n % 7}")
+        b.scored(step=1 + n % 240, p=0.97 if n % 100 == 99 else 0.05, sender=f"S{n}", receiver=f"R{n % 7}")
     client = console_client(b.done(), tmp=tmp_path)
     ov = overview_figures(client)
     assert ov["scored"] == 1000 and ov["bars"] == 150 and ov["table_rows"] == 150
-    assert overview.overview_view(client.application.shubha_db, "nb-v3")["shown"] == 150
+    assert overview.overview_view(client.application.shubha_db, "nb-v4")["shown"] == 150
     assert [i["id"] for i in live(client)["recent"]] == list(range(851, 1001))
     assert ov["caps"] == 2, "the alerts at ids 900 and 1000"
 
@@ -119,5 +119,5 @@ def test_the_strip_query_walks_the_newest_predictions_and_does_not_read_every_tr
     db = bulk_database(tmp_path / "plan.db", 3000)
     with closing(queries.connect(db)) as conn:
         plan = " | ".join(row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + overview.RECENT_SQL,
-                                                          ("nb-v3", 1, 250, overview.FETCH_ROWS)))
+                                                          ("nb-v4", 1, 240, overview.FETCH_ROWS)))
     assert "idx_tx_step" not in plan and "TEMP B-TREE" not in plan, plan

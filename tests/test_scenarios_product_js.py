@@ -26,7 +26,7 @@ def database(tmp_path, probabilities, alerts=()):
     """One scored transaction per probability (steps 1, 2, 3 ...); alerts = indexes that raised an alert."""
     b = DbBuilder(tmp_path / "js.db")
     for n, p in enumerate(probabilities):
-        tid = b.tx(step=1 + n % 250)
+        tid = b.tx(step=1 + n % 240)
         b.pred(tid, p=p, verdict="FRAUD" if n in alerts else "NOT_FRAUD")
     return console_client(b.done(), tmp=tmp_path)
 
@@ -58,7 +58,7 @@ def drawn(tmp_path, client):
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_the_script_draws_the_same_bars_rows_and_figures_as_the_server_for_three_digit_probabilities(tmp_path, seed):
     rng = random.Random(seed)
-    probabilities = [round(rng.random(), 3) for _ in range(40)] + [0.0, 1.0, 0.25, 0.6, 0.249, 0.599]
+    probabilities = [round(rng.random(), 3) for _ in range(40)] + [0.0, 1.0, 0.25, 0.6, 0.239, 0.599]
     alerts = {n for n, p in enumerate(probabilities) if p >= 0.9}
     client = database(tmp_path, probabilities, alerts)
     view = server_view(client)

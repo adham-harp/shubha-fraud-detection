@@ -7,7 +7,7 @@ PRAGMA foreign_keys = ON;
 -- 1) transaction_types: the type name is stored once instead of millions of times
 CREATE TABLE transaction_types (
   type_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  type_name TEXT NOT NULL UNIQUE            -- PAYMENT, TRANSFER, CASH_OUT, CASH_IN, DEBIT
+  type_name TEXT NOT NULL UNIQUE            -- Shubha-Sim: PAYMENT, TRANSFER, CASH_OUT, CASH_IN, BILL_PAY, AIRTIME
 );
 
 -- 2) accounts: each account is stored once (as sender or receiver)
@@ -28,6 +28,19 @@ CREATE TABLE transactions (
   new_balance_orig REAL    NOT NULL,
   old_balance_dest REAL    NOT NULL,
   new_balance_dest REAL    NOT NULL,
+  -- Shubha-Sim causal features (docs/sim_spec.md). Added without removing any column; they stay NULL for a
+  -- row loaded from a file that has none of them. The balances above are kept for display only.
+  sender_account_age_days    INTEGER NULL CHECK (sender_account_age_days IS NULL OR sender_account_age_days >= 0),
+  recipient_account_age_days INTEGER NULL CHECK (recipient_account_age_days IS NULL OR recipient_account_age_days >= 0),
+  new_device         INTEGER NULL CHECK (new_device IS NULL OR new_device IN (0, 1)),
+  location_change    TEXT    NULL CHECK (location_change IS NULL OR location_change IN ('same_city', 'other_city', 'foreign')),
+  tx_count_1h        INTEGER NULL CHECK (tx_count_1h IS NULL OR tx_count_1h >= 0),
+  amount_vs_avg      REAL    NULL CHECK (amount_vs_avg IS NULL OR amount_vs_avg >= 0),
+  new_recipient      INTEGER NULL CHECK (new_recipient IS NULL OR new_recipient IN (0, 1)),
+  recipient_reports  INTEGER NULL CHECK (recipient_reports IS NULL OR recipient_reports >= 0),
+  failed_logins_24h  INTEGER NULL CHECK (failed_logins_24h IS NULL OR failed_logins_24h >= 0),
+  channel            TEXT    NULL CHECK (channel IS NULL OR channel IN ('app', 'ussd', 'agent')),
+  kyc_level          TEXT    NULL CHECK (kyc_level IS NULL OR kyc_level IN ('basic', 'verified')),
   CONSTRAINT fk_tx_type     FOREIGN KEY (type_id)     REFERENCES transaction_types (type_id),
   CONSTRAINT fk_tx_sender   FOREIGN KEY (sender_id)   REFERENCES accounts (account_id),
   CONSTRAINT fk_tx_receiver FOREIGN KEY (receiver_id) REFERENCES accounts (account_id)

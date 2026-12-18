@@ -9,7 +9,7 @@ import pytest
 
 from shubha.db import load
 from shubha.db.load import load_csv
-from shubha.replay import CONSOLE_LAST_STEP, replay, replay_by_step
+from shubha.replay import CONSOLE_LAST_STEP, replay
 
 COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
            "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud"]
@@ -20,10 +20,10 @@ ROWS = [
     [1, "TRANSFER", 900.0, "C2", 900.0, 0.0, "C3", 10.0, 910.0, 1, 0],
     [3, "CASH_OUT", 900.0, "C3", 910.0, 10.0, "C4", 0.0, 900.0, 1, 1],
     [1, "CASH_IN", 20.5, "C1", 450.0, 470.5, "C5", 1.0, 0.0, 0, 0],
-    [250, "DEBIT", 5.0, "C4", 900.0, 895.0, "C1", 470.5, 475.5, 0, 0],
+    [240, "DEBIT", 5.0, "C4", 900.0, 895.0, "C1", 470.5, 475.5, 0, 0],
     [2, "PAYMENT", 12.25, "C1", 470.5, 458.25, "M1", 0.0, 0.0, 0, 0],
-    [251, "TRANSFER", 77.0, "C5", 100.0, 23.0, "C2", 0.0, 77.0, 0, 0],
-    [743, "CASH_OUT", 10.0, "C2", 50.0, 40.0, "C5", 5.0, 15.0, 0, 0],
+    [241, "TRANSFER", 77.0, "C5", 100.0, 23.0, "C2", 0.0, 77.0, 0, 0],
+    [720, "CASH_OUT", 10.0, "C2", 50.0, 40.0, "C5", 5.0, 15.0, 0, 0],
     [1, "PAYMENT", 1.0, "C6", 1.0, 0.0, "M1", 0.0, 0.0, 0, 0],
 ]
 
@@ -176,7 +176,7 @@ def test_the_loaded_database_has_the_five_tables_and_foreign_keys_hold(db_path):
 # ---- replay ----
 
 def test_replay_is_ordered_by_step_then_transaction_id(db_path):
-    got = [(t["step"], t["transaction_id"]) for t in replay(db_path, 1, 743)]
+    got = [(t["step"], t["transaction_id"]) for t in replay(db_path, 1, 720)]
     assert got == sorted(got)
     assert len(got) == len(ROWS)
     steps = [s for s, _ in got]
@@ -190,26 +190,21 @@ def test_rows_of_the_same_step_keep_their_load_order(db_path):
 
 def test_replay_default_stops_at_step_250_and_includes_it(db_path):
     got = list(replay(db_path))
-    assert max(t["step"] for t in got) == CONSOLE_LAST_STEP == 250
+    assert max(t["step"] for t in got) == CONSOLE_LAST_STEP == 240
     assert {t["transaction_id"] for t in got} == {1, 2, 3, 4, 5, 6, 9}
-    assert not any(t["step"] > 250 for t in got)
+    assert not any(t["step"] > 240 for t in got)
 
 
 def test_replay_never_shows_the_held_out_steps_unless_asked(db_path):
-    assert [t["step"] for t in replay(db_path, 251, 743)] == [251, 743]
-    with pytest.raises(ValueError):  # the default end is 250, so a start of 251 is refused, not silently empty
-        list(replay(db_path, 251))
+    assert [t["step"] for t in replay(db_path, 241, 720)] == [241, 720]
+    with pytest.raises(ValueError):  # the default end is 240, so a start of 241 is refused, not silently empty
+        list(replay(db_path, 241))
 
 
-@pytest.mark.parametrize("start, end", [(5, 1), (251, 250), (743, 1), (2, 1)])
+@pytest.mark.parametrize("start, end", [(5, 1), (241, 240), (720, 1), (2, 1)])
 def test_replay_refuses_a_start_after_the_end(db_path, start, end):
     with pytest.raises(ValueError, match="start_step"):
         list(replay(db_path, start, end))
-
-
-def test_replay_by_step_also_refuses_a_start_after_the_end(db_path):
-    with pytest.raises(ValueError):
-        list(replay_by_step(db_path, 9, 2))
 
 
 def test_replay_start_and_end_are_both_inclusive(db_path):
@@ -222,18 +217,6 @@ def test_replay_of_an_empty_range_is_empty(db_path):
     assert list(replay(db_path, 0, 0)) == []
 
 
-def test_replay_by_step_groups_each_hour_in_order(db_path):
-    groups = list(replay_by_step(db_path))
-    assert [step for step, _ in groups] == [1, 2, 3, 250]
-    assert [len(batch) for _, batch in groups] == [3, 1, 2, 1]
-    for step, batch in groups:
-        assert all(t["step"] == step for t in batch)
-
-
-def test_replay_by_step_on_an_empty_range_yields_nothing(db_path):
-    assert list(replay_by_step(db_path, 500, 600)) == []
-
-
 def test_replay_rows_have_the_type_name_and_the_stored_numbers(db_path):
     first = next(replay(db_path, 1, 1))
     assert first == {"transaction_id": 2, "step": 1, "type_name": "TRANSFER", "amount": 900.0,
@@ -243,8 +226,7 @@ def test_replay_rows_have_the_type_name_and_the_stored_numbers(db_path):
 
 def test_replay_changes_nothing_in_the_database(db_path):
     before = db_path.read_bytes()
-    list(replay(db_path, 1, 743))
-    list(replay_by_step(db_path, 1, 743))
+    list(replay(db_path, 1, 720))
     assert db_path.read_bytes() == before
     assert sorted(p.name for p in db_path.parent.iterdir() if p.name.startswith("tiny.db")) == ["tiny.db"]
 
@@ -258,6 +240,6 @@ def test_replay_of_a_missing_database_fails_and_creates_no_file(tmp_path):
 
 
 def test_replay_stops_cleanly_when_the_caller_abandons_it_midway(db_path):
-    generator = replay(db_path, 1, 743)
+    generator = replay(db_path, 1, 720)
     next(generator)
     generator.close()  # must close the connection without raising

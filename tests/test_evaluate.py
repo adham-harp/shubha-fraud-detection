@@ -2,6 +2,7 @@ import pytest
 
 from shubha.ai.evaluate import choose_threshold, confusion_counts, evaluate_csv, precision_recall_f1
 from shubha.ai.naive_bayes import NaiveBayes
+from tests.sim_helpers import EVERYDAY, sim_body
 
 
 def test_confusion_counts_and_metrics():
@@ -39,23 +40,28 @@ def test_threshold_choice_is_deterministic():
     assert choose_threshold(truth, probabilities) == choose_threshold(truth, probabilities)
 
 
+def sim_model():
+    """A tiny Shubha-Sim (v3) model fitted on one everyday and one takeover-like row."""
+    from shubha.ai.features_v3 import extract_features_v3
+
+    model = NaiveBayes().fit([extract_features_v3(sim_body(features=EVERYDAY, kind="PAYMENT")),
+                              extract_features_v3(sim_body())], [0, 1])
+    model.feature_set = "v3"
+    return model
+
+
 def test_chunked_csv_evaluation_returns_all_systems(tmp_path):
     import pandas as pd
 
-    rows = pd.DataFrame([
-        {"step": 1, "type": "PAYMENT", "amount": 10, "oldbalanceOrg": 20,
-         "oldbalanceDest": 10, "isFraud": 0},
-        {"step": 27, "type": "TRANSFER", "amount": 20, "oldbalanceOrg": 20,
-         "oldbalanceDest": 0, "isFraud": 1},
-    ])
+    rows = pd.DataFrame([{**sim_body(step=1, kind="PAYMENT", features=EVERYDAY), "isFraud": 0},
+                         {**sim_body(step=27), "isFraud": 1}])
     path = tmp_path / "tiny.csv"
     rows.to_csv(path, index=False)
-    model = NaiveBayes().fit([["PAYMENT", "low", "0-25", "no"],
-                              ["TRANSFER", "low", "100", "yes"]], [0, 1])
-    results, elapsed = evaluate_csv(path, model, threshold=0.5, chunksize=1)
+    results, elapsed = evaluate_csv(path, sim_model(), threshold=0.5, chunksize=1)
     assert list(results) == ["Never fraud", "Rules only", "Naive Bayes", "Naive Bayes OR rules"]
     assert results["Never fraud"]["tp"] == 0
-    assert results["Rules only"]["tp"] == 1
+    assert results["Rules only"]["tp"] == 1 and results["Rules only"]["fp"] == 0  # the takeover rule fires
+    assert results["Naive Bayes"]["tp"] == 1
     assert elapsed >= 0
 
 
@@ -69,17 +75,17 @@ def test_csv_evaluation_can_be_limited_to_a_step_range(tmp_path):
     import pandas as pd
 
     rows = pd.DataFrame([
-        {"step": 250, "type": "TRANSFER", "amount": 20, "oldbalanceOrg": 20, "oldbalanceDest": 0, "isFraud": 1},
-        {"step": 251, "type": "PAYMENT", "amount": 10, "oldbalanceOrg": 20, "oldbalanceDest": 10, "isFraud": 0},
-        {"step": 300, "type": "TRANSFER", "amount": 20, "oldbalanceOrg": 20, "oldbalanceDest": 0, "isFraud": 1},
-        {"step": 743, "type": "PAYMENT", "amount": 10, "oldbalanceOrg": 20, "oldbalanceDest": 10, "isFraud": 0},
+        {**sim_body(step=240), "isFraud": 1},
+        {**sim_body(step=241, kind="PAYMENT", features=EVERYDAY), "isFraud": 0},
+        {**sim_body(step=300), "isFraud": 1},
+        {**sim_body(step=720, kind="PAYMENT", features=EVERYDAY), "isFraud": 0},
     ])
     path = tmp_path / "steps.csv"
     rows.to_csv(path, index=False)
-    model = NaiveBayes().fit([["PAYMENT", "low", "0-25", "no"], ["TRANSFER", "low", "100", "yes"]], [0, 1])
-    held_out, _ = evaluate_csv(path, model, threshold=0.5, chunksize=2, step_range=(251, 743))
+    model = sim_model()
+    held_out, _ = evaluate_csv(path, model, threshold=0.5, chunksize=2, step_range=(241, 720))
     counts = held_out["Never fraud"]
-    assert counts["tn"] + counts["fn"] == 3 and counts["fn"] == 1  # the step-250 fraud row is left out
+    assert counts["tn"] + counts["fn"] == 3 and counts["fn"] == 1  # the step-240 fraud row is left out
     everything, _ = evaluate_csv(path, model, threshold=0.5, chunksize=2)
     assert everything["Never fraud"]["fn"] == 2
 

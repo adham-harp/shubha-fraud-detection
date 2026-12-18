@@ -17,12 +17,11 @@ FOREST_VIEW_W, FOREST_LABEL_X, FOREST_LEFT, FOREST_WIDTH = 640, 190, 200, 240
 FOREST_ROW, FOREST_TOP = 44, 34
 FOREST_VALUE_X = 452
 MAX_TICKS = 8
-FIT_NAMES = (("ml", "maximum likelihood"), ("penalised", "penalised (Firth)"),
-             ("within_emptied", "emptied accounts only"))
-SHORT_TERM = {"log10_amount": "Amount, tenfold increase", "account_emptied": "Account emptied"}
-LINE_HOLDS = "consistent with a straight line, by the rule of thumb of R-squared at least {cut}"
-LINE_FAILS = "the log-odds look curved, so a straight-line term is a rough summary"
-LINE_UNKNOWN = "The linearity check could not be run on these rows."
+TERM_LABEL = {"new_device": "New device", "location_change": "Location change", "new_recipient": "New recipient",
+              "recipient_reports_1plus": "Recipient reported (1 or more)",
+              "failed_logins_1plus": "Failed sign-ins (1 or more)",
+              "log2_amount_vs_avg": "Amount vs usual, per doubling",
+              "tx_count_1h_2plus": "2 or more transactions in the last hour"}
 
 
 def positive(value):
@@ -69,28 +68,27 @@ def tick_text(exponent):
 
 
 def forest_rows(view):
-    """One row per odds ratio of the fits that converged (the intercept is a baseline, not an effect)."""
+    """One row per odds ratio of the fit when it converged (the intercept is a baseline, not an effect)."""
+    fit = view["regression"]["fit"]
     rows = []
-    for key, fit_name in FIT_NAMES:
-        fit = view["regression"][key]
-        if fit["status"] != "ok":
+    if fit["status"] != "ok":
+        return rows
+    for term in fit["terms"] or []:
+        if term["name"] == "intercept":
             continue
-        for term in fit["terms"] or []:
-            if term["name"] == "intercept":
-                continue
-            ratio, low, high = term["odds_ratio"], term["or_lower"], term["or_upper"]
-            drawn = usable_ratio(ratio, low, high)
-            label = SHORT_TERM.get(term["name"], term["name"] if isinstance(term["name"], str) else NOT_AVAILABLE)
-            rows.append({
-                "label": label, "label_short": short(label),
-                "fit": fit_name, "drawn": drawn, "ratio": ratio, "low": low, "high": high,
-                "ratio_text": format_ratio(ratio), "low_text": format_ratio(low), "high_text": format_ratio(high),
-                "crosses_one": bool(drawn and low <= 1 <= high)})
+        ratio, low, high = term["odds_ratio"], term["or_lower"], term["or_upper"]
+        drawn = usable_ratio(ratio, low, high)
+        label = TERM_LABEL.get(term["name"], term["name"] if isinstance(term["name"], str) else NOT_AVAILABLE)
+        rows.append({
+            "label": label, "label_short": short(label), "drawn": drawn, "ratio": ratio, "low": low, "high": high,
+            "ratio_text": format_ratio(ratio), "low_text": format_ratio(low), "high_text": format_ratio(high),
+            "crosses_one": bool(drawn and low <= 1 <= high)})
     return rows
 
 
 def forest_chart(view):
-    """Rows, axis and shapes of the forest plot from the statistics view; rows is empty when no fit converged."""
+    """Rows, axis and shapes of the forest plot from the statistics view;
+    rows is empty when the fit did not converge."""
     rows = forest_rows(view)
     if not rows:
         return {"empty": True, "rows": []}
@@ -106,7 +104,7 @@ def forest_chart(view):
 
     for index, row in enumerate(rows):
         top = FOREST_TOP + index * FOREST_ROW
-        row.update({"label_y": num(top + 18), "fit_y": num(top + 34), "mid": num(top + 22), "cap_top": num(top + 15),
+        row.update({"label_y": num(top + 22), "mid": num(top + 22), "cap_top": num(top + 15),
                     "cap_bottom": num(top + 29), "value_y": num(top + 26)})
         if row["drawn"]:
             row.update({"cx": num(x(row["ratio"])), "lo": num(x(row["low"])), "hi": num(x(row["high"])),
@@ -124,86 +122,83 @@ def forest_chart(view):
             "height": num(axis_y + 50), "width": FOREST_VIEW_W, "left": FOREST_LEFT,
             "right": num(FOREST_LEFT + FOREST_WIDTH), "label_x": FOREST_LABEL_X, "value_x": FOREST_VALUE_X,
             "drawn": sum(1 for r in rows if r["drawn"]),
-            "summary": "; ".join(f"{r['label_short']} ({r['fit']}) {r['value']}" for r in rows)}
+            "summary": "; ".join(f"{r['label_short']} {r['value']}" for r in rows)}
 
 
-def _fit_for_emptied(view):
-    """(fit name, its account_emptied term) from the first converged fit that has one, else (None, None)."""
-    for key, name in FIT_NAMES[:2]:
-        fit = view["regression"][key]
-        if fit["status"] == "ok":
-            for term in fit["terms"] or []:
-                if term["name"] == "account_emptied":
-                    return name, term
-    return None, None
+def _term(view, name):
+    """The odds-ratio term of this name from the fit, or None when the fit did not converge or it is not drawable."""
+    fit = view["regression"]["fit"]
+    if fit["status"] != "ok":
+        return None
+    for term in fit["terms"] or []:
+        if term["name"] == name and usable_ratio(term["odds_ratio"], term["or_lower"], term["or_upper"]):
+            return term
+    return None
 
 
-def _direction(ratio):
-    """'higher', 'lower' or 'the same' for an odds ratio above, below or equal to one."""
-    return "higher" if ratio > 1 else "lower" if ratio < 1 else "the same"
+def _rate(view, variable, value):
+    return next((r["rate"] for r in view["rates"] if r["variable"] == variable and r["value"] == value), None)
 
 
-def findings(view, derived, fit_status_text):
+def _other(view, name):
+    return next((o for o in view["association"]["others"] if o["name"] == name), None)
+
+
+def _odds_card(view, key, title, name, subject, conf, extra=""):
+    term = _term(view, name)
+    if term is None:
+        return {"key": key, "title": title, "figure": NOT_AVAILABLE,
+                "text": "The odds ratio is not available: the fit did not converge or is not in the statistics file.",
+                "caveat": None}
+    return {"key": key, "title": title, "figure": f"{fmt(term['odds_ratio'], 1)} times the odds",
+            "text": (f"With the other five signs held fixed, {subject} goes with about {fmt(term['odds_ratio'], 1)} "
+                     f"times the odds of fraud ({conf} interval {fmt(term['or_lower'], 1)} to "
+                     f"{fmt(term['or_upper'], 1)}).{extra}"),
+            "caveat": "The sample is about 39% fraud by design and the patterns are the ones written in the data "
+                      "specification, so this shows the model can recover them, not that real fraud looks like this."}
+
+
+def findings(view, derived):
     """The four finding cards: dicts of key, title, figure, text and an optional caveat, all fixed wording."""
     conf = format_percent(view["intervals"]["confidence"], 0)
     welch, eff = view["difference"]["welch"], view["difference"]["effect_sizes"]
+    groups = view["groups"]
     cards = []
-    # 1. are fraud amounts larger
     if welch["ratio"] is None:
-        cards.append({"key": "amount", "title": "Fraud amounts compared with legitimate ones",
-                      "figure": NOT_AVAILABLE, "text": "The comparison is not in the statistics file.", "caveat": None})
+        cards.append({"key": "amount", "title": "Amount compared with the usual amount", "figure": NOT_AVAILABLE,
+                      "text": "The comparison is not in the statistics file.", "caveat": None})
     else:
         cards.append({
-            "key": "amount", "title": f"Fraud amounts are {derived['larger'] or 'different'}",
-            "figure": f"{fmt(welch['ratio'], 1)} times",
-            "text": (f"A typical fraud amount is about {fmt(welch['ratio'], 1)} times a typical legitimate "
-                     f"one ({conf} interval {fmt(welch['ratio_lower'], 2)} to "
-                     f"{fmt(welch['ratio_upper'], 2)}). Cohen's d is {fmt(eff['cohens_d'], 2)}, "
-                     f"a {derived['d_label']} effect."),
+            "key": "amount", "title": "Fraud amounts are larger than the customer's usual amount",
+            "figure": f"{fmt(groups['fraud']['median_ratio'], 2)} times usual",
+            "text": (f"The typical fraud is {fmt(groups['fraud']['median_ratio'], 2)} times the customer's usual "
+                     f"amount, the typical legitimate payment {fmt(groups['legit']['median_ratio'], 2)} times. On the "
+                     f"log scale the ratio of the two is {fmt(welch['ratio'], 2)} ({conf} interval "
+                     f"{fmt(welch['ratio_lower'], 2)} to {fmt(welch['ratio_upper'], 2)}); Cohen's d is "
+                     f"{fmt(eff['cohens_d'], 2)}, a {derived['d_label']} effect."),
             "caveat": None})
-    # 2. the emptied account
-    fit_name, term = _fit_for_emptied(view)
-    pop, table = view["regression"]["population"], view["regression"]["emptied_table"]
-    if term is None or not usable_ratio(term["odds_ratio"], term["or_lower"], term["or_upper"]):
-        cards.append({"key": "emptied", "title": "An emptied sender account",
-                      "figure": NOT_AVAILABLE,
-                      "text": fit_status_text(view["regression"]["ml"]["status"]), "caveat": None})
-    else:
+    device = _other(view, "new_device")
+    new_rate, known_rate = _rate(view, "new_device", "new device"), _rate(view, "new_device", "known device")
+    card = _odds_card(view, "device", "A new device goes with fraud", "new_device", "a new device", conf)
+    if device and new_rate is not None and known_rate is not None:
+        card["text"] = (f"Fraud is {format_percent(new_rate, 1)} of the payments from a new device and "
+                        f"{format_percent(known_rate, 1)} of those from a known device (Cramer's V "
+                        f"{fmt(device['cramers_v'], 2)}). " + card["text"])
+    cards.append(card)
+    cards.append(_odds_card(view, "recipient", "A reported recipient goes with fraud", "recipient_reports_1plus",
+                            "a recipient with at least one earlier fraud report", conf))
+    rows = sorted((r for r in view["intervals"]["wilson"] if r["type"] != "OVERALL" and r["rate"] is not None),
+                  key=lambda r: r["rate"])
+    if rows:
+        low, high = rows[0], rows[-1]
         cards.append({
-            "key": "emptied", "title": f"An emptied sender account goes with {_direction(term['odds_ratio'])} odds",
-            "figure": f"{fmt(term['odds_ratio'], 1)} times the odds",
-            "text": (f"Among transfers and cash-outs, fraud has about {fmt(term['odds_ratio'], 1)} times the "
-                     f"odds when the sender's account is emptied ({conf} interval "
-                     f"{fmt(term['or_lower'], 1)} to {fmt(term['or_upper'], 1)}, {fit_name} fit), "
-                     f"with the amount held fixed. Of the {fmt_count(pop['fraud'])} fraud rows used, "
-                     f"{fmt_count(table['emptied_fraud'])} emptied the account."),
-            "caveat": "PaySim fraud almost always empties the sender's account: this describes the simulator's "
-                      "rules, not real wallets."})
-    # 3. the size of the correlation
-    point = view["correlation"]["point_biserial"]
-    if point["r"] is None:
-        cards.append({"key": "correlation", "title": "Amount and the fraud flag", "figure": NOT_AVAILABLE,
-                      "text": "The correlation is not in the statistics file.", "caveat": None})
+            "key": "type", "title": "Fraud rates differ by transaction type",
+            "figure": f"{format_percent(low['rate'], 0)} to {format_percent(high['rate'], 0)}",
+            "text": (f"{high['type']} has the highest fraud rate ({format_percent(high['rate'], 1)}) and "
+                     f"{low['type']} the lowest ({format_percent(low['rate'], 1)}); Cramer's V is "
+                     f"{fmt(view['association']['cramers_v'], 2)}."),
+            "caveat": "The rates per type were chosen by the team when it wrote the data specification."})
     else:
-        cards.append({
-            "key": "correlation", "title": f"The straight correlation with the amount is {derived['r_label']}",
-            "figure": f"r = {fmt(point['r'], 3)}",
-            "text": (f"The point-biserial correlation is {fmt(point['r'], 4)} ({conf} interval "
-                     f"{fmt(point['lower'], 4)} to {fmt(point['upper'], 4)}); the amount explains "
-                     f"about {format_percent(derived['r_squared'], 2)} of the variation of the fraud flag."),
-            "caveat": "A rare yes-or-no flag limits how large any correlation can be, so a small value does not mean "
-                      "the amount is unimportant: compare it with the first card."})
-    # 4. does the straight-line assumption hold
-    line = view["regression"]["linearity"]
-    if derived["straight"] is None:
-        title, figure, text = ("The straight-line assumption was not checked", NOT_AVAILABLE, LINE_UNKNOWN)
-    else:
-        title = ("The straight-line assumption holds" if derived["straight"]
-                 else "The straight-line assumption looks doubtful")
-        figure = f"R-squared {fmt(line['r_squared'], 2)}"
-        words = LINE_HOLDS.format(cut=fmt(derived["straight_cut"], 2)) if derived["straight"] else LINE_FAILS
-        text = (f"The log-odds of fraud against the logarithm of the amount, in {len(line['bins'] or [])} groups: "
-                f"the largest gap between a group and the straight line is {fmt(line['max_abs_gap'], 2)} "
-                f"log-odds units ({words}). {fit_status_text(view['regression']['ml']['status'])}")
-    cards.append({"key": "line", "title": title, "figure": figure, "text": text, "caveat": None})
+        cards.append({"key": "type", "title": "Fraud rates by transaction type", "figure": NOT_AVAILABLE,
+                      "text": "The rates are not in the statistics file.", "caveat": None})
     return cards

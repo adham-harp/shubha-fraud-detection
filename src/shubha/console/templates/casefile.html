@@ -1,17 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Alerts - case file #{{ view.prediction_id }} - Shubha console{% endblock %}
-{% macro balances(heading, party) %}
-<figure class="balance">
-  <figcaption>{{ heading }}</figcaption>
-  <div class="balance-body">
-    <svg class="balance-bars" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="{{ heading }} balance before {{ '{:,.2f}'.format(party.before) }} and after {{ '{:,.2f}'.format(party.after) }}"><rect class="bbar before" x="0" y="3" width="{{ party.bars.before }}" height="14"/><rect class="bbar after" x="0" y="23" width="{{ party.bars.after }}" height="14"/></svg>
-    <dl class="balance-values">
-      <div><dt>Before</dt><dd>{{ '{:,.2f}'.format(party.before) }}</dd></div>
-      <div><dt>After</dt><dd>{{ '{:,.2f}'.format(party.after) }}</dd></div>
-    </dl>
-  </div>
-</figure>
-{% endmacro %}
+{% from "_signs.html" import signs %}
 {% macro role_block(entry, who, title) %}
 {% set hist = entry.hist %}
 <div class="role" id="role-{{ who }}-{{ entry.role }}">
@@ -52,7 +41,7 @@
 <p class="crumb"><a href="{{ url_for('queue', version=view.version) }}">Back to the alerts</a></p>
 <h1>Case file: alert #{{ view.prediction_id }}</h1>
 <p class="lead">{{ view.type }} of {{ '{:,.2f}'.format(view.amount) }} from {{ view.sender.name }} to {{ view.receiver.name }}, scored {{ view.percent }}% likely to be fraud by model version {{ view.version }}.</p>
-<p class="note">Only steps {{ first_step }} to {{ last_step }} of the database are counted below. PaySim is synthetic: in it most sending accounts appear once, while receiving accounts repeat much more often. The probability is inflated because the model was trained on a sample with 6.2% fraud.</p>
+<p class="note">Only steps {{ first_step }} to {{ last_step }} of the database are counted in the history below. Shubha-Sim is synthetic, and the probability is only a ranking aid: the model was trained on a data set with about 39% fraud.</p>
 
 <p class="links"><a class="button solid" href="{{ url_for('investigation', prediction_id=view.prediction_id, version=view.version) }}">Investigate this alert</a></p>
 
@@ -74,13 +63,10 @@
   {% for kind, items in view.reason_groups %}<ul class="reasons {{ kind }}">{% for reason in items %}<li>{{ reason }}</li>{% endfor %}</ul>{% else %}<p class="empty-line">No reasons were stored with this alert.</p>{% endfor %}
 </section>
 
-<section aria-labelledby="bal-title">
-  <h2 id="bal-title">Balances before and after</h2>
-  <div class="balances">
-    {{ balances('Sender', view.sender) }}
-    {{ balances('Receiver', view.receiver) }}
-  </div>
-  <p class="help">Each pair of bars is drawn to the larger of its two balances.</p>
+<section aria-labelledby="signs-title">
+  <h2 id="signs-title">What the transaction looks like</h2>
+  {{ signs(view.signs) }}
+  <p class="help">Lines marked unusual are the signs that are typical of fraud in the data specification. They only mark a line: they are not a score.</p>
 </section>
 
 {{ history_block('Receiver history', 'receiver', view.receiver_history) }}

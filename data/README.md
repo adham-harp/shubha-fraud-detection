@@ -1,45 +1,39 @@
 # Data
 
-**Source:** PaySim synthetic mobile-money dataset on Kaggle, <https://www.kaggle.com/datasets/ealaxi/paysim1> (`ealaxi/paysim1`).
-**Size:** 6,362,620 rows × 11 columns, one CSV of about 470 MB (`PS_20174392719_1491204439457_log.csv`).
-**Reference:** E. A. Lopez-Rojas, A. Elmir and S. Axelsson, "PaySim: A financial mobile money simulator for fraud detection", 28th European Modeling and Simulation Symposium (EMSS), 2016.
-**Important:** the data is **synthetic**. It was produced by a simulator (based on logs from a mobile-money service), so these are **not real Egyptian transactions** and not real people.
+**Source:** Shubha-Sim, a synthetic mobile-wallet data set made by the project team. The specification is [`docs/sim_spec.md`](../docs/sim_spec.md) (types, causal features, fraud rates, mechanisms; written before any model was trained). It is not real, not Egyptian data and contains no real people. The project uses no other data set.
 
-Download the CSV into `data/raw/` (it is git-ignored). The cleaning script writes `data/processed/clean.csv` (also git-ignored):
+Nothing under `data/raw/` or `data/processed/` is committed. Make the files with the project's own code (from the project root):
 
 ```bash
-python -m shubha.cleaning
+python -m shubha.sim.generator --out data/raw/shubha_sim.csv                       # 600,000 rows, seed 2026
+python -m shubha.sim.prepare --input data/raw/shubha_sim.csv --out data/processed/sim
 ```
 
-Never commit anything from `data/raw/` or `data/processed/`.
+`prepare` writes `train_sample.csv`, `test_natural.csv`, `console_range.csv` (test steps 1 to 240) and `held_out.csv` (test steps 241 to 720) into `data/processed/sim/`; the split is explained in [`docs/data_split.md`](../docs/data_split.md). Row and fraud counts are not written here; count them from the files (`final_report.md`, section 4, lists them).
 
-## Data dictionary
+## Data dictionary (22 columns)
 
-| Column | Meaning (plain words) | Type | Note |
-| --- | --- | --- | --- |
-| `step` | The hour of the simulation in which the transaction happened. | number | **1 step = 1 hour** of simulated time. Values 1 to 743 (about 31 days). It is a time counter, not an amount. |
-| `type` | The kind of transaction. | category | 5 values: `CASH_IN`, `CASH_OUT`, `DEBIT`, `PAYMENT`, `TRANSFER`. |
-| `amount` | The amount of money moved, in the local currency of the simulation. | number | Never negative; 16 rows have amount 0 (all are CASH_OUT fraud). Very skewed: median ≈ 75,000, max ≈ 92.4 million. |
-| `nameOrig` | The customer who sends the money (starts the transaction). | ID | Always starts with `C` (customer). Used only to identify accounts, not as a number. |
-| `oldbalanceOrg` | The sender's balance **before** the transaction. | number | About 33% of rows have 0 here. (The column name is spelled `Org`, not `Orig`, in the original data; we keep it.) |
-| `newbalanceOrig` | The sender's balance **after** the transaction. | number | Never negative. |
-| `nameDest` | The account that receives the money. | ID | Starts with `C` (customer) or `M` (merchant). |
-| `oldbalanceDest` | The receiver's balance **before** the transaction. | number | Always 0 for merchants (`M...`): the simulator has no balance information for them. |
-| `newbalanceDest` | The receiver's balance **after** the transaction. | number | Always 0 for merchants, as above. |
-| `isFraud` | **The real label:** 1 if the transaction is fraud, 0 if it is legitimate. | category (0/1) | This is the target our model predicts. 8,213 rows are fraud (≈ 0.129%). |
-| `isFlaggedFraud` | 1 if the **simulator's own simple rule** flagged the transaction (Kaggle describes the rule as an attempt to transfer more than 200,000 in a single transaction), else 0. | category (0/1) | **Not our model's output and not the label.** Do not confuse it with `isFraud`: it flags only 16 rows (all real fraud) and misses 8,197 fraud rows, so we do not use it as a label. |
+| Column | Meaning (plain words) | Type |
+| --- | --- | --- |
+| `step` | The hour of the simulation (1 to 720, 30 days). The hour of day is `(step - 1) % 24` | number |
+| `type` | `PAYMENT`, `TRANSFER`, `CASH_OUT`, `CASH_IN`, `BILL_PAY` or `AIRTIME` | category |
+| `amount` | The amount in EGP | number |
+| `nameOrig` | The sending customer (`C0000001` and up) | ID |
+| `oldbalanceOrg`, `newbalanceOrig` | The sender's balance before and after. Display only: generated from the amount in the same way for fraud and legitimate rows | number |
+| `nameDest` | The receiver: a customer (`C...`), a merchant (`M0000001` and up) or an agent (`A0000001` and up) | ID |
+| `oldbalanceDest`, `newbalanceDest` | The receiver's balance before and after. Display only | number |
+| `isFraud` | **The label:** 1 if the transaction is fraud, 0 if it is legitimate. This is the target the model predicts | 0/1 |
+| `isFlaggedFraud` | Always 0 (the simulator has no external rule engine) | 0/1 |
+| `sender_account_age_days` | Age of the sender account on that day | number |
+| `recipient_account_age_days` | Age of the receiver account on that day | number |
+| `new_device` | 1 if the sender used a device never seen on this account | 0/1 |
+| `location_change` | `same_city`, `other_city` or `foreign`, compared with the account's usual city | category |
+| `tx_count_1h` | Transactions by the sender in the previous hour | number |
+| `amount_vs_avg` | The amount divided by the customer's typical amount for that type | number |
+| `new_recipient` | 1 if the sender never paid this receiver before | 0/1 |
+| `recipient_reports` | Earlier fraud reports against the receiver account | number |
+| `failed_logins_24h` | Failed sign-ins on the sender account in the last 24 hours | number |
+| `channel` | `app`, `ussd` or `agent` | category |
+| `kyc_level` | `basic` or `verified` | category |
 
-## Fraud rate overall and per type
-
-Computed on the full file (6,362,620 rows) in `notebooks/00_data_inspection.ipynb`:
-
-| type | fraud rows (`sum`) | transactions (`count`) | fraud rate (`mean`) |
-| --- | ---: | ---: | ---: |
-| TRANSFER | 4,097 | 532,909 | 0.769% |
-| CASH_OUT | 4,116 | 2,237,500 | 0.184% |
-| CASH_IN | 0 | 1,399,284 | 0% |
-| DEBIT | 0 | 41,432 | 0% |
-| PAYMENT | 0 | 2,151,495 | 0% |
-| **All** | **8,213** | **6,362,620** | **0.129%** |
-
-**Summary.** Only 8,213 of 6,362,620 transactions are fraud, an overall rate of about 0.13%, so the data is very unbalanced. We checked every type: fraud appears only in TRANSFER (4,097 rows, rate ≈ 0.77%) and CASH_OUT (4,116 rows, rate ≈ 0.18%), and CASH_IN, DEBIT and PAYMENT contain no fraud at all. The statistics work and the AI rules can therefore focus on TRANSFER and CASH_OUT, and must be judged with precision/recall rather than accuracy.
+The model uses 13 features built from `type`, `step` and the 11 causal columns (`docs/features.md`); it never uses a balance. The fraud rate per type, the three fraud mechanisms and the look-alike groups of legitimate rows are in `docs/sim_spec.md`.

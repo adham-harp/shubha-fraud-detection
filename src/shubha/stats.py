@@ -144,7 +144,6 @@ def fit_distributions(values, candidates=("norm", "skewnorm")) -> dict:
 # Correlation and regression (FR11: "a correlation or regression analysis")
 # ---------------------------------------------------------------------------------------------------------
 
-REGRESSION_TYPES = ("TRANSFER", "CASH_OUT")  # the only types with fraud in PaySim; the other three have zero
 MIN_ROWS_FOR_FIT = 10
 LARGE_COEFFICIENT = 15.0   # |log-odds| above this (odds ratio above about 3 million) is a sign of separation
 LARGE_STANDARD_ERROR = 10.0
@@ -518,81 +517,3 @@ def firth_fit(x, y, names=None, confidence: float = 0.95, max_iter: int = 300, t
         return _fit_summary("not_converged", n, events, binary_tables=tables, iterations=iterations)
     return _fit_summary("ok", n, events, converged=True, iterations=iterations,
                         terms=_terms(["intercept"] + names, beta, cov, confidence), binary_tables=tables)
-
-
-def prepare_fraud_regression_data(types, amount, old_balance_orig, new_balance_orig, is_fraud) -> dict:
-    """Select and transform the rows for the fraud regression.
-
-    Keeps only the types in REGRESSION_TYPES (TRANSFER, CASH_OUT): the other three types have no fraud at all, which
-    is complete separation by type. From those rows it drops any row with NaN or infinity in a number, then rows
-    with amount <= 0 (log10 of 0 is undefined; PaySim has 16 such rows). Returns log10_amount, emptied (1 when
-    oldbalanceOrg > 0 and newbalanceOrig == 0, i.e. the sender's account was emptied), fraud (0/1) and the counts of
-    every kind of dropped row. Raises ValueError for unequal lengths or a label that is not 0/1.
-    """
-    kind = np.asarray(types).astype(str)
-    columns = [np.asarray(c, dtype=float) for c in (amount, old_balance_orig, new_balance_orig, is_fraud)]
-    if any(c.ndim != 1 or len(c) != len(kind) for c in columns):
-        raise ValueError("types, amount, balances and labels must be 1-D and have the same length")
-    amt, old, new, fraud = columns
-    keep = np.isin(kind, REGRESSION_TYPES)
-    other_types = int((~keep).sum())
-    finite = np.isfinite(amt) & np.isfinite(old) & np.isfinite(new) & np.isfinite(fraud)
-    dropped_non_finite = int((keep & ~finite).sum())
-    keep &= finite
-    if not np.all((fraud[keep] == 0.0) | (fraud[keep] == 1.0)):
-        raise ValueError("the fraud label must contain only 0 and 1")
-    nonpositive = keep & (amt <= 0)
-    dropped_nonpositive = int(nonpositive.sum())
-    keep &= ~nonpositive
-    return {"log10_amount": np.log10(amt[keep]), "emptied": ((old[keep] > 0) & (new[keep] == 0)).astype(float),
-            "fraud": fraud[keep], "rows_other_types": other_types, "rows_dropped_non_finite": dropped_non_finite,
-            "rows_dropped_nonpositive_amount": dropped_nonpositive}
-
-
-def fraud_regression_analysis(prepared: dict, confidence: float = 0.95, n_bins: int = 10) -> dict:
-    """Run the whole fraud regression on the output of prepare_fraud_regression_data.
-
-    Model: logit P(fraud) = b0 + b1 * log10(amount) + b2 * emptied. Returns the population counts, the 2x2 table of
-    emptied against fraud, the maximum-likelihood fit (ml), the penalised fit (penalised; only when ml is not ok),
-    a fit of log10(amount) alone among rows that emptied the account (within_emptied: the one place where the
-    amount effect is estimable when "emptied" nearly separates the classes), the VIF of the two predictors, the
-    binned linearity check, and notes (codes the page turns into sentences).
-    Rows are not independent (accounts repeat; PaySim fraud comes in transfer + cash-out pairs), so intervals are
-    too narrow; this is stated, not corrected.
-    """
-    x = np.column_stack([prepared["log10_amount"], prepared["emptied"]])
-    y = prepared["fraud"]
-    names = ["log10_amount", "account_emptied"]
-    n, events = len(y), int(y.sum())
-    emptied = prepared["emptied"] == 1.0
-    result = {"population": {"rows_other_types": int(prepared["rows_other_types"]),
-                             "rows_dropped_non_finite": int(prepared["rows_dropped_non_finite"]),
-                             "rows_dropped_nonpositive_amount": int(prepared["rows_dropped_nonpositive_amount"]),
-                             "n": int(n), "fraud": events, "legit": int(n - events)},
-              "emptied_table": {"emptied_fraud": int(np.sum(emptied & (y == 1))),
-                                "emptied_legit": int(np.sum(emptied & (y == 0))),
-                                "not_emptied_fraud": int(np.sum(~emptied & (y == 1))),
-                                "not_emptied_legit": int(np.sum(~emptied & (y == 0)))},
-              "confidence": float(confidence), "notes": []}
-    ml = logistic_fit(x, y, names, confidence)
-    result["ml"] = ml
-    result["penalised"] = None
-    if ml["status"] in ("quasi_separation", "perfect_separation", "not_converged"):
-        result["penalised"] = firth_fit(x, y, names, confidence)
-        result["notes"].append("ml_not_reliable")
-    if emptied.sum():
-        result["within_emptied"] = logistic_fit(x[emptied][:, :1], y[emptied], names[:1], confidence)
-    else:
-        result["within_emptied"] = _fit_summary("single_class", 0, 0)
-    try:
-        result["vif"] = variance_inflation(x, names)
-    except ValueError:
-        result["vif"] = None
-        result["notes"].append("vif_undefined")
-    try:
-        result["linearity"] = binned_logit(x[:, 0], y, n_bins)
-    except ValueError:
-        result["linearity"] = None
-        result["notes"].append("linearity_not_checked")
-    result["notes"].append("rows_not_independent")
-    return result

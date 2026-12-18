@@ -7,9 +7,9 @@ What is here
   sparkline, the queue count, the case file) is read back from the HTML with plain regular expressions.
 - PageRules: an HTML parser that collects the layout facts (headings, landmarks, aria-current, scripts, inline
   styles, SVG numbers) so one function can check them on every page.
-- The "analyst day" template: the project's demo data -> loader -> the real API with models/nb_v3.json ->
+- The "analyst day" template: the project's demo data -> loader -> the real API with models/nb_v4.json ->
   replay_score, all inside tmp_path.
-Nothing here reads data/, no step above 250 is ever scored, and no .db file outside tmp_path is touched.
+Nothing here reads data/, no step above 240 is ever scored, and no .db file outside tmp_path is touched.
 """
 import contextlib
 import io
@@ -115,7 +115,7 @@ class DbBuilder:
         return self.path
 
 
-def bulk_database(path, rows, alert_every=10, steps=250, version=VERSION):
+def bulk_database(path, rows, alert_every=10, steps=240, version=VERSION):
     """A big database made with executemany (for the size matrix): rows scored transactions, steps 1..steps."""
     with closing(sqlite3.connect(path)) as conn:
         conn.executescript(SCHEMA.read_text(encoding="utf-8"))
@@ -148,7 +148,7 @@ def fresh_cache(monkeypatch):
 
 
 def build_unscored(folder):
-    """A loaded database of 4,000 invented rows (steps 1-250) with no prediction yet."""
+    """A loaded database of 4,000 invented rows (steps 1-240) with no prediction yet."""
     from shubha import demo_data
     from shubha.db.load import load_csv
     csv = folder / "demo.csv"
@@ -263,7 +263,7 @@ def check_agreement(snap):
 
 
 def api_with_version(db, folder, version):
-    """The real API on db with a copy of models/nb_v3.json that only differs in its model_version."""
+    """The real API on db with a copy of models/nb_v4.json that only differs in its model_version."""
     from shubha.web.settings import app_from_env
     from tests.test_scenarios_final_helpers import MODEL_V3
     model = json.loads(Path(MODEL_V3).read_text(encoding="utf-8"))
@@ -382,4 +382,4 @@ def rules(html):
 
 
 def test_helpers_import():
-    assert VERSION == "nb-v3" and len(ALL_PAGES) == 4
+    assert VERSION == "nb-v4" and len(ALL_PAGES) == 4

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from shubha.console import overview, queries
-from shubha.console.review import drain_view, parse_position
+from shubha.console.review import parse_position
 from tests.test_console import KEY, LiveApi, build_db, login, make_console, rows, token
 from tests.test_console_contrast import ratio, themes
 
@@ -146,11 +146,9 @@ def test_a_repeated_position_counts_as_zero(client):
     assert response.status_code == 200 and shown(response.get_data(as_text=True)) == ["CHIGH"]
 
 
-def test_the_position_parser_and_the_drain_helper():
+def test_the_position_parser():
     assert parse_position("12") == 12 and parse_position("123456") == 123456 and parse_position("1234567") == 0
     assert parse_position(None) == 0 and parse_position("\u0663") == 0
-    assert drain_view(100, 0) == "100.0" and drain_view(100, 25) == "75.0" and drain_view(0, 0) is None
-    assert drain_view(100, 150) == "0.0" and drain_view(float("nan"), 1) is None and drain_view("x", 1) is None
 
 
 @pytest.mark.parametrize("bad", ["../x", "x" * 101, "café", "a b", "<script>"])
@@ -172,17 +170,15 @@ def test_no_predictions_at_all_shows_the_empty_state(tmp_path):
     assert "There is no open alert to review." in html and "<form" not in html.split("<main")[1]
 
 
-def test_the_card_has_the_note_the_drain_strip_the_reasons_and_the_case_link(client):
+def test_the_card_has_the_note_the_signs_the_reasons_and_the_case_link(client):
     html = page(client)
-    assert "inflated" in html and "6.2%" in html and "synthetic" in html
-    assert 'class="drain-strip"' in html and "<strong>100.0%</strong> of the sender" in html
-    assert "Rule: account emptied" in html and 'class="reasons rule"' in html
+    assert "ranking aid" in html and "synthetic" in html
+    assert 'class="signs"' in html and "New device, never used on this account" in html
+    assert "Abroad" in html and "3 failed sign-ins" not in html and "2 failed sign-ins in the last 24 hours" in html
+    assert "Rule: account takeover signs" in html and 'class="reasons rule"' in html
     assert "/alerts/2?version=nb-t1" in html
     assert "<h2" not in html.split("<main")[1]                  # the queue's "<h2>TYPE amount" markup is not reused
-
-
-def test_the_receiver_zero_note_appears_when_both_receiver_balances_are_zero(client):
-    assert "The receiver balances are 0 before and after" in page(client)
+    assert "balance" not in html.lower() and "emptied" not in html
 
 
 def test_progress_follows_the_overview_totals(client):
@@ -377,7 +373,6 @@ def test_review_rules_exist_and_follow_the_design_limits():
     block = re.search(r"\.review-card \{(.*?)\}", CSS, re.S).group(1)
     assert "max-width: 44rem" in block and "box-shadow" in block
     assert CSS.count("box-shadow: 0 1px 2px") == 1                       # elevation only on the review card
-    assert re.search(r"prefers-reduced-motion: no-preference\) \{\s*\.drain-strip \.gone", CSS)
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
@@ -390,7 +385,7 @@ def test_contrast_of_the_pairs_used_on_the_review_card(theme, fg, bg, needed):
     assert ratio(colors[fg], colors[bg]) >= needed, (theme, fg, bg)
 
 
-def test_the_drain_strip_track_and_fill_are_visible_in_both_themes():
+def test_the_unusual_sign_mark_is_visible_in_both_themes():
     for theme in ("light", "dark"):
         colors = themes()[theme]
         assert ratio(colors["alert"], colors["surface"]) >= 3.0 and ratio(colors["alert"], colors["line"]) >= 2.0

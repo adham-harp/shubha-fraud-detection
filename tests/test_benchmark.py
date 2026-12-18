@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from shubha.web.benchmark import build_timing_app, time_scoring
+from shubha.web.benchmark import SAMPLE_BODIES, build_timing_app, time_scoring
+from tests.sim_helpers import sim_body
 
 ROOT = Path(__file__).resolve().parents[1]
-REAL_MODEL = ROOT / "models" / "nb_v3.json"
-BODY = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
-        "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+REAL_MODEL = ROOT / "models" / "nb_v4.json"
+BODY = sim_body()
 
 
 def test_time_scoring_reports_every_request_through_the_api(tmp_path):
@@ -35,3 +35,9 @@ def test_timing_database_is_a_new_file_in_the_given_folder(tmp_path):
     assert db_path.parent == tmp_path and db_path.is_file()
     with pytest.raises(FileExistsError):
         build_timing_app(REAL_MODEL, tmp_path, threshold=0.5)  # never reuses or overwrites a database
+
+
+def test_the_sample_bodies_are_valid_sim_requests(tmp_path):
+    app, _ = build_timing_app(REAL_MODEL, tmp_path, threshold=0.5)
+    client = app.test_client()
+    assert [client.post("/score", json=body).status_code for body in SAMPLE_BODIES] == [200] * len(SAMPLE_BODIES)

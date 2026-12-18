@@ -147,7 +147,7 @@ def receiver_case(tmp_path):
     """Alert 1 sends to RX at step 100. RX has 12 other transactions (steps 10..21) and one at a held-out step."""
     path, client = make(tmp_path, [{"p": 0.95, "sender": "CS", "receiver": "RX", "step": 100, "amount": 500.0}])
     tids = [add_tx(path, 10 + n, f"S{n}", "RX", amount=100.0 + n) for n in range(12)]
-    held_out = add_tx(path, 251, "SHELD", "RX", amount=999999.0)
+    held_out = add_tx(path, 241, "SHELD", "RX", amount=999999.0)
     return path, client, tids, held_out
 
 
@@ -158,7 +158,7 @@ def test_the_receiver_history_counts_sums_and_bounds_only_other_console_range_tr
     figures = dict(re.findall(r"<div><dt>([^<]+)</dt><dd>([^<]+)</dd></div>", body))
     assert figures == {"Other transactions": "12", "Total received": f"{sum(100.0 + n for n in range(12)):,.2f}",
                        "First step": "10", "Last step": "21"}
-    assert "999,999" not in html and "SHELD" not in html and "251" not in html
+    assert "999,999" not in html and "SHELD" not in html and "241" not in html
 
 
 def test_the_receiver_history_lists_the_ten_latest_newest_step_first_then_highest_transaction_id(tmp_path):
@@ -322,41 +322,54 @@ def test_a_transfer_from_an_account_to_itself_does_not_count_as_its_own_history(
 def test_the_page_note_says_what_the_measurements_support_and_no_unmeasured_numbers(tmp_path):
     _, client = make(tmp_path)
     html = get(client, "/alerts/1")
-    assert "most sending accounts appear once, while receiving accounts repeat much more often" in text_of(html)
+    assert "Shubha-Sim is synthetic" in text_of(html) and "ranking aid" in text_of(html)
     assert "almost never" not in html and "99,624" not in html and "650,000" not in html
     source = (ROOT / "src" / "shubha" / "console" / "casefile.py").read_text(encoding="utf-8")
     assert "99,624" not in source and "650,000" not in source and "almost never" not in source
 
 
-# ---------------------------------------------------------------- balances
+# ---------------------------------------------------------------- the signs of the transaction
 
-def test_the_balance_bars_are_drawn_to_the_larger_balance(tmp_path):
+def test_the_signs_are_shown_in_plain_words_and_no_balance_is(tmp_path):
     path, client = make(tmp_path)
-    update(path, "UPDATE transactions SET old_balance_orig = 200, new_balance_orig = 50, "
-                 "old_balance_dest = 0, new_balance_dest = 150")
+    update(path, "UPDATE transactions SET old_balance_orig = 200, new_balance_orig = 50")
     html = get(client, "/alerts/1")
-    senders = re.findall(r'class="bbar (before|after)" x="0" y="\d+" width="([^"]+)"', html)
-    assert senders == [("before", "100.00"), ("after", "25.00"), ("before", "0.00"), ("after", "100.00")]
-    assert "balance before 200.00 and after 50.00" in html and "balance before 0.00 and after 150.00" in html
+    section = re.search(r'<section aria-labelledby="signs-title">(.*?)</section>', html, re.S).group(1)
+    for words in ("New device, never used on this account", "Abroad", "3 transactions by the sender in the last hour",
+                  "3.1 times the customer&#39;s usual amount for this type", "New recipient, never paid before",
+                  "3 earlier fraud reports against the recipient", "12 days old",
+                  "2 failed sign-ins in the last 24 hours",
+                  "300 days old", "Mobile app", "Basic identity check", "Hour 03:00 (step 100)"):
+        assert words in section, words
+    assert section.count("(unusual)") == 8
+    assert "balance" not in html.lower() and "200.00" not in html and "emptied" not in html
 
 
-@pytest.mark.parametrize("before, after", [(0, 0), (-5.0, -1.0), (1e999, 5.0), (5.0, -1e999), (1e300, 1e-300)])
-def test_odd_balances_never_give_a_non_finite_number(tmp_path, before, after):
+def test_a_transaction_without_features_says_not_recorded(tmp_path):
     path, client = make(tmp_path)
-    update(path, "UPDATE transactions SET old_balance_orig = ?, new_balance_orig = ?, old_balance_dest = ?, "
-                 "new_balance_dest = ?", (before, after, after, before))
+    update(path, "UPDATE transactions SET new_device = NULL, location_change = NULL, tx_count_1h = NULL, "
+                 "amount_vs_avg = NULL, channel = NULL, recipient_reports = NULL")
     html = get(client, "/alerts/1")
-    for width in re.findall(r'class="bbar (?:before|after)"[^>]*width="([^"]+)"', html):
-        assert 0 <= float(width) <= 100 and math.isfinite(float(width))
-    assert not re.search(r"\b(inf|nan)\b", text_of(html), re.I)
+    assert html.count("Not recorded") >= 6 and "None" not in text_of(html) and "nan" not in text_of(html).lower()
 
 
-def test_balance_bars_unit_cases():
-    assert casefile.balance_bars(0, 0) == {"before": "0.00", "after": "0.00"}
-    assert casefile.balance_bars(100, 0) == {"before": "100.00", "after": "0.00"}
-    assert casefile.balance_bars(50, 100) == {"before": "50.00", "after": "100.00"}
-    assert casefile.balance_bars(None, float("nan")) == {"before": "0.00", "after": "0.00"}
-    assert casefile.balance_bars(float("inf"), 3) == {"before": "0.00", "after": "100.00"}
+def test_describe_features_marks_only_the_typical_fraud_signs():
+    quiet = queries.describe_features({"new_device": 0, "location_change": "same_city", "tx_count_1h": 1,
+                                       "amount_vs_avg": 1.0, "new_recipient": 0, "recipient_reports": 0,
+                                       "failed_logins_24h": 0, "recipient_account_age_days": 500,
+                                       "sender_account_age_days": 500, "channel": "agent", "kyc_level": "verified",
+                                       "step": 30})
+    assert [label for label, _, unusual in quiet if unusual] == []
+    assert dict((label, text) for label, text, _ in quiet)["Time"] == "Hour 05:00 (step 30)"
+    assert dict((label, text) for label, text, _ in quiet)["Velocity"] == "1 transaction by the sender in the last hour"
+    loud = queries.describe_features({"new_device": 1, "location_change": "other_city", "tx_count_1h": 3,
+                                      "amount_vs_avg": 3.0, "new_recipient": 1, "recipient_reports": 1,
+                                      "failed_logins_24h": 1, "recipient_account_age_days": 29,
+                                      "sender_account_age_days": 29})
+    assert [label for label, _, unusual in loud if unusual] == [
+        "Device", "Location", "Velocity", "Amount", "Recipient", "Reports", "Recipient account", "Failed sign-ins",
+        "Sender account"]
+    assert queries.describe_features({"new_device": True, "tx_count_1h": float("nan")})[0][1] == "Not recorded"
 
 
 # ---------------------------------------------------------------- when it does not open
@@ -375,8 +388,8 @@ def test_404_matrix_for_every_alert_that_is_not_open_in_the_current_slice(tmp_pa
         {"p": 0.95, "decision": "fraud"},                                                # 2 decided
         {"p": 0.2, "verdict": "NOT_FRAUD"},                                              # 3 not an alert
         {"p": 0.95, "transaction_id": None},                                             # 4 typed
-        {"p": 0.95, "step": 251},                                                        # 5 held-out step
-        {"p": 0.95, "step": 743},                                                        # 6 held-out step
+        {"p": 0.95, "step": 241},                                                        # 5 held-out step
+        {"p": 0.95, "step": 720},                                                        # 6 held-out step
         {"p": 0.95, "version": "nb-old"},                                                # 7 other version
         {"p": 0.95},                                                                     # 8 open, newest version nb-t1
     ])
@@ -440,7 +453,7 @@ def test_the_case_file_is_the_same_rule_as_the_decision_route(tmp_path):
     """For every prediction of a mixed database: it opens exactly when queries.is_open_alert says it is open."""
     path, client = make(tmp_path, [
         {"p": 0.95}, {"p": 0.95, "decision": "legitimate"}, {"p": 0.3, "verdict": "NOT_FRAUD"},
-        {"p": 0.95, "transaction_id": None}, {"p": 0.95, "version": "nb-old"}, {"p": 0.99, "step": 250},
+        {"p": 0.95, "transaction_id": None}, {"p": 0.95, "version": "nb-old"}, {"p": 0.99, "step": 240},
         {"p": 0.9, "transaction_id": None, "tid_of": 1}, {"p": 0.9, "transaction_id": None, "tid_of": 2},
         {"p": 0.9, "transaction_id": None, "tid_of": 3, "verdict": "NOT_FRAUD"},
     ])
@@ -541,7 +554,7 @@ def test_a_held_out_prediction_never_appears_in_the_case_file_or_its_history(tmp
     assert "RXX" not in html and "CSX" not in html and "SHELD" not in html
     assert all(row[0] <= queries.CONSOLE_STEPS[1] for row in history_rows(html, "receiver"))
     # the last console step itself is shown
-    add_tx(path, 250, "EDGE", "RX", amount=3.0)
+    add_tx(path, 240, "EDGE", "RX", amount=3.0)
     assert "EDGE" in get(client, "/alerts/1")
 
 
@@ -609,7 +622,7 @@ def test_the_directions_are_fixed_constants():
 
 @pytest.fixture(scope="module")
 def big_db(tmp_path_factory):
-    """650,000 transactions (steps 1-250), one prediction each, a receiver with 200 transactions, a few alerts."""
+    """650,000 transactions (steps 1-240), one prediction each, a receiver with 200 transactions, a few alerts."""
     path = tmp_path_factory.mktemp("big") / "big.db"
     rows = 650_000
     with closing(sqlite3.connect(path)) as conn:
@@ -622,7 +635,7 @@ def big_db(tmp_path_factory):
         conn.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) "
                      "INSERT INTO transactions (step, type_id, amount, sender_id, receiver_id, old_balance_orig, "
                      "new_balance_orig, old_balance_dest, new_balance_dest) "
-                     "SELECT 1 + (i % 250), 1 + (i % 5), i * 1.5, i, 1 + (i % 3000), 100.0, 0.0, 0.0, 100.0 FROM n",
+                     "SELECT 1 + (i % 240), 1 + (i % 5), i * 1.5, i, 1 + (i % 3000), 100.0, 0.0, 0.0, 100.0 FROM n",
                      (rows,))
         conn.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) "
                      "INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, "
