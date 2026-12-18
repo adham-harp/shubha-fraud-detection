@@ -44,6 +44,7 @@ FR8 to FR10 are the "triage" features. FR6, FR7, FR11 and FR12 are the four page
 
 | ID | Requirement |
 | --- | --- |
+| FR15 | "Ask about this alert" chat on the case file and the investigation page: the analyst asks why an alert was flagged or whether it looks like fraud and gets a short answer built from templates over stored data (the stored reasons and probability, the transaction's own features, the history and the investigation points), every sentence citing an evidence number. It is not a language model, decides nothing, reads no fraud labels and stores nothing |
 | NFR1 | Python 3.12 or later; Flask for the web app; SQLite for the database |
 | NFR2 | The repository runs from a clean machine by following the README (install, build the sample, load the database, start the app) |
 | NFR3 | At least 10 automated tests (pytest) pass; the CI workflow runs them on every pull request |
@@ -78,7 +79,7 @@ The use-case diagram is in `docs/design.md`.
 
 ## 8. Acceptance: how we know we are done
 
-- All FR1 to FR14 work in the final demo.
+- All FR1 to FR15 work in the final demo.
 - At least 10 tests pass in the CI workflow.
 - The README works on a clean machine.
 - The Naive Bayes model beats both baselines ("never fraud" and rules only) on F1 on the held-out range, or we report honestly why not.

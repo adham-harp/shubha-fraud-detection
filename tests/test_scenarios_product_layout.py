@@ -80,6 +80,8 @@ def check_page(path, html, demo):
     others = [c for c in page.aria_current if c[1] != "page"]
     assert all(c[1] == "true" for c in others) and (not others or path.startswith("/queue")), (path, others)
     allowed = SCRIPTS.get(path.split("?")[0], [])
+    if re.fullmatch(r"/alerts/\d+", path):
+        allowed = ["/static/chat.js"]      # the "Ask about this alert" panel, one local file
     assert page.scripts == allowed, (path, page.scripts)
     assert page.styles == 0 and page.handlers == [], (path, page.styles, page.handlers)
     assert page.svg_bad == [], (path, page.svg_bad[:3])
@@ -91,7 +93,8 @@ def check_page(path, html, demo):
     assert not HIDDEN_TEXT.search(visible(html)), (path, HIDDEN_TEXT.search(visible(html)).group(0))
     for svg in re.findall(r"<svg\b[^>]*>", html):
         assert 'aria-hidden="true"' in svg or 'role="img"' in svg, (path, svg[:80])
-    assert "xmlns" not in html and "<link" in html and html.count("<link") == 1, path
+    links = 2 if path.startswith("/alerts/") else 1      # alert pages also load chat.css
+    assert "xmlns" not in html and "<link" in html and html.count("<link") == links, path
 
 
 @pytest.mark.parametrize("size,demo", [(size, demo) for size in SIZES for demo in (False, True)

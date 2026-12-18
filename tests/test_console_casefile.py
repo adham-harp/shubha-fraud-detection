@@ -122,7 +122,7 @@ def test_the_page_structure_one_h1_headings_in_order_one_current_link_on_alerts(
 def test_the_page_follows_the_shell_rules(tmp_path):
     _, client = make(tmp_path, [{"p": 0.95, "sender": "CS", "receiver": "RX", "step": 100}])
     add_tx(tmp_path / "case.db", 90, "CO", "RX")
-    html = get(client, "/alerts/1")
+    html = get(client, "/alerts/1").replace('<script src="/static/chat.js" defer></script>', "")   # the chat panel
     assert not re.search(r"https?://|<style|\sstyle\s*=|\son[a-z]+\s*=|javascript:|xmlns|<script", html, re.I)
     region = r'<div class="scroll" tabindex="0" role="region" aria-label="[^"]+">\s*<table\b'
     assert len(re.findall(r"<table\b", html)) == len(re.findall(region, html)) >= 1
@@ -520,7 +520,7 @@ def test_the_case_file_does_not_depend_on_the_fraud_labels_and_works_without_the
         build_db(path, [{"p": 0.95, "label": label}, {"p": 0.9, "label": label}])
         client = make_console(path)
         login(client)
-        pages.append(re.sub(r'csrf_token" value="[^"]+', "", get(client, "/alerts/1")))
+        pages.append(re.sub(r'(csrf_token" value|data-csrf)="[^"]+', "", get(client, "/alerts/1")))
     assert pages[0] == pages[1]
     update(tmp_path / "l0.db", "DROP TABLE fraud_labels")
     client = make_console(tmp_path / "l0.db")

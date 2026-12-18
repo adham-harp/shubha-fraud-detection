@@ -7,6 +7,8 @@
 {% for line in disclaimers %}<p class="note">{{ line }}</p>
 {% endfor %}
 
+{% include "_chat.html" %}
+
 <section aria-labelledby="inv-evidence">
   <h2 id="inv-evidence">Evidence</h2>
   <ol class="reasons">{% for item in view.evidence %}<li id="E{{ item.n }}">E{{ item.n }}: {{ item.text }}</li>{% endfor %}</ol>

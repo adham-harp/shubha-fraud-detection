@@ -385,12 +385,13 @@ def test_no_template_has_an_inline_script_or_any_script_but_the_two_files():
         text = template.read_text(encoding="utf-8")
         for tag in re.findall(r"<script[^>]*>.*?</script>", text, re.S):
             allowed = ("<script src=\"{{ url_for('static', filename='live.js') }}\" defer></script>",
-                       "<script src=\"{{ url_for('static', filename='review.js') }}\" defer></script>")
+                       "<script src=\"{{ url_for('static', filename='review.js') }}\" defer></script>",
+                       "<script src=\"{{ url_for('static', filename='chat.js') }}\" defer></script>")
             assert tag in allowed, template.name
 
 
 def test_the_static_folder_holds_exactly_these_scripts():
-    assert sorted(p.name for p in (CONSOLE / "static").glob("*.js")) == ["live.js", "review.js"]
+    assert sorted(p.name for p in (CONSOLE / "static").glob("*.js")) == ["chat.js", "live.js", "review.js"]
 
 
 # ---------------------------------------------------------------- live.js as text

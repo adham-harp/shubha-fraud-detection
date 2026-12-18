@@ -1,0 +1,13 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='chat.css') }}">
+<section class="chat" id="chat" aria-labelledby="chat-title" data-chat-url="{{ url_for('chat', prediction_id=view.prediction_id, version=view.version) }}" data-csrf="{{ csrf_token() }}">
+  <h2 id="chat-title">Ask about this alert</h2>
+  <p class="chat-note">{{ chat_honesty }}</p>
+  <div class="chat-chips" role="group" aria-label="Suggested questions">{% for key, label in chat_intents.items() %}<button type="button" class="chat-chip" data-intent="{{ key }}">{{ label }}</button>{% endfor %}</div>
+  <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Answers" tabindex="0"></div>
+  <form class="chat-form" id="chat-form" autocomplete="off">
+    <label class="chat-label" for="chat-input">Your question</label>
+    <input class="chat-input" id="chat-input" name="text" type="text" maxlength="200" placeholder="For example: why was it flagged?">
+    <button type="submit" class="chat-send">Send</button>
+  </form>
+</section>
+<script src="{{ url_for('static', filename='chat.js') }}" defer></script>

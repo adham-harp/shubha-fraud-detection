@@ -20,6 +20,7 @@ from werkzeug.routing import IntegerConverter
 
 from shubha.console import (
     casefile,
+    chat,
     dashboard,
     investigate,
     live,
@@ -124,7 +125,14 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
         sent, saved = request.form.get("csrf_token", ""), session.get("csrf", "")
         return bool(saved) and hmac.compare_digest(sent.encode("utf-8"), saved.encode("utf-8"))
 
+    def csrf_matches(sent):
+        saved = session.get("csrf", "")
+        return (bool(saved) and isinstance(sent, str)
+                and hmac.compare_digest(sent.encode("utf-8"), saved.encode("utf-8")))
+
     app.jinja_env.globals["csrf_token"] = csrf_token
+    app.jinja_env.globals["chat_intents"] = chat.INTENTS
+    app.jinja_env.globals["chat_honesty"] = chat.HONESTY
     app.jinja_env.globals["demo_mode"] = bool(demo)
 
     def needs_login(view):
@@ -194,6 +202,7 @@ def create_console(db_path, api_url, api_key, secret_key, password, *, opener=No
 
     casefile.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
     investigate.register(app, db_path, needs_login, error_page, MESSAGES[404][1])
+    chat.register(app, db_path, needs_login, csrf_matches, MESSAGES[404][1])
 
     def save_decision(prediction_id):
         """Check and save one decision through the API; flash a fixed sentence. Returns (version, None) when it

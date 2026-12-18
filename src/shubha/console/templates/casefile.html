@@ -45,6 +45,8 @@
 
 <p class="links"><a class="button solid" href="{{ url_for('investigation', prediction_id=view.prediction_id, version=view.version) }}">Investigate this alert</a></p>
 
+{% include "_chat.html" %}
+
 <section class="case-summary" aria-labelledby="tx-title">
   <h2 id="tx-title">The transaction</h2>
   <dl class="facts-grid">

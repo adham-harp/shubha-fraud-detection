@@ -59,7 +59,8 @@ def page_ok(client, path, svg=True):
     if svg and path != "/live.json":
         page = rules(html)
         assert page.svg_bad == [], (path, page.svg_bad[:3])
-        assert page.styles == 0 and page.handlers == [] and page.scripts in ([], ["/static/live.js"])
+        assert page.styles == 0 and page.handlers == []
+        assert page.scripts in ([], ["/static/live.js"], ["/static/chat.js"])
         assert not re.search(r"\b(None|NaN|Infinity)\b", re.sub(r"<[^>]+>", " ", html)), path
     return html
 
@@ -150,7 +151,8 @@ def test_accounts_with_lookalike_names_are_separate_accounts_and_escaped(tmp_pat
     client = console_client(b.done(), tmp=tmp_path)
     for n, pid in enumerate(pids):
         html = page_ok(client, f"/alerts/{pid}")
-        assert "<b>C1</b>" not in html and "<script" not in html
+        assert "<b>C1</b>" not in html
+        assert "<script" not in html.replace('<script src="/static/chat.js" defer></script>', "")
         assert "DROP TABLE" not in html or "DROP TABLE accounts;--" in html      # only as escaped text
         lead = re.search(r'<p class="lead">(.*?)</p>', html, re.S).group(1)
         assert "&lt;b&gt;" in lead if "<b>" in LOOKALIKES[n] else True

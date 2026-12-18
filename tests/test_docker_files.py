@@ -307,7 +307,7 @@ MUST_BE_EXCLUDED = [
     "data/processed/train_sample.csv", "data/raw/PS_log.csv", "data/console.db", "notebooks/03_model_results.ipynb",
     "tests/test_docker_files.py", "build/lib/shubha/x.py", "src/shubha/__pycache__/x.cpython-312.pyc",
     "src/shubha/web/__pycache__/app.pyc", "x/y/z.csv", "top.csv", "x/y/store.db", "store.db", "store.db-journal",
-    "docs/M1_Proposal.pdf", "docs/design.md", "bundles/a.zip", "src/shubha/bundles/x", "data/shubha.db",
+    "docs/example_report.pdf", "docs/design.md", "bundles/a.zip", "src/shubha/bundles/x", "data/shubha.db",
     "experiments/feature_search/cache.pkl", "models/m.pkl", ".github/workflows/python-app.yml",
 ]
 MUST_BE_SENT = [

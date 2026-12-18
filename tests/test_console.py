@@ -271,6 +271,8 @@ def test_templates_have_no_inline_script_style_or_external_url():
         # the only scripts allowed are the two files served from this site: live.js and review.js
         text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='live\.js'\) \}\}\" defer></script>", "", text)
         text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='review\.js'\) \}\}\" defer></script>", "", text)
+        # and the chat panel's own script (chat.js)
+        text = re.sub(r"<script src=\"\{\{ url_for\('static', filename='chat\.js'\) \}\}\" defer></script>", "", text)
         assert not re.search(FORBIDDEN_IN_TEMPLATES, text, re.I), path.name
 
 

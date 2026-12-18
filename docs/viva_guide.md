@@ -124,7 +124,7 @@ Can you explain this in plain words?
 - [ ] How a change travels from a branch to `main` (branch, tests, pull request, review, merge) and what the rules in `CLAUDE.md` forbid.
 - [ ] Where every number in the documents comes from (`tracking.log_run`, `runs.jsonl`, rule 9).
 - [ ] The test-set rules and the history of how the held-out range was used (`docs/data_split.md`).
-- [ ] What the requirements promise (FR1 to FR14) and which ones exist in the final version.
+- [ ] What the requirements promise (FR1 to FR15) and which ones exist in the final version.
 - [ ] What `docs/ai_use_statement.md` says: which tools, for what, how the output was checked.
 
 Questions:
@@ -139,7 +139,7 @@ Questions:
 | 6 | The held-out range was scored once for nb-v4. Why does that matter, and what is still valid? What stops a second look? | `docs/data_split.md` (rules 3 to 6); `final_eval.final_evaluation`; `notebooks/03_model_results.ipynb` cell 5 guard |
 | 7 | Why is a saved model file never overwritten, and what do the hygiene tests check? What would you do to ship a better model? | `train.train_model`; `tests/test_repo_hygiene.py`; `CLAUDE.md` Layout |
 | 8 | How did the team use AI tools, what does the course allow and forbid, and how was each AI-drafted file checked? What do you answer if the panel asks about a line you did not write? | `docs/ai_use_statement.md`; course rules A6 and A7 |
-| 9 | Which functional requirements (FR1 to FR14) are met in the final version, which are not, and how do you know? Does the code match the class diagram? | `docs/requirements.md` section 4; `docs/design.md` status lines; the pages of the console |
+| 9 | Which functional requirements (FR1 to FR15) are met in the final version, which are not, and how do you know? Does the code match the class diagram? | `docs/requirements.md` section 4; `docs/design.md` status lines; the pages of the console |
 | 10 | Name five limits of this project, with the document where each is written. What would you not claim to a bank? | `docs/sim_spec.md` ("What this data cannot show"); `docs/final_report.md` section 9; `README.md` ("Honest limits"); `docs/data_split.md` |
 
 If you have time: what does the git history show about who did what, and what does it not show? (`docs/contributions.md`, `docs/progress_log.md`.) How is the rubric criterion "contribution evidence" met by each member?

@@ -154,6 +154,10 @@ Open <http://127.0.0.1:5001>. After the login you land on **Review**. The menu g
 | Try it `/try` | A plain-words form (type, hour, amount, amount compared with usual, new device, location, transactions in the last hour, new recipient, reports, failed sign-ins, account ages, channel, KYC level) sent to `POST /score`; shows the verdict, the probability with a note that it is inflated, and the reasons. Two examples fill the form. It sends no `transaction_id` |
 | About `/about` | Three short paragraphs: how it works, what not to trust, and that the data is synthetic |
 
+### Ask about this alert
+
+The case file and the investigation page have a panel "Ask about this alert". Press a question button or type a short question. It answers: why the alert was flagged, whether it looks like fraud (the investigation suggestion, a heuristic), what would have lowered the points, the strongest signal, how the amount compares with the usual, what to check next, the recipient and the customer's history. Each sentence ends with a citation such as E3; pressing it scrolls to that evidence item. It explains from stored signals only. It is not a language model, it does not decide (you do), it claims no accuracy, it reads no fraud labels, and nothing you ask or read is stored. A question it does not know gets a list of what it can answer.
+
 Limits: one shared password and no analyst name; a wrong password waits one second but there is no lock-out; a session is a signed cookie that ends after 8 hours; there is no HTTPS in the app (put a reverse proxy in front of it and leave `SHUBHA_CONSOLE_INSECURE_COOKIE` unset). The decisions are made on rows of the test split, so those rows are no longer unseen: `python -m shubha.export_decisions --db data/console.db --model-version nb-v4 --out decisions.csv` writes the decisions of one model version to a CSV for a later training run, and the final evaluation of any such model must use a fresh split ([`data_split.md`](data_split.md)).
 
 ## Docker demo
