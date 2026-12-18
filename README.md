@@ -11,9 +11,11 @@
 ![Docker](https://img.shields.io/badge/Docker-demo%20stack-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-[Project page](https://adham-harp.github.io/shubha-fraud-detection/) · [Final report](docs/final_report.md) · [User guide](docs/user_guide.md) · [Demo video](site/assets/shubha-demo.mp4)
+[Project page](https://adham-harp.github.io/shubha-fraud-detection/) · [Final report](docs/final_report.md) · [User guide](docs/user_guide.md) · [Demo video](site/assets/shubha-demo.mp4) · [Issues](https://github.com/adham-harp/shubha-fraud-detection/issues)
 
-<img src="site/assets/queue.png" alt="The alert queue of the Shubha analyst console" width="860">
+<img src="docs/figures/console_queue.png" alt="The alert queue workbench of the Shubha analyst console: filters and a list on the left, the selected alert and the Ask about this alert panel on the right" width="860">
+
+<img src="docs/figures/console_casefile.png" alt="A case file in the Shubha analyst console" width="860">
 
 </div>
 
@@ -23,7 +25,8 @@ Integrated Mega Project, Fall 2026, School of Computing and Data Science, Badya 
 
 - **Scores** every transaction with a Naive Bayes classifier written from scratch (13 features) plus three readable rules.
 - **Explains** each alert with reasons prefixed `Rule:` or `Model:`.
-- **Ranks** open alerts by risk in an analyst console: Review, Alerts with a case file, a Dashboard with a what-if threshold, an Evidence (statistics) page, "Try it" and About.
+- **Ranks** open alerts by risk in an analyst console: a workbench (list, filters and search beside the selected alert), a case file per alert, a Dashboard with a what-if threshold and chart tooltips, an Evidence (statistics) page, "Try it" and About. It has a left rail and top bar, a light and dark theme button, and keyboard shortcuts (`J` and `K` to move, `F` and `L` to decide, `?` for the list).
+- **Answers questions** about an alert in an "Ask about this alert" panel: it explains from stored signals and cites the evidence item for each sentence. It is not a language model and it does not decide.
 - **Records** one analyst decision per prediction (through the API only), as training data for a later model.
 - It flags transactions for human review and never blocks a payment by itself.
 
