@@ -1,22 +1,24 @@
 import pytest
 
 from shubha.ai.naive_bayes import NaiveBayes
+from shubha.ai.features_v3 import extract_features_v3
 from shubha.web.scorer import ScoringModel
+from tests.sim_helpers import EVERYDAY, sim_body
 
 
 def tx(**updates):
-    row = {"step": 27, "type": "TRANSFER", "amount": 100, "oldbalanceOrg": 100, "newbalanceOrig": 0,
-           "oldbalanceDest": 0, "newbalanceDest": 0, "nameOrig": "C1", "nameDest": "C2"}
-    row.update(updates)
-    return row
+    """A takeover-like Shubha-Sim transaction (the account_takeover_signs rule fires)."""
+    return {**sim_body(), **updates}
 
 
 @pytest.fixture
 def scorer():
-    # tiny training data in the shape extract_features produces: [type, amount band, share of balance, empty dest]
-    X = [["TRANSFER", "high", "100", "yes"]] * 3 + [["PAYMENT", "low", "0-25", "no"]] * 6
+    # tiny training data in the shape extract_features_v3 produces: takeover-like rows are fraud
+    X = [extract_features_v3(tx())] * 3 + [extract_features_v3(tx(**EVERYDAY, type="PAYMENT"))] * 6
     y = [1] * 3 + [0] * 6
-    return ScoringModel(NaiveBayes(model_version="nb-test").fit(X, y), threshold=0.5)
+    classifier = NaiveBayes(model_version="nb-test").fit(X, y)
+    classifier.feature_set = "v3"
+    return ScoringModel(classifier, threshold=0.5)
 
 
 def test_scorer_exposes_what_the_app_needs(scorer):
@@ -41,22 +43,28 @@ def test_flagged_transaction_gets_rule_and_model_reasons_labelled_by_source(scor
 
 
 def test_flagged_transaction_without_a_rule_still_gets_a_model_reason(scorer):
-    # a TRANSFER of half the balance, small amount, at step 1: no rule fires, but the model flags it
-    probability, reasons = scorer.score_transaction(tx(amount=100, oldbalanceOrg=200, step=1))
+    # the same row with no failed sign-in: the takeover rule does not fire, but the model still flags it
+    probability, reasons = scorer.score_transaction(tx(failed_logins_24h=0, tx_count_1h=0, recipient_reports=0))
     assert probability >= scorer.threshold
     assert reasons and all(r.startswith("Model: ") for r in reasons)
 
 
 def test_unflagged_transaction_gets_no_model_reasons(scorer):
-    probability, reasons = scorer.score_transaction(tx(type="PAYMENT", amount=5, step=1, oldbalanceOrg=1000,
-                                                       oldbalanceDest=0))
+    probability, reasons = scorer.score_transaction(tx(**EVERYDAY, type="PAYMENT", amount=5, step=14))
     assert probability < scorer.threshold
     assert not any(r.startswith("Model: ") for r in reasons)
 
 
 def test_scorer_returns_empty_reasons_when_no_rule_fires(scorer):
-    _, reasons = scorer.score_transaction(tx(type="PAYMENT", amount=5, step=1, oldbalanceOrg=1000, oldbalanceDest=50))
+    _, reasons = scorer.score_transaction(tx(**EVERYDAY, type="PAYMENT", amount=5, step=14))
     assert reasons == []
+
+
+def test_scorer_uses_the_feature_set_recorded_in_the_model_and_needs_no_balance(scorer):
+    row = tx()
+    assert not any(key in row for key in ("oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest"))
+    assert scorer.classifier.feature_set == "v3"
+    assert 0 <= scorer.score_transaction(row)[0] <= 1
 
 
 @pytest.mark.parametrize("bad", [-0.1, 1.1])

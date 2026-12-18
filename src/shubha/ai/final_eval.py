@@ -1,10 +1,10 @@
 """FINAL check on the natural-rate test set: run once, after the model and threshold are frozen.
 
-Each model is scored on the whole test set and on the held-out range (steps 251 to 743,
+Each model is scored on the whole test set and on the held-out range (steps 241 to 720,
 see docs/data_split.md). Nothing here chooses or tunes anything; results are only logged.
 
-    python -m shubha.ai.final_eval --test data/processed/test_natural.csv \
-        --model models/nb_v3.json
+    python -m shubha.ai.final_eval --test data/processed/sim/test_natural.csv \
+        --model models/nb_v4.json
 """
 
 import argparse
@@ -14,7 +14,7 @@ from shubha.ai.evaluate import evaluate_csv
 from shubha.ai.naive_bayes import NaiveBayes
 from shubha.tracking import DEFAULT_PATH, load_runs, log_run
 
-RANGES = {"all steps (1-743)": None, "held-out (251-743)": (251, 743)}
+RANGES = {"all steps (1-720)": None, "held-out (241-720)": (241, 720)}
 SYSTEM = "Naive Bayes"
 
 

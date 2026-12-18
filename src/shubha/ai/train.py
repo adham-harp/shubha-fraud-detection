@@ -158,7 +158,7 @@ def main() -> None:
     parser.add_argument("--version", required=True,
                         help="model version saved in the file, e.g. nb-v4; give a NEW version for every new model")
     parser.add_argument("--features", default=DEFAULT_SET, choices=sorted(FEATURE_SETS),
-                        help="feature set: v1 (4 features) or v2 (type, amount_band, orig_state)")
+                        help="feature set: v3 (13 Shubha-Sim features) for Shubha-Sim data; v1 and v2 need PaySim balance columns")
     parser.add_argument("--strategies", nargs="+", default=list(STRATEGIES), choices=STRATEGIES)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--min-recall", type=float, default=0.8)

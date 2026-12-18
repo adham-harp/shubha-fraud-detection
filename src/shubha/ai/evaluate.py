@@ -68,7 +68,7 @@ def evaluate_csv(path, model, threshold: float, chunksize: int = 50_000, step_ra
 
     Returns ``(results_by_system, elapsed_seconds)``. The optional ensemble
     combines Naive Bayes and rules with logical OR. ``step_range=(first, last)`` keeps only rows
-    with first <= step <= last, e.g. (251, 743) for the held-out range in docs/data_split.md.
+    with first <= step <= last, e.g. (241, 720) for the held-out range in docs/data_split.md.
     """
     import pandas as pd
 

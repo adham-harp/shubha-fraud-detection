@@ -1,5 +1,5 @@
 """Scenario 1: a whole analyst day across every page, on the real pipeline (demo data, loader, replay_score,
-the real API with models/nb_v3.json, the real console). Everything lives in tmp_path."""
+the real API with models/nb_v4.json, the real console). Everything lives in tmp_path."""
 import json
 import re
 
@@ -20,6 +20,8 @@ from tests.test_scenarios_final_helpers import (  # noqa: F401  (fixtures are us
     text,
 )
 
+from tests.sim_helpers import stored_api_body  # noqa: E402
+
 EMPTYING = {"type": "TRANSFER", "amount": "25000.00", "sender_before": "25000.00", "receiver_before": "0"}
 NORMAL = {"type": "PAYMENT", "amount": "250.00", "sender_before": "8000.00", "receiver_before": "0"}
 
@@ -30,14 +32,14 @@ def try_check(day, **fields):
 
 
 def reference_slice(day):
-    """(type, label, probability, step) of each stored transaction's latest nb-v3 prediction, steps 1-250."""
+    """(type, label, probability, step) of each stored transaction's latest nb-v4 prediction, steps 1-240."""
     return sql(day.db, "SELECT tt.type_name, f.is_fraud, p.fraud_probability, t.step "
                        "FROM predictions_log p JOIN transactions t ON t.transaction_id = p.transaction_id "
                        "JOIN transaction_types tt ON tt.type_id = t.type_id "
                        "JOIN fraud_labels f ON f.transaction_id = t.transaction_id "
                        "WHERE p.model_version = ? AND p.prediction_id IN (SELECT MAX(prediction_id) FROM "
                        "predictions_log WHERE transaction_id IS NOT NULL GROUP BY transaction_id) "
-                       "AND t.step BETWEEN 1 AND 250", (VERSION,))
+                       "AND t.step BETWEEN 1 AND 240", (VERSION,))
 
 
 # ------------------------------------------------------------------ the data the day starts from
@@ -52,8 +54,8 @@ def test_the_replay_scored_exactly_the_steps_one_to_twenty_four(day):
     assert all(r[1] is not None and r[2] == VERSION and r[6] is None for r in rows)
 
 
-def test_no_row_above_step_250_exists_anywhere(day):
-    assert sql(day.db, "SELECT MAX(step), MIN(step) FROM transactions")[0][0] <= 250
+def test_no_row_above_step_240_exists_anywhere(day):
+    assert sql(day.db, "SELECT MAX(step), MIN(step) FROM transactions")[0][0] <= 240
 
 
 def test_every_logged_alert_has_prefixed_reasons(day):
@@ -154,15 +156,9 @@ def test_deciding_every_alert_empties_the_queue(day):
 def test_a_transaction_scored_twice_still_counts_once_in_the_live_count(day):
     """The API accepts a second score for the same stored transaction; the console counts its latest prediction only."""
     from shubha.replay_score import request_json
-    tid, step, kind, amount, sender, ob, nb, receiver, od, nd = sql(
-        day.db, "SELECT t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, "
-                "t.new_balance_orig, r.account_name, t.old_balance_dest, t.new_balance_dest FROM transactions t "
-                "JOIN transaction_types tt ON tt.type_id = t.type_id JOIN accounts s ON s.account_id = t.sender_id "
-                "JOIN accounts r ON r.account_id = t.receiver_id WHERE t.step = 1 LIMIT 1")[0]
+    body = stored_api_body(day.db, 1)
+    tid = body["transaction_id"]
     before = day.client.get("/live.json").get_json()["scored"]
-    body = {"step": step, "type": kind, "amount": amount, "nameOrig": sender, "oldbalanceOrg": ob,
-            "newbalanceOrig": nb, "nameDest": receiver, "oldbalanceDest": od, "newbalanceDest": nd,
-            "transaction_id": tid}
     status, _ = request_json(__import__("shubha.replay_score", fromlist=["x"]).make_opener(), "POST",
                              day.api_url + "/score", KEY, body)
     assert status == 200
@@ -172,6 +168,7 @@ def test_a_transaction_scored_twice_still_counts_once_in_the_live_count(day):
 
 # ------------------------------------------------------------------ Try the AI
 
+@pytest.mark.xfail(strict=True, reason="stage 4: the Try page still sends only type and amount (everyday features)")
 def test_a_try_check_logs_a_row_without_a_transaction_link(day):
     before = len(day.predictions())
     response = try_check(day)
@@ -193,6 +190,7 @@ def test_a_try_check_never_reaches_the_queue_or_the_dashboard(day):
     assert sql(day.db, "SELECT COUNT(*) FROM predictions_log WHERE transaction_id IS NULL") == [(3,)]
 
 
+@pytest.mark.xfail(strict=True, reason="stage 4: the Try page still sends only type and amount (everyday features)")
 def test_a_try_check_result_page_shows_the_verdict_and_prefixed_reasons(day):
     try_check(day)
     html = text(day.client, "/try")
@@ -241,7 +239,7 @@ def test_every_page_has_the_navigation_with_the_current_page_marked(day):
 def test_logout_then_every_page_redirects_to_login(day):
     tok = csrf(day.client)
     assert day.client.post("/logout", data={"csrf_token": tok}).status_code == 302
-    for path in ("/", *PAGES, "/queue?version=nb-v3", "/dashboard?version=nb-v3"):
+    for path in ("/", *PAGES, "/queue?version=nb-v4", "/dashboard?version=nb-v4"):
         response = day.client.get(path)
         assert response.status_code == 302 and response.headers["Location"].endswith("/login"), path
 

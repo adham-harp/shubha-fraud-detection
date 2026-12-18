@@ -6,20 +6,20 @@ What it does
   same validation comparison as in training (`train.compare_strategies`, nothing is logged).
 - Fits Naive Bayes on the 80% fit part and looks at the errors on the 20% validation part: the confusion
   matrix, errors and precision / recall / F1 (with Wilson intervals) per slice (transaction type, amount band,
-  sender-account state, rules), the cases where the model and the rules disagree, and the plain-words reasons
+  sender-account age, place, channel, rules), the cases where the model and the rules disagree, and the plain-words reasons
   that were shown on the false positives.
 - Writes markdown tables only: counts and rates, never a row, an amount or an account name.
 
 Safety (docs/data_split.md)
-- This tool is NOT part of the console and never touches the held-out range (steps 251-743 of the natural-rate
-  test set). A file whose name contains `test_natural`, `console_range` or `clean` is refused, and so is a CSV
-  with a fraud share under 1% (the natural-rate test set is about 0.13%).
+- This tool is NOT part of the console and never touches the held-out range (steps 241-720 of the natural-rate
+  test set). A file whose name contains `test_natural`, `console_range`, `held_out` or `clean` is refused, and so
+  is any file that is not a training sample by name.
 - It never loads a saved model file (models/*.json) and never reads test labels.
 - An existing --out is never overwritten; the output is written to `<out>.part` and renamed when complete.
 
 Usage (from the project root):
-    python -m shubha.ai.error_analysis --train data/processed/train_sample.csv \
-        --out docs/error_analysis_tables.md --features v2
+    python -m shubha.ai.error_analysis --train data/processed/sim/train_sample.csv \
+        --out docs/error_analysis_tables.md --features v3
 
 Exit codes: 0 done, 1 failure while processing, 2 bad arguments or a refused input/output.
 """
@@ -35,19 +35,21 @@ import pandas as pd
 from shubha.ai import train
 from shubha.ai.evaluate import precision_recall_f1
 from shubha.ai.explain import explain_reasons
-from shubha.ai.feature_sets import DEFAULT_SET, FEATURE_SETS, get_extractor
-from shubha.ai.features_v2 import extract_features_v2
+from shubha.ai.feature_sets import FEATURE_SETS, get_extractor
+from shubha.ai.features_v3 import extract_features_v3
 from shubha.ai.rules import RULE_NAMES, rule_hits
 from shubha.sampling import stratified_split
 from shubha.stats import wilson_interval
 
 LABEL = train.LABEL
-REFUSED_NAME_PARTS = ("test_natural", "console_range", "clean")  # test set, console range, cleaned full data
-CONSOLE_LAST_STEP = 250
-NATURAL_RATE_LIMIT = 0.01  # the natural-rate test set has 0.13% fraud; the training sample has about 6%
-KNOWN_TYPES = ("CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER")
-AMOUNT_BANDS = ("low", "medium", "high", "very_high")
-ORIG_STATES = ("no_balance", "exact_empty", "near_empty", "mostly_spent", "kept")
+SIM_FEATURE_SET = "v3"
+REFUSED_NAME_PARTS = ("test_natural", "console_range", "held_out", "clean")  # test set, console range, held-out, cleaned data
+CONSOLE_LAST_STEP = 240
+KNOWN_TYPES = ("PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "BILL_PAY", "AIRTIME")
+AMOUNT_BANDS = ("much_lower", "normal", "high", "very_high")   # amount compared with the sender's usual amount
+SENDER_AGES = ("new", "young", "established", "old")
+LOCATIONS = ("same_city", "other_city", "foreign")
+CHANNELS = ("app", "ussd", "agent")
 NO_RULE = "no rule fired"
 TOP_REASONS = 10
 NOT_AVAILABLE = "n/a"
@@ -90,9 +92,7 @@ def part_path_for(out_path: Path) -> Path:
 
 
 def check_content(rows: pd.DataFrame) -> None:
-    """Refuse a file that looks like the natural-rate test set and check the columns.
-
-    Raises RefusedError or ProcessingError."""
+    """Check the columns of the training CSV. Raises ProcessingError."""
     if LABEL not in rows.columns or "step" not in rows.columns:
         raise ProcessingError("The training CSV must contain 'isFraud' and 'step' columns.")
     if rows.empty:
@@ -101,14 +101,11 @@ def check_content(rows: pd.DataFrame) -> None:
     labels = pd.to_numeric(rows[LABEL], errors="coerce")
     if steps.isna().any() or labels.isna().any() or not labels.isin([0, 1]).all():
         raise ProcessingError("The step and isFraud columns must hold numbers (isFraud only 0 or 1).")
-    if labels.mean() < NATURAL_RATE_LIMIT:
-        raise RefusedError("This file has a fraud share under 1%, like the natural-rate test set or the console "
-                           "range; the error analysis reads the training sample only (about 6% fraud).")
 
 
 # ---- analysis ----
 
-def analyse(train_sample: pd.DataFrame, feature_set: str = DEFAULT_SET, seed: int = 42,
+def analyse(train_sample: pd.DataFrame, feature_set: str = SIM_FEATURE_SET, seed: int = 42,
             min_recall: float = 0.8) -> dict:
     """Return the validation rows with their predictions and the setup that produced them.
 
@@ -128,10 +125,11 @@ def analyse(train_sample: pd.DataFrame, feature_set: str = DEFAULT_SET, seed: in
     cases = []
     for row, row_features, probability in zip(records, features, probabilities):
         hits = rule_hits(row)
-        v2 = extract_features_v2(row)
+        v3 = extract_features_v3(row)   # slices always use the v3 view, whatever feature set the model uses
         cases.append({
             "label": int(row[LABEL]), "model": int(probability >= threshold), "rules": int(bool(hits)),
-            "type": str(row["type"]), "amount_band": v2[1], "orig_state": v2[2], "hits": hits,
+            "type": str(row["type"]), "amount_band": v3[1], "sender_age": v3[2], "location": v3[5],
+            "channel": v3[10], "hits": hits,
             "features": row_features,
         })
     return {"cases": cases, "model": model, "strategy": chosen["strategy"], "threshold": threshold,
@@ -243,14 +241,14 @@ def _reason_table(model, cases) -> list:
 
 
 HONESTY = (
-    "This analysis uses the validation split (20%) of the training sample, which holds about 6.2% fraud, "
-    "not the natural fraud rate of 0.13%: the precision values here are far higher than a real operator would "
-    "see, and every probability is inflated by the training prior. The data is PaySim, which is synthetic; its "
-    "fraud almost always empties the sender's account, so the rule and the `orig_state` feature look better "
-    "than they would on real traffic. PaySim has no demographic attributes (no age, gender, region or "
+    "This analysis uses the validation split (20%) of the training sample only; every probability is inflated "
+    "by the share of fraud in the training data. The data is Shubha-Sim, which is synthetic and "
+    "made by the project team: its fraud follows the patterns written in docs/sim_spec.md, so a model that finds "
+    "them shows only that it can learn such patterns under overlap, not that it detects real fraud. "
+    "Shubha-Sim has no demographic attributes (no age, gender, region or "
     "customer group), so fairness across people cannot be measured here: the slices above are by transaction "
-    "type, amount band and sender-account state only, and a slice with few fraud rows has a wide interval. "
-    "The held-out range of the natural-rate test set was not used."
+    "type, amount band, sender-account age, location change and channel only, and a slice with few fraud rows has "
+    "a wide interval. The held-out range of the test set was not used."
 )
 
 
@@ -290,7 +288,9 @@ def build_report(result: dict) -> str:
     ]
     lines += _slice_table("By transaction type", _group(cases, "type", KNOWN_TYPES), totals)
     lines += _slice_table("By amount band", _group(cases, "amount_band", AMOUNT_BANDS), totals)
-    lines += _slice_table("By sender-account state", _group(cases, "orig_state", ORIG_STATES), totals)
+    lines += _slice_table("By sender-account age", _group(cases, "sender_age", SENDER_AGES), totals)
+    lines += _slice_table("By location change", _group(cases, "location", LOCATIONS), totals)
+    lines += _slice_table("By channel", _group(cases, "channel", CHANNELS), totals)
     lines += ["### By rule", "",
               "A row can fire several rules, so this table overlaps: its rows add up to more than the total.", ""]
     lines += _slice_table("Rows where each rule fired", overlapping, totals)[2:]
@@ -304,7 +304,7 @@ def build_report(result: dict) -> str:
     return "\n".join(lines)
 
 
-def run(train_path, out_path, feature_set: str = DEFAULT_SET, seed: int = 42) -> str:
+def run(train_path, out_path, feature_set: str = SIM_FEATURE_SET, seed: int = 42) -> str:
     """Check the paths, analyse the training sample and write the report. Returns the report text.
 
     Raises RefusedError for a refused input/output and ProcessingError for unusable data.
@@ -334,8 +334,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--train", required=True, help="training sample CSV (the only file read)")
     parser.add_argument("--out", required=True, help="markdown file to write (must not exist yet)")
-    parser.add_argument("--features", default=DEFAULT_SET, choices=sorted(FEATURE_SETS),
-                        help="feature set: v1 (4 features) or v2 (type, amount_band, orig_state)")
+    parser.add_argument("--features", default=SIM_FEATURE_SET, choices=sorted(FEATURE_SETS),
+                        help="feature set: v3 (the 13 Shubha-Sim features) is the one for Shubha-Sim data")
     parser.add_argument("--seed", type=int, default=42, help="split seed; 42 reproduces the training validation split")
     args = parser.parse_args(argv)
     try:

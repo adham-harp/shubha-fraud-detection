@@ -34,7 +34,7 @@ def sleeps(monkeypatch):
 
 
 def run_cli(capsys, db, url, *extra, steps="1-2"):
-    code = main(["--db", str(db), "--api-url", url, "--model-version=nb-v3", f"--steps={steps}", *extra])
+    code = main(["--db", str(db), "--api-url", url, "--model-version=nb-v4", f"--steps={steps}", *extra])
     captured = capsys.readouterr()
     assert KEY not in captured.out + captured.err and "Traceback" not in captured.err
     return code, captured.out, captured.err
@@ -84,7 +84,7 @@ def test_the_command_refuses_a_bad_pace_before_anything_is_sent(stack, capsys, s
 def test_a_pace_that_looks_like_an_option_is_refused_by_the_parser(stack, capsys):
     db, url = stack
     with pytest.raises(SystemExit) as stop:
-        main(["--db", str(db), "--api-url", url, "--model-version=nb-v3", "--steps=1-2", "--pace", "--steps=1"])
+        main(["--db", str(db), "--api-url", url, "--model-version=nb-v4", "--steps=1-2", "--pace", "--steps=1"])
     assert stop.value.code == 2
     capsys.readouterr()
     assert count(db) == 0
@@ -148,8 +148,8 @@ def test_an_unreachable_api_stops_before_any_pause(tmp_path, capsys, sleeps):
 
 def test_the_rules_of_the_tool_are_unchanged_by_a_pace(stack, capsys, sleeps):
     db, url = stack
-    code, _, err = run_cli(capsys, db, url, "--pace", "0.2", steps="251")
-    assert code == 2 and "--steps must be within 1 to 250" in err and sleeps == []
+    code, _, err = run_cli(capsys, db, url, "--pace", "0.2", steps="241")
+    assert code == 2 and "--steps must be within 1 to 240" in err and sleeps == []
     before = count(db, "SELECT COUNT(*) FROM transactions")
     run_cli(capsys, db, url, "--pace", "0.2")
     assert count(db, "SELECT COUNT(*) FROM transactions") == before     # still read-only on the stored rows

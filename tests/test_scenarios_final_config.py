@@ -17,6 +17,8 @@ from shubha.web.settings import ConfigError as ApiConfigError
 from tests.test_scenarios_final_helpers import MODEL_V3, Served
 
 KEY = "KEYVALUE-0123456789abcdef"
+from tests.sim_helpers import CSV_COLUMNS, sim_body, sim_row  # noqa: E402
+
 SECRET = "SECRETVALUE-0123456789abcdef0123456789"
 PASSWORD = "PASSWORDVALUE-123"
 SECRETS = (KEY, SECRET, PASSWORD)
@@ -25,9 +27,8 @@ SECRETS = (KEY, SECRET, PASSWORD)
 @pytest.fixture(scope="module")
 def small_db(tmp_path_factory):
     folder = tmp_path_factory.mktemp("config")
-    pd.DataFrame([{"step": 1, "type": "TRANSFER", "amount": 10.0, "nameOrig": "C1", "oldbalanceOrg": 10.0,
-                   "newbalanceOrig": 0.0, "nameDest": "D1", "oldbalanceDest": 0.0, "newbalanceDest": 0.0,
-                   "isFraud": 1, "isFlaggedFraud": 0}]).to_csv(folder / "x.csv", index=False)
+    pd.DataFrame([sim_row(1, "TRANSFER", 10.0, fraud=1, orig="C0000001", dest="C0000002")],
+                 columns=CSV_COLUMNS).to_csv(folder / "x.csv", index=False)
     load_csv(folder / "x.csv", folder / "small.db")
     return folder / "small.db"
 
@@ -335,8 +336,7 @@ def test_a_blank_api_key_counts_as_missing(small_db, value):
 def test_a_key_wins_over_the_no_auth_switch(small_db):
     app = api_settings.app_from_env(api_env(small_db, SHUBHA_ALLOW_NO_AUTH="1"))
     client = app.test_client()
-    body = {"step": 1, "type": "TRANSFER", "amount": 1.0, "nameOrig": "a", "oldbalanceOrg": 1.0, "newbalanceOrig": 0.0,
-            "nameDest": "b", "oldbalanceDest": 0.0, "newbalanceDest": 1.0}
+    body = sim_body(step=1, amount=1.0)
     assert client.post("/score", json=body).status_code == 401
     assert client.post("/score", json=body, headers={"Authorization": "Bearer " + KEY}).status_code == 200
 
@@ -356,8 +356,7 @@ def test_true_prior_values_that_are_accepted(small_db, value):
 
 
 def test_the_threshold_override_changes_the_verdict_and_nothing_else(small_db, tmp_path):
-    body = {"step": 1, "type": "TRANSFER", "amount": 100.0, "nameOrig": "x", "oldbalanceOrg": 100.0,
-            "newbalanceOrig": 0.0, "nameDest": "y", "oldbalanceDest": 0.0, "newbalanceDest": 100.0}
+    body = sim_body(step=1, amount=100.0)
     results = {}
     for threshold in ("0", "1"):
         db = tmp_path / f"t{threshold}.db"

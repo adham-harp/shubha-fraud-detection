@@ -27,8 +27,8 @@ def decided_rows():
         {"p": 0.2, "verdict": "NOT_FRAUD", "step": 4},                     # 4 no decision
         {"p": 0.95, "decision": "fraud", "version": "nb-old", "step": 5},  # 5 another version
         {"p": 0.95, "decision": "fraud", "transaction_id": None},          # 6 typed (no transaction): never exported
-        {"p": 0.95, "decision": "fraud", "step": 251},                     # 7 held-out step: never exported
-        {"p": 0.95, "decision": "legitimate", "step": 250},                # 8 last console step: exported
+        {"p": 0.95, "decision": "fraud", "step": 241},                     # 7 held-out step: never exported
+        {"p": 0.95, "decision": "legitimate", "step": 240},                # 8 last console step: exported
     ]
 
 

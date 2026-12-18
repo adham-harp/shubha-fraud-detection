@@ -22,10 +22,28 @@ from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 MAX_BODY_BYTES = 16 * 1024  # a real request is under 1 KB
-MAX_NAME_LENGTH = 100  # PaySim account names are about 11 characters
-ALLOWED_TYPES = ("CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER")
-TEXT_FIELDS = ("nameOrig", "nameDest")
-NUMBER_FIELDS = ("amount", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest")
+MAX_STEP = 720  # Shubha-Sim has 720 hourly steps (docs/sim_spec.md)
+MAX_AMOUNT = 1e12
+ALLOWED_TYPES = ("PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "BILL_PAY", "AIRTIME")
+LOCATION_CHANGES = ("same_city", "other_city", "foreign")
+CHANNELS = ("app", "ussd", "agent")
+KYC_LEVELS = ("basic", "verified")
+# (field, smallest, largest) for the whole-number fields; new_device and new_recipient are 0 or 1
+WHOLE_NUMBER_FIELDS = (
+    ("sender_account_age_days", 0, 100_000),
+    ("recipient_account_age_days", 0, 100_000),
+    ("tx_count_1h", 0, 10_000),
+    ("recipient_reports", 0, 10_000),
+    ("failed_logins_24h", 0, 10_000),
+)
+FLAG_FIELDS = ("new_device", "new_recipient")
+CHOICE_FIELDS = (("location_change", LOCATION_CHANGES), ("channel", CHANNELS), ("kyc_level", KYC_LEVELS))
+MAX_AMOUNT_VS_AVG = 1e6
+# every field that describes a transaction (the 14 fields the model and rules read); extra fields are ignored
+TRANSACTION_FIELDS = ("step", "type", "amount", "sender_account_age_days", "recipient_account_age_days",
+                      "new_device", "location_change", "tx_count_1h", "amount_vs_avg", "new_recipient",
+                      "recipient_reports", "failed_logins_24h", "channel", "kyc_level")
+NUMBER_FIELDS = ("amount", "amount_vs_avg")  # compared with a small tolerance against the stored row
 
 INSERT_SQL = (
     "INSERT INTO predictions_log "
@@ -44,12 +62,11 @@ DECIDE_SQL = (
 FIND_PREDICTION_SQL = "SELECT model_version FROM predictions_log WHERE prediction_id = ?"
 
 FIND_TRANSACTION_SQL = (
-    "SELECT t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, t.new_balance_orig, "
-    "r.account_name, t.old_balance_dest, t.new_balance_dest "
+    "SELECT t.step, tt.type_name, t.amount, t.sender_account_age_days, t.recipient_account_age_days, "
+    "t.new_device, t.location_change, t.tx_count_1h, t.amount_vs_avg, t.new_recipient, t.recipient_reports, "
+    "t.failed_logins_24h, t.channel, t.kyc_level "
     "FROM transactions t "
     "JOIN transaction_types tt ON tt.type_id = t.type_id "
-    "JOIN accounts s ON s.account_id = t.sender_id "
-    "JOIN accounts r ON r.account_id = t.receiver_id "
     "WHERE t.transaction_id = ?"
 )
 
@@ -78,32 +95,49 @@ def validate(body):
     if "step" not in body:
         return None, "Field 'step' is missing."
     step = body["step"]
-    if not isinstance(step, int) or isinstance(step, bool) or step < 1:
-        return None, "Field 'step' must be a whole number that is 1 or more."
+    if not isinstance(step, int) or isinstance(step, bool) or not 1 <= step <= MAX_STEP:
+        return None, f"Field 'step' must be a whole number from 1 to {MAX_STEP}."
     tx["step"] = step
 
     if "type" not in body:
         return None, "Field 'type' is missing."
-    if body["type"] not in ALLOWED_TYPES:
+    if not isinstance(body["type"], str) or body["type"] not in ALLOWED_TYPES:
         return None, "Field 'type' must be one of: " + ", ".join(ALLOWED_TYPES) + "."
     tx["type"] = body["type"]
 
-    for name in TEXT_FIELDS:
-        if name not in body:
-            return None, f"Field '{name}' is missing."
-        if not isinstance(body[name], str) or not body[name].strip():
-            return None, f"Field '{name}' must be a non-empty text."
-        if len(body[name]) > MAX_NAME_LENGTH:
-            return None, f"Field '{name}' must be at most {MAX_NAME_LENGTH} characters."
-        tx[name] = body[name]
+    if "amount" not in body:
+        return None, "Field 'amount' is missing."
+    if not _is_number(body["amount"]) or not 0 <= body["amount"] <= MAX_AMOUNT:
+        return None, "Field 'amount' must be a finite number of 0 or more."
+    tx["amount"] = body["amount"]
 
-    for name in NUMBER_FIELDS:
+    if "amount_vs_avg" not in body:
+        return None, "Field 'amount_vs_avg' is missing."
+    if not _is_number(body["amount_vs_avg"]) or not 0 <= body["amount_vs_avg"] <= MAX_AMOUNT_VS_AVG:
+        return None, "Field 'amount_vs_avg' must be a finite number of 0 or more."
+    tx["amount_vs_avg"] = body["amount_vs_avg"]
+
+    for name, low, high in WHOLE_NUMBER_FIELDS:
         if name not in body:
             return None, f"Field '{name}' is missing."
-        if not _is_number(body[name]):
-            return None, f"Field '{name}' must be a finite number."
-        if body[name] < 0:
-            return None, f"Field '{name}' must be 0 or more."
+        value = body[name]
+        if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+            return None, f"Field '{name}' must be a whole number from {low} to {high}."
+        tx[name] = value
+
+    for name in FLAG_FIELDS:
+        if name not in body:
+            return None, f"Field '{name}' is missing."
+        value = body[name]
+        if not isinstance(value, int) or isinstance(value, bool) or value not in (0, 1):
+            return None, f"Field '{name}' must be 0 or 1."
+        tx[name] = value
+
+    for name, allowed in CHOICE_FIELDS:
+        if name not in body:
+            return None, f"Field '{name}' is missing."
+        if not isinstance(body[name], str) or body[name] not in allowed:
+            return None, f"Field '{name}' must be one of: " + ", ".join(allowed) + "."
         tx[name] = body[name]
 
     if "transaction_id" in body:  # optional: the id of a stored transaction this request is about
@@ -124,9 +158,7 @@ def find_stored_transaction(db_path, transaction_id):
         row = conn.execute(FIND_TRANSACTION_SQL, (transaction_id,)).fetchone()
     if row is None:
         return None
-    names = ("step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig", "nameDest",
-             "oldbalanceDest", "newbalanceDest")
-    return dict(zip(names, row))
+    return dict(zip(TRANSACTION_FIELDS, row))
 
 
 def matches_stored(tx, stored):
@@ -134,6 +166,8 @@ def matches_stored(tx, stored):
     This stops an analyst decision about one transaction from being filed under another one's id."""
     for name, expected in stored.items():
         value = tx[name]
+        if expected is None:  # a stored row without the Shubha-Sim features cannot be matched
+            return False
         if name in NUMBER_FIELDS:
             if not math.isclose(value, expected, rel_tol=1e-9, abs_tol=1e-6):
                 return False

@@ -1,8 +1,8 @@
 """Shared helpers for the tests/test_scenarios_final_*.py files (no test of its own).
 
 The "analyst day" pipeline built here is the real one: shubha.demo_data -> shubha.db.load -> the real scoring API
-with models/nb_v3.json served on 127.0.0.1 -> shubha.replay_score (steps 1-24) -> a real console on the same
-database. Nothing reads data/, nothing is written outside tmp_path, no step above 250 exists anywhere.
+with models/nb_v4.json served on 127.0.0.1 -> shubha.replay_score (steps 1-24) -> a real console on the same
+database. Nothing reads data/, nothing is written outside tmp_path, no step above 240 exists anywhere.
 """
 import contextlib
 import io
@@ -25,12 +25,12 @@ from shubha.web.settings import app_from_env
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "shubha"
 CONSOLE_SRC = SRC / "console"
-MODEL_V3 = str(ROOT / "models" / "nb_v3.json")
+MODEL_V3 = str(ROOT / "models" / "nb_v4.json")
 KEY = "api-key-0123456789abcdef"
 SECRET = "console-secret-0123456789abcdef0123456789"
 PASSWORD = "analyst-password-1"
-VERSION = "nb-v3"
-DEMO_ROWS, DEMO_SEED, LAST_REPLAY_STEP = 2000, 7, 24
+VERSION = "nb-v4"
+DEMO_ROWS, DEMO_SEED, LAST_REPLAY_STEP = 1100, 7, 24
 PAGES = ("/queue", "/dashboard", "/statistics", "/try")
 
 
@@ -131,7 +131,7 @@ def build_scored_database(folder, rows=DEMO_ROWS, seed=DEMO_SEED, last=LAST_REPL
 
 @pytest.fixture(scope="module")
 def scored_template(tmp_path_factory):
-    """A database of 2,000 invented rows with steps 1-24 scored by the real model (copy it, never use it)."""
+    """A database of 1,100 invented rows with steps 1-24 scored by the real model (copy it, never use it)."""
     return build_scored_database(tmp_path_factory.mktemp("analyst_day"))
 
 
@@ -177,4 +177,4 @@ def viewer(scored_template, tmp_path_factory):
 
 
 def test_helpers_module_is_importable():
-    assert PAGES and VERSION == "nb-v3"
+    assert PAGES and VERSION == "nb-v4"

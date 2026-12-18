@@ -26,10 +26,16 @@ from pathlib import Path
 
 from shubha.web.app import find_stored_transaction
 
-FRAUD_LIKE = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
-              "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
-NORMAL = {"step": 1, "type": "PAYMENT", "amount": 9839.64, "nameOrig": "C3", "oldbalanceOrg": 170136.0,
-          "newbalanceOrig": 160296.36, "nameDest": "M4", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+# a takeover-like transaction (new device, another country, failed sign-ins, burst, large amount, reported receiver)
+FRAUD_LIKE = {"step": 3, "type": "TRANSFER", "amount": 2400.0, "sender_account_age_days": 300,
+              "recipient_account_age_days": 12, "new_device": 1, "location_change": "foreign", "tx_count_1h": 3,
+              "amount_vs_avg": 3.1, "new_recipient": 1, "recipient_reports": 3, "failed_logins_24h": 2,
+              "channel": "app", "kyc_level": "basic"}
+# an everyday payment: known device, same city, usual amount, long-standing receiver
+NORMAL = {"step": 14, "type": "PAYMENT", "amount": 180.0, "sender_account_age_days": 600,
+          "recipient_account_age_days": 900, "new_device": 0, "location_change": "same_city", "tx_count_1h": 0,
+          "amount_vs_avg": 0.9, "new_recipient": 0, "recipient_reports": 0, "failed_logins_24h": 0,
+          "channel": "app", "kyc_level": "verified"}
 SCORE_KEYS = {"prediction_id", "probability", "verdict", "reasons", "model_version"}
 TIMEOUT_S = 10
 
@@ -97,11 +103,11 @@ def run_scenarios(base_url, key, db_path=None):
 
     status, fraud = call(base_url, "POST", "/score", FRAUD_LIKE, key=key)
     ok = status == 200 and isinstance(fraud, dict) and set(fraud) == SCORE_KEYS
-    check("A transfer that empties the account is scored (200, five keys)", ok, f"got {status}")
+    check("A takeover-like transfer is scored (200, five keys)", ok, f"got {status}")
     check("  ... and flagged as FRAUD with reasons", ok and fraud["verdict"] == "FRAUD" and fraud["reasons"],
           f"verdict {fraud.get('verdict') if ok else '-'}")
     status, normal = call(base_url, "POST", "/score", NORMAL, key=key)
-    check("A normal payment is scored NOT_FRAUD", status == 200 and (normal or {}).get("verdict") == "NOT_FRAUD",
+    check("An everyday payment is scored NOT_FRAUD", status == 200 and (normal or {}).get("verdict") == "NOT_FRAUD",
           f"got {status} {(normal or {}).get('verdict')}")
 
     if ok:

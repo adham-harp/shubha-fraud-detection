@@ -14,6 +14,7 @@ from shubha.db.load import load_csv
 from shubha.replay import replay
 from shubha.web.settings import ConfigError, app_from_env
 from tests.old_models import write_v1_model
+from tests.sim_helpers import API_FIELDS, CSV_COLUMNS, EVERYDAY, TAKEOVER, sim_body, sim_row
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "models"
@@ -21,20 +22,19 @@ KEY = "scenario-key-0123456789"
 AUTH = {"Authorization": f"Bearer {KEY}"}
 JSON_HEADERS = {**AUTH, "Content-Type": "application/json"}
 
-COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
-           "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud"]
+COLUMNS = CSV_COLUMNS
 CSV_ROWS = [
-    [1, "PAYMENT", 9839.64, "C1231006815", 170136.0, 160296.36, "M1979787155", 0.0, 0.0, 0, 0],
-    [1, "TRANSFER", 181.0, "C1305486145", 181.0, 0.0, "C553264065", 0.0, 0.0, 1, 0],
-    [1, "CASH_OUT", 181.0, "C840083671", 181.0, 0.0, "C38997010", 21182.0, 0.0, 1, 0],
-    [2, "CASH_IN", 5000.0, "C2", 100.0, 5100.0, "C553264065", 500.0, 0.0, 0, 0],
-    [2, "DEBIT", 3.5, "C3", 1000.0, 996.5, "C4", 10.0, 13.5, 0, 0],
-    [2, "TRANSFER", 250.0, "C5", 900000.0, 899750.0, "C6", 0.0, 250.0, 0, 0],
-    [3, "PAYMENT", 12.0, "C7", 40.0, 28.0, "M2", 0.0, 0.0, 0, 0],
-    [3, "TRANSFER", 2500000.0, "C8", 2500000.0, 0.0, "C9", 0.0, 0.0, 1, 0],
-    [3, "CASH_OUT", 75000.0, "C10", 75000.0, 0.0, "C11", 100.0, 75100.0, 1, 1],
-    [4, "PAYMENT", 1.25, "C12", 3.0, 1.75, "M3", 0.0, 0.0, 0, 0],
-    [300, "TRANSFER", 10.0, "C13", 10.0, 0.0, "C14", 0.0, 0.0, 0, 0],  # step 300 is outside the replay range
+    sim_row(1, "PAYMENT", 98.4, orig="C0000001", dest="M0000001"),
+    sim_row(1, "TRANSFER", 181.0, fraud=1, orig="C0000002", dest="C0000003"),
+    sim_row(1, "CASH_OUT", 900.0, fraud=1, orig="C0000004", dest="A0000001"),
+    sim_row(2, "CASH_IN", 500.0, orig="C0000005", dest="A0000002"),
+    sim_row(2, "BILL_PAY", 35.0, orig="C0000006", dest="M0000002"),
+    sim_row(2, "TRANSFER", 250.0, orig="C0000007", dest="C0000008"),
+    sim_row(3, "AIRTIME", 12.0, orig="C0000009", dest="M0000003"),
+    sim_row(3, "TRANSFER", 2500.0, fraud=1, orig="C0000010", dest="C0000011"),
+    sim_row(3, "CASH_OUT", 750.0, fraud=1, orig="C0000012", dest="A0000003"),
+    sim_row(4, "PAYMENT", 1.25, orig="C0000013", dest="M0000004"),
+    sim_row(300, "TRANSFER", 10.0, orig="C0000014", dest="C0000015"),  # step 300 is outside the replay range
 ]
 SECRET_MARKERS = ("traceback", "sqlite", "/home", "/tmp", "site-packages", ".py", "file \"", KEY.lower(),
                   "operationalerror", "databaseerror", "no such table", "not a database")
@@ -48,18 +48,11 @@ def write_csv(path):
     return path
 
 
-def old_style_model(tmp_path):
-    """The repository keeps only models/nb_v3.json. The old format (4 features, threshold 0.5 saved inside, like the
-    retired nb-v2) is built in tmp_path with the project's own code, so the API is still tested with both."""
-    return write_v1_model(tmp_path / "nb_v2.json", version="nb-v2", threshold=0.5)
-
-
-def make_env(tmp_path, model="nb_v2", **extra):
+def make_env(tmp_path, model="nb_v4", **extra):
     csv_path = write_csv(tmp_path / "tiny.csv")
     db = tmp_path / "shubha.db"
     load_csv(csv_path, db)
-    model_path = MODELS / f"{model}.json" if model == "nb_v3" else old_style_model(tmp_path)
-    env = {"SHUBHA_DB": str(db), "SHUBHA_MODEL": str(model_path), "SHUBHA_API_KEY": KEY}
+    env = {"SHUBHA_DB": str(db), "SHUBHA_MODEL": str(MODELS / f"{model}.json"), "SHUBHA_API_KEY": KEY}
     env.update(extra)
     return env
 
@@ -68,7 +61,7 @@ def db_of(env):
     return Path(env["SHUBHA_DB"])
 
 
-@pytest.fixture(params=["nb_v2", "nb_v3"])
+@pytest.fixture(params=["nb_v4"])
 def model_name(request):
     return request.param
 
@@ -85,7 +78,7 @@ def client(env):
 
 @pytest.fixture
 def plain(tmp_path):
-    """One old-style (4-feature, nb-v2 format) environment for tests that do not depend on the model."""
+    """One environment for tests that do not depend on the model."""
     env = make_env(tmp_path)
     return env, app_from_env(env).test_client()
 
@@ -99,25 +92,20 @@ def predictions(env):
     return sql(env, "SELECT * FROM predictions_log ORDER BY prediction_id")
 
 
-def stored_bodies(env, start=1, end=250):
-    """Replay the stored transactions in order and return the full API body (with account names) for each."""
+def stored_bodies(env, start=1, end=240):
+    """Read the stored transactions in step order and return the API body (with transaction_id) for each."""
+    columns = ", ".join("t." + name for name in API_FIELDS[3:])
     bodies = []
     for tx in replay(db_of(env), start, end):
-        row = sql(env, "SELECT s.account_name, r.account_name FROM transactions t "
-                       "JOIN accounts s ON s.account_id = t.sender_id JOIN accounts r ON r.account_id = t.receiver_id "
-                       "WHERE t.transaction_id = ?", (tx["transaction_id"],))[0]
+        row = sql(env, f"SELECT {columns} FROM transactions t WHERE t.transaction_id = ?",
+                  (tx["transaction_id"],))[0]
         bodies.append({"transaction_id": tx["transaction_id"], "step": tx["step"], "type": tx["type_name"],
-                       "amount": tx["amount"], "nameOrig": row[0], "oldbalanceOrg": tx["old_balance_orig"],
-                       "newbalanceOrig": tx["new_balance_orig"], "nameDest": row[1],
-                       "oldbalanceDest": tx["old_balance_dest"], "newbalanceDest": tx["new_balance_dest"]})
+                       "amount": tx["amount"], **dict(zip(API_FIELDS[3:], row))})
     return bodies
 
 
 def valid_body(**changes):
-    body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1305486145", "oldbalanceOrg": 181.0,
-            "newbalanceOrig": 0.0, "nameDest": "C553264065", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
-    body.update(changes)
-    return body
+    return sim_body(**changes)
 
 
 def post(client, path, payload, headers=None):
@@ -451,7 +439,7 @@ def test_a_big_but_legal_body_with_one_long_extra_field_is_accepted_but_a_long_n
     env, client = plain
     extra = valid_body(note="n" * 15000)  # unknown fields are ignored by /score
     assert post(client, "/score", extra).status_code == 200
-    assert post(client, "/score", valid_body(nameOrig="n" * 15000)).status_code == 400
+    assert post(client, "/score", valid_body(channel="n" * 15000)).status_code == 400
     assert post(client, "/score", valid_body(note="n" * 17000)).status_code == 413
 
 
@@ -466,7 +454,7 @@ def test_a_body_of_exactly_16_kb_on_decisions_is_accepted_and_one_more_byte_is_r
 
 
 @pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity"])
-@pytest.mark.parametrize("field", ["amount", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest",
+@pytest.mark.parametrize("field", ["amount", "amount_vs_avg", "tx_count_1h", "sender_account_age_days",
                                    "step", "transaction_id"])
 def test_non_finite_json_literals_in_any_number_field_are_400(plain, field, literal):
     env, client = plain
@@ -487,7 +475,7 @@ def test_non_finite_values_for_prediction_id_are_400(plain, literal):
 @pytest.mark.parametrize("value", [2**63, 10**25, 1e308, 1.7976931348623157e308])
 def test_huge_amounts_are_accepted_or_refused_but_never_crash(plain, value):
     env, client = plain
-    response = post(client, "/score", valid_body(amount=value, oldbalanceOrg=value))
+    response = post(client, "/score", valid_body(amount=value))
     assert response.status_code in (200, 400)
     if response.status_code == 200:
         assert 0 <= response.get_json()["probability"] <= 1
@@ -495,9 +483,9 @@ def test_huge_amounts_are_accepted_or_refused_but_never_crash(plain, value):
 
 def test_json_with_duplicate_keys_uses_the_last_value_and_is_still_validated(plain):
     env, client = plain
-    raw = json.dumps(valid_body()).replace('"amount": 181.0', '"amount": "bad", "amount": 181.0')
+    raw = json.dumps(valid_body()).replace('"amount": 2400.0', '"amount": "bad", "amount": 2400.0')
     assert post(client, "/score", raw).status_code == 200
-    raw = json.dumps(valid_body()).replace('"amount": 181.0', '"amount": 181.0, "amount": "bad"')
+    raw = json.dumps(valid_body()).replace('"amount": 2400.0', '"amount": 2400.0, "amount": "bad"')
     assert post(client, "/score", raw).status_code == 400
 
 
@@ -799,8 +787,8 @@ def settings_options(tmp_path):
                          "folder": str(tmp_path / "folder"), "garbage": write_garbage(tmp_path / "bad.json"),
                          # old format: no saved threshold
                          "v1": str(write_v1_model(tmp_path / "nb_v1.json", version="nb-v1")),
-                         "v2": str(old_style_model(tmp_path)),    # old format: threshold 0.5 saved inside
-                         "v3": str(MODELS / "nb_v3.json")},
+                         "v2": str(write_v1_model(tmp_path / "nb_v2.json", version="nb-v2", threshold=0.5)),  # old format, threshold 0.5 inside
+                         "v4": str(MODELS / "nb_v4.json")},
         "SHUBHA_THRESHOLD": {"unset": None, "blank": " ", "word": "abc", "comma": "0,5", "nan": "nan", "inf": "inf",
                              "negative": "-0.1", "above": "1.01", "zero": "0", "one": "1", "spaced": " 0.4 "},
         "SHUBHA_DB": {"unset": None, "blank": "  ", "missing": str(tmp_path / "gone.db"),
@@ -828,7 +816,7 @@ def expected_failure(env, tmp_path):
     if not model_text or not Path(model_text).is_file():
         return "SHUBHA_MODEL"
     model_file = Path(model_text)
-    model_loads = model_file.name in ("nb_v1.json", "nb_v2.json", "nb_v3.json")
+    model_loads = model_file.name in ("nb_v1.json", "nb_v2.json", "nb_v4.json")
     has_saved_threshold = model_file.name != "nb_v1.json"
     if not (threshold or "").strip():
         if not model_loads:
@@ -971,31 +959,35 @@ def test_threshold_edges_zero_and_one_are_accepted_and_decide_the_verdict(tmp_pa
 # ---------------------------------------------------------------------------------------------------------
 
 def random_transaction(rng):
-    kind = rng.choice(["PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "DEBIT"])
-    old = rng.choice([0.0, rng.uniform(0, 1000), rng.uniform(0, 5e6)])
-    amount = rng.choice([old, rng.uniform(0, 1e6), 0.0, rng.uniform(0, 100)])
-    new = max(old - amount, 0.0) if rng.random() < 0.7 else rng.uniform(0, 1e6)
-    return valid_body(step=rng.randint(1, 743), type=kind, amount=amount, oldbalanceOrg=old, newbalanceOrig=new,
-                      oldbalanceDest=rng.choice([0.0, rng.uniform(0, 1e6)]),
-                      newbalanceDest=rng.choice([0.0, rng.uniform(0, 1e6)]),
-                      nameOrig=rng.choice(["C1", "M2", "C999999999"]), nameDest=rng.choice(["C3", "M4", "C1"]))
+    """A valid body that starts from an everyday or a takeover-like profile and flips some fields at random."""
+    base = dict(TAKEOVER if rng.random() < 0.5 else EVERYDAY)
+    body = {"step": rng.randint(1, 720), "type": rng.choice(["PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN",
+                                                              "BILL_PAY", "AIRTIME"]),
+            "amount": rng.choice([0.0, rng.uniform(0, 100), rng.uniform(0, 1e6)]), **base}
+    if rng.random() < 0.3:
+        body["new_device"] = rng.choice([0, 1])
+    if rng.random() < 0.3:
+        body["location_change"] = rng.choice(["same_city", "other_city", "foreign"])
+    if rng.random() < 0.3:
+        body["amount_vs_avg"] = rng.choice([0.0, rng.uniform(0, 10), 500.0])
+    if rng.random() < 0.3:
+        body["channel"] = rng.choice(["app", "ussd", "agent"])
+    if rng.random() < 0.3:
+        body["recipient_reports"] = rng.randint(0, 6)
+    return body
 
 
-def test_an_account_emptying_transfer_scores_higher_than_a_small_payment(env, client):
-    emptying = post(client, "/score", valid_body(type="TRANSFER", amount=181.0, oldbalanceOrg=181.0,
-                                                 newbalanceOrig=0.0)).get_json()
-    payment = post(client, "/score", valid_body(type="PAYMENT", amount=25.0, oldbalanceOrg=5000.0,
-                                                newbalanceOrig=4975.0, nameDest="M123")).get_json()
-    assert emptying["probability"] > payment["probability"]
-    assert emptying["verdict"] == "FRAUD"
+def test_a_takeover_like_transfer_scores_higher_than_an_everyday_payment(env, client):
+    takeover = post(client, "/score", valid_body(type="TRANSFER", amount=2400.0)).get_json()
+    payment = post(client, "/score", valid_body(type="PAYMENT", amount=25.0, features=EVERYDAY)).get_json()
+    assert takeover["probability"] > payment["probability"]
+    assert takeover["verdict"] == "FRAUD"
     assert payment["verdict"] == "NOT_FRAUD"
 
 
-def test_an_account_emptying_cash_out_scores_higher_than_a_cash_in(env, client):
-    cash_out = post(client, "/score", valid_body(type="CASH_OUT", amount=90000.0, oldbalanceOrg=90000.0,
-                                                 newbalanceOrig=0.0)).get_json()
-    cash_in = post(client, "/score", valid_body(type="CASH_IN", amount=90000.0, oldbalanceOrg=0.0,
-                                                newbalanceOrig=90000.0)).get_json()
+def test_a_takeover_like_cash_out_scores_higher_than_an_everyday_cash_in(env, client):
+    cash_out = post(client, "/score", valid_body(type="CASH_OUT", amount=900.0)).get_json()
+    cash_in = post(client, "/score", valid_body(type="CASH_IN", amount=900.0, features=EVERYDAY)).get_json()
     assert cash_out["probability"] > cash_in["probability"]
 
 
@@ -1017,7 +1009,7 @@ def test_random_transactions_obey_the_response_contract(env, client, seed):
         if data["verdict"] == "FRAUD":
             assert data["reasons"], "a FRAUD verdict must always carry at least one reason"
             assert any(r.startswith("Model: ") for r in data["reasons"])
-        assert data["model_version"] in ("nb-v2", "nb-v3")
+        assert data["model_version"] == "nb-v4"
         seen.add(data["verdict"])
     assert seen == {"FRAUD", "NOT_FRAUD"}
 
@@ -1027,9 +1019,9 @@ def test_the_same_transaction_always_gets_the_same_probability(env, client):
     assert len(set(first)) == 1
 
 
-def test_account_names_and_step_do_not_change_the_score_for_the_shipped_models(env, client):
+def test_extra_fields_such_as_account_names_do_not_change_the_score(env, client):
     base = post(client, "/score", valid_body()).get_json()["probability"]
-    other = post(client, "/score", valid_body(nameOrig="C42", nameDest="M7", step=700)).get_json()["probability"]
+    other = post(client, "/score", valid_body(nameOrig="C42", nameDest="M7")).get_json()["probability"]
     assert base == other
 
 
@@ -1038,7 +1030,7 @@ def test_a_true_prior_lowers_probabilities_but_never_changes_the_verdict_on_rand
     plain_env = make_env(tmp_path / "a", model_name)
     prior_dir = tmp_path / "b"
     prior_dir.mkdir()
-    prior_env = make_env(prior_dir, model_name, SHUBHA_TRUE_PRIOR="0.00129")
+    prior_env = make_env(prior_dir, model_name, SHUBHA_TRUE_PRIOR="0.3")
     plain_client = app_from_env(plain_env).test_client()
     prior_client = app_from_env(prior_env).test_client()
     with open(plain_env["SHUBHA_MODEL"], encoding="utf-8") as handle:
@@ -1060,7 +1052,7 @@ def test_a_true_prior_lowers_probabilities_but_never_changes_the_verdict_on_rand
 def test_a_number_with_thousands_of_digits_is_a_400_not_a_crash(plain):
     env, client = plain
     for digits in (400, 5000):
-        raw = json.dumps(valid_body()).replace('"amount": 181.0', '"amount": 1' + "0" * digits)
+        raw = json.dumps(valid_body()).replace('"amount": 2400.0', '"amount": 1' + "0" * digits)
         response = post(client, "/score", raw)
         assert response.status_code == 400
         assert_clean_error(response)

@@ -31,7 +31,7 @@ def base(tmp_path, **row):
 
 # ---------------------------------------------------------------- held-out leakage
 
-@pytest.mark.parametrize("step", [251, 252, 400, 743])
+@pytest.mark.parametrize("step", [241, 242, 400, 720])
 def test_held_out_rows_never_count_anywhere(tmp_path, step):
     path, client = base(tmp_path)
     clean = get(client, URL)
@@ -44,15 +44,15 @@ def test_held_out_rows_never_count_anywhere(tmp_path, step):
 
 
 def test_boundary_step_250_counts_and_251_does_not(tmp_path):
-    path, client = base(tmp_path, step=250)
-    tid = add_tx(path, 249, "q", "R", amount=500.0)
+    path, client = base(tmp_path, step=240)
+    tid = add_tx(path, 239, "q", "R", amount=500.0)
     add_prediction(path, tid)
     items = items_of(get(client, URL))
     assert "1 earlier alerts" in items["3"] and "1 similar" in items["5"]
 
 
 def test_alert_itself_in_held_out_is_not_investigated(tmp_path):
-    path, client = base(tmp_path, step=251)
+    path, client = base(tmp_path, step=241)
     assert client.get(URL).status_code == 404
 
 

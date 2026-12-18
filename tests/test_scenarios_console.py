@@ -34,6 +34,7 @@ from shubha.console import queries
 from shubha.console.app import create_console
 from shubha.console.settings import ConfigError, app_from_env, load_settings
 from shubha.replay_score import make_opener, request_json
+from tests.sim_helpers import api_body_of, give_everyday_features
 from shubha.web.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -494,7 +495,7 @@ def test_a_transaction_scored_again_after_the_decision_shows_up_again_as_a_new_a
 def test_scoring_through_the_real_api_then_working_the_queue(tmp_path):
     path = tmp_path / "p.db"
     amounts = [100.0, 500.0, 900.0, 1000.0, 0.0, 700.0]
-    kinds = ["PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "DEBIT", "TRANSFER"]
+    kinds = ["PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "PAYMENT", "TRANSFER"]
     build(path, [{"p": 0.0, "verdict": "NOT_FRAUD", "version": "seed", "amount": a, "type": k, "sender": f"S{n}",
                   "receiver": f"R{n}"} for n, (a, k) in enumerate(zip(amounts, kinds), 1)])
     # drop the seed predictions, keep the transactions
@@ -502,12 +503,11 @@ def test_scoring_through_the_real_api_then_working_the_queue(tmp_path):
         conn.execute("DELETE FROM predictions_log")
         conn.execute("DELETE FROM sqlite_sequence WHERE name = 'predictions_log'")
         conn.commit()
+    give_everyday_features(path)
     with live_api(path, model=AmountModel()) as api:
         opener = make_opener()
         for tid, (a, k) in enumerate(zip(amounts, kinds), 1):
-            body = {"step": 1, "type": k, "amount": a, "nameOrig": f"S{tid}", "oldbalanceOrg": 100.0,
-                    "newbalanceOrig": 0.0, "nameDest": f"R{tid}", "oldbalanceDest": 0.0, "newbalanceDest": 0.0,
-                    "transaction_id": tid}
+            body = api_body_of(path, tid)
             status, answer = request_json(opener, "POST", api.url + "/score", KEY, body)
             assert status == 200 and answer["prediction_id"] == tid
         client = make_console(path, api.url)

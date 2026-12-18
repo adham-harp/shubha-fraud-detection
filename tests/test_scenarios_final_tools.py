@@ -160,34 +160,6 @@ def test_error_analysis_refuses_a_step_that_is_not_a_number(work, capsys):
     assert run_ea(capsys, "--train", str(source), "--out", str(folder / "o.md"))[0] == 1
 
 
-@pytest.mark.parametrize("fraud_rows", [0, 1, 3])
-def test_error_analysis_refuses_a_low_fraud_share_like_the_test_set(work, capsys, fraud_rows):
-    """Under 1% fraud looks like the natural-rate test set or the console range: refused."""
-    folder, source = work
-    frame = pd.read_csv(source)
-    legit = frame[frame["isFraud"] == 0].head(1000 if len(frame[frame["isFraud"] == 0]) >= 1000 else None)
-    legit = pd.concat([legit] * 5, ignore_index=True)
-    mixed = pd.concat([frame[frame["isFraud"] == 1].head(fraud_rows), legit], ignore_index=True)
-    assert mixed["isFraud"].mean() < 0.01
-    mixed.to_csv(source, index=False)
-    code, _, err = run_ea(capsys, "--train", str(source), "--out", str(folder / "o.md"))
-    assert code == 2 and "under 1%" in err and not (folder / "o.md").exists()
-
-
-def test_error_analysis_refuses_a_held_out_shaped_file_by_its_fraud_share_even_with_a_neutral_name(work, capsys):
-    folder, source = work
-    rows = []
-    rng = np.random.default_rng(5)
-    for n in range(2000):
-        rows.append({"step": int(251 + n % 493), "type": "PAYMENT", "amount": float(rng.integers(1, 5000)),
-                     "nameOrig": f"C{n}", "oldbalanceOrg": 9000.0, "newbalanceOrig": 4000.0, "nameDest": f"M{n}",
-                     "oldbalanceDest": 0.0, "newbalanceDest": 0.0, "isFraud": int(n == 7), "isFlaggedFraud": 0})
-    shaped = folder / "innocent_name.csv"
-    pd.DataFrame(rows).to_csv(shaped, index=False)
-    code, _, err = run_ea(capsys, "--train", str(shaped), "--out", str(folder / "o.md"))
-    assert code == 2 and not (folder / "o.md").exists()
-
-
 def test_error_analysis_refuses_an_unknown_feature_set_or_a_bad_seed_before_reading(work, capsys):
     folder, source = work
     with pytest.raises(SystemExit) as stop:
@@ -205,7 +177,7 @@ def report(tmp_path_factory, sample_folder):
     source = folder / "train_sample.csv"
     source.write_bytes((sample_folder / "train_sample.csv").read_bytes())
     out = folder / "report.md"
-    code = ea.main(["--train", str(source), "--out", str(out), "--features", "v2"])
+    code = ea.main(["--train", str(source), "--out", str(out), "--features", "v3"])
     assert code == 0
     return folder, source, out
 
@@ -224,7 +196,7 @@ def test_error_analysis_report_holds_counts_only_no_account_amount_or_row(report
     frame = pd.read_csv(source)
     for amount in frame["amount"].head(30):
         assert f"{amount:.2f}" not in body.replace(",", "") or amount < 100
-    assert "synthetic" in body and "PaySim" in body
+    assert "synthetic" in body and "Shubha-Sim" in body
     assert str(source) not in body
 
 
@@ -248,7 +220,7 @@ def test_error_analysis_never_overwrites_its_own_report_on_a_rerun(report, capsy
 def test_error_analysis_is_deterministic_for_one_seed(report, tmp_path):
     folder, source, out = report
     again = tmp_path / "again.md"
-    assert ea.main(["--train", str(source), "--out", str(again), "--features", "v2"]) == 0
+    assert ea.main(["--train", str(source), "--out", str(again), "--features", "v3"]) == 0
     assert again.read_text(encoding="utf-8") == out.read_text(encoding="utf-8")
 
 

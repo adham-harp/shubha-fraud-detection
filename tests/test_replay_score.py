@@ -16,20 +16,20 @@ from shubha.db.load import load_csv
 from shubha.replay_score import main
 from shubha.web.app import create_app
 from shubha.web.settings import app_from_env
+from tests.sim_helpers import CSV_COLUMNS, sim_row
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = str(ROOT / "models" / "nb_v3.json")
+MODEL = str(ROOT / "models" / "nb_v4.json")
 KEY = "test-key-0123456789abcdef"
-COLUMNS = ["step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
-           "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud"]
-# all five transaction types, a zero-balance row and two rows in step 1
+COLUMNS = CSV_COLUMNS
+# all six transaction types, a takeover-like row and two rows in step 1
 ROWS = [
-    [1, "TRANSFER", 181.0, "C1", 181.0, 0.0, "C2", 0.0, 0.0, 1, 0],
-    [1, "CASH_OUT", 50.0, "C3", 500.0, 450.0, "C4", 10.0, 60.0, 0, 0],
-    [2, "PAYMENT", 9.5, "C5", 100.0, 90.5, "M6", 0.0, 0.0, 0, 0],
-    [2, "CASH_IN", 70.0, "C7", 0.0, 70.0, "C8", 5.0, 0.0, 0, 0],
-    [2, "DEBIT", 20.0, "C9", 0.0, 0.0, "C10", 0.0, 20.0, 0, 0],
-    [2, "TRANSFER", 300.0, "C11", 300.0, 0.0, "C12", 0.0, 0.0, 1, 0],
+    sim_row(1, "TRANSFER", 181.0, fraud=1, orig="C0000001", dest="C0000002"),
+    sim_row(1, "CASH_OUT", 50.0, fraud=1, orig="C0000003", dest="A0000004"),
+    sim_row(2, "PAYMENT", 9.5, orig="C0000005", dest="M0000006"),
+    sim_row(2, "CASH_IN", 70.0, orig="C0000007", dest="A0000008"),
+    sim_row(2, "BILL_PAY", 20.0, orig="C0000009", dest="M0000010"),
+    sim_row(2, "AIRTIME", 5.0, orig="C0000011", dest="M0000012"),
 ]
 
 
@@ -109,7 +109,7 @@ def key_env(monkeypatch):
     monkeypatch.setenv("SHUBHA_API_KEY", KEY)
 
 
-def cli(capsys, db, url, steps="1-2", version="nb-v3", extra=()):
+def cli(capsys, db, url, steps="1-2", version="nb-v4", extra=()):
     """Run the tool; returns (exit code, stdout, stderr). The key must never be printed."""
     code = main(["--db", str(db), "--api-url", url, f"--model-version={version}", f"--steps={steps}", *extra])
     captured = capsys.readouterr()
@@ -185,7 +185,7 @@ def test_scores_two_rows_in_one_step_and_links_them(db, api, capsys):
     assert code == 0
     assert number(out, "scored") == 2 and number(out, "skipped (already scored with this model version)") == 0
     rows = query(db, "SELECT transaction_id, model_version, analyst_decision FROM predictions_log ORDER BY 1")
-    assert rows == [(1, "nb-v3", None), (2, "nb-v3", None)]
+    assert rows == [(1, "nb-v4", None), (2, "nb-v4", None)]
 
 
 def test_all_types_and_zero_balance_rows_are_accepted(db, api, capsys):
@@ -214,7 +214,7 @@ def test_version_mismatch_aborts_after_one_row(db, api, capsys):
     assert number(out, "scored") == 0
 
 
-@pytest.mark.parametrize("steps", ["0", "251", "1-251", "24-1", "1-", "-3", "a-b", "1 - 5", "1-2-3", "", "1e2",
+@pytest.mark.parametrize("steps", ["0", "241", "1-241", "24-1", "1-", "-3", "a-b", "1 - 5", "1-2-3", "", "1e2",
                                    "99999999999999999999", "0001-2", "１-2"])
 def test_bad_steps_exit_2_and_send_nothing(db, stub, capsys, steps):
     server = stub()
@@ -347,10 +347,10 @@ def test_error_sentence_is_truncated_and_cleaned(db, stub, capsys):
 
 
 def test_held_out_rows_are_never_sent(tmp_path, serve, capsys):
-    rows = ROWS[:2] + [[251] + ROWS[0][1:], [743] + ROWS[1][1:]]
+    rows = ROWS[:2] + [[241] + ROWS[0][1:], [720] + ROWS[1][1:]]
     db = make_db(tmp_path / "bad.db", rows)
     server = serve(real_app(db))
-    code, _, err = cli(capsys, db, server.url, steps="1-250")
+    code, _, err = cli(capsys, db, server.url, steps="1-240")
     assert code == 1 and "held-out" in err
     assert query(db, "SELECT COUNT(*) FROM predictions_log") == [(0,)]
 

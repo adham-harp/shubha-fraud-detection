@@ -18,15 +18,16 @@ from flask import abort, flash, get_flashed_messages, redirect, render_template,
 from shubha.console.queries import VERSION_PATTERN
 from shubha.replay_score import CONNECTION_ERRORS, ApiAnswerError, request_json
 
-# The five PaySim types. Duplicated here on purpose (the console must not import shubha.web);
+# The six Shubha-Sim types. Duplicated here on purpose (the console must not import shubha.web);
 # a test checks that this list equals shubha.web.app.ALLOWED_TYPES.
-TYPES = ("CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER")
+TYPES = ("PAYMENT", "TRANSFER", "CASH_OUT", "CASH_IN", "BILL_PAY", "AIRTIME")
 TYPE_LABELS = {
-    "CASH_IN": "Cash in (money put into the wallet)",
-    "CASH_OUT": "Cash out (money taken out of the wallet)",
-    "DEBIT": "Debit (a charge sent to a bank account)",
     "PAYMENT": "Payment (paying a shop or service)",
     "TRANSFER": "Transfer (sending money to another account)",
+    "CASH_OUT": "Cash out (money taken out of the wallet)",
+    "CASH_IN": "Cash in (money put into the wallet)",
+    "BILL_PAY": "Bill payment (electricity, water, phone line)",
+    "AIRTIME": "Airtime (a phone top-up)",
 }
 DEFAULT_TYPE = "PAYMENT"
 # Fixed values the API needs but this page does not ask for. The names say where the request came from.
@@ -99,14 +100,18 @@ def read_form(form):
     return values, errors
 
 
+# STAGE 4 (the console pages): this form still asks for the PaySim balances. Until the page is redesigned for the
+# Shubha-Sim features, the API request carries only the type and the amount and says "everyday" for every causal
+# feature, so the model sees a plain transaction. The balance inputs are not sent.
+EVERYDAY_FEATURES = {"sender_account_age_days": 600, "recipient_account_age_days": 900, "new_device": 0,
+                     "location_change": "same_city", "tx_count_1h": 0, "amount_vs_avg": 1.0, "new_recipient": 0,
+                     "recipient_reports": 0, "failed_logins_24h": 0, "channel": "app", "kyc_level": "verified"}
+
+
 def api_body(values):
-    """The JSON the API needs. The receiver's balance after is before + amount; no rule or model reads it."""
-    amount, before, receiver = values["amount"], values["sender_before"], values["receiver_before"]
-    return {"step": PLACEHOLDER_STEP, "type": values["type"], "amount": float(amount),
-            "nameOrig": PLACEHOLDER_SENDER, "oldbalanceOrg": float(before),
-            "newbalanceOrig": float(sender_balance_after(amount, before)),
-            "nameDest": PLACEHOLDER_RECEIVER, "oldbalanceDest": float(receiver),
-            "newbalanceDest": float(receiver + amount)}
+    """The POST /score body for the parsed form values."""
+    amount = values["amount"]
+    return {"step": PLACEHOLDER_STEP, "type": values["type"], "amount": float(amount), **EVERYDAY_FEATURES}
 
 
 def plain_reason(reason):

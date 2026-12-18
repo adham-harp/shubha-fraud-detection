@@ -8,8 +8,8 @@ Why this file exists
 Safety
 - The API key is read only from the environment variable SHUBHA_API_KEY and is never printed.
 - The database is opened read-only, one short connection per step, closed before any request is sent.
-- Only steps 1 to 250 (the console range, docs/data_split.md) are ever sent. A database that holds a
-  held-out row (step above 250) is refused before anything is sent.
+- Only steps 1 to 240 (the console range, docs/data_split.md) are ever sent. A database that holds a
+  held-out row (step above 240) is refused before anything is sent.
 - No proxy is used and no redirect is followed, so the key can only go to the address you gave.
 - Run ONE copy at a time: nothing in the database stops two parallel runs from logging the same row twice.
   A rerun is safe: rows that already have a prediction of the same --model-version are skipped.
@@ -52,12 +52,11 @@ MAX_PACE_SECONDS = 5.0
 PACE_PATTERN = re.compile(r"[0-9]{1,2}(?:\.[0-9]{1,6})?", re.ASCII)
 
 STEP_ROWS_SQL = (
-    "SELECT t.transaction_id, t.step, tt.type_name, t.amount, s.account_name, t.old_balance_orig, "
-    "t.new_balance_orig, r.account_name, t.old_balance_dest, t.new_balance_dest "
+    "SELECT t.transaction_id, t.step, tt.type_name, t.amount, t.sender_account_age_days, "
+    "t.recipient_account_age_days, t.new_device, t.location_change, t.tx_count_1h, t.amount_vs_avg, "
+    "t.new_recipient, t.recipient_reports, t.failed_logins_24h, t.channel, t.kyc_level "
     "FROM transactions t "
     "JOIN transaction_types tt ON tt.type_id = t.type_id "
-    "JOIN accounts s ON s.account_id = t.sender_id "
-    "JOIN accounts r ON r.account_id = t.receiver_id "
     "WHERE t.step = ? ORDER BY t.transaction_id"
 )
 SCORED_IDS_SQL = (
@@ -66,8 +65,9 @@ SCORED_IDS_SQL = (
     "WHERE t.step = ? AND p.model_version = ?"
 )
 HELD_OUT_COUNT_SQL = "SELECT COUNT(*) FROM transactions WHERE step < ? OR step > ?"
-API_FIELDS = ("step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig", "nameDest",
-              "oldbalanceDest", "newbalanceDest")
+API_FIELDS = ("step", "type", "amount", "sender_account_age_days", "recipient_account_age_days", "new_device",
+              "location_change", "tx_count_1h", "amount_vs_avg", "new_recipient", "recipient_reports",
+              "failed_logins_24h", "channel", "kyc_level")
 
 
 class UsageError(Exception):
@@ -91,7 +91,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def parse_steps(text: str) -> tuple:
-    """Return (first, last) from '5' or '1-24'; only steps 1 to 250 in order are allowed. Raises UsageError."""
+    """Return (first, last) from '5' or '1-24'; only steps 1 to 240 in order are allowed. Raises UsageError."""
     match = STEPS_PATTERN.fullmatch(text or "")
     if match is None:
         raise UsageError("--steps must look like 5 or 1-24.")
@@ -195,7 +195,7 @@ def db_uri(db_path) -> str:
 
 
 def check_database(db_path) -> None:
-    """The file must exist (UsageError) and must hold no step outside 1..250 (StopRun)."""
+    """The file must exist (UsageError) and must hold no step outside 1..240 (StopRun)."""
     if not Path(db_path).is_file():
         raise UsageError(f"Database file {db_path} does not exist.")
     try:
@@ -210,7 +210,7 @@ def check_database(db_path) -> None:
 
 
 def to_api_body(row) -> dict:
-    """Turn a query row into the request body: the 9 API fields plus transaction_id. Never a fraud label."""
+    """Turn a query row into the request body: the 14 API fields plus transaction_id. Never a fraud label."""
     body = dict(zip(API_FIELDS, row[1:]))
     body["transaction_id"] = row[0]
     return body
@@ -321,7 +321,7 @@ def main(argv=None) -> int:
     parser.add_argument("--db", required=True, help="the console database (the API must use the same file)")
     parser.add_argument("--api-url", required=True, help="API address, for example http://127.0.0.1:5000")
     parser.add_argument("--model-version", required=True, help="the model version the API runs, for example nb-v3")
-    parser.add_argument("--steps", required=True, help="steps to score, for example 5 or 1-24 (1 to 250)")
+    parser.add_argument("--steps", required=True, help="steps to score, for example 5 or 1-24 (1 to 240)")
     parser.add_argument("--pace", default="0", help="seconds to wait after each scored transaction, 0 to 5 "
                                                     "(default 0); use 0.2 for a live demo")
     parser.add_argument("--allow-remote", action="store_true", help="allow plain http to a non-local host")

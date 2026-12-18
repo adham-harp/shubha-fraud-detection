@@ -1,19 +1,19 @@
-"""Cut the console range (steps 1 to 250) out of the natural-rate test set.
+"""Cut the console range (steps 1 to 240) out of the natural-rate test set.
 
 Why this file exists
-- docs/data_split.md: the analyst console may only show steps 1-250 of test_natural.csv.
-  The held-out steps (251-743) are for the final evaluation and must never reach the console database.
+- docs/data_split.md: the analyst console may only show steps 1-240 of test_natural.csv.
+  The held-out steps (241-720) are for the final evaluation and must never reach the console database.
 - This tool writes a separate CSV that holds ONLY the console range, so the console database cannot
   contain a held-out row by mistake.
 
 Safety
-- Training files (train_sample.csv, clean.csv) are refused as input.
+- Training files (train_sample.csv, clean.csv) and the held-out file (held_out.csv) are refused as input.
 - An existing output file is never overwritten; a missing output folder is never created.
 - The output is written to `<out>.part`, checked, and only then renamed. A bad file never gets the final name.
 
 Usage (from the project root):
-    python -m shubha.console_range --out data/processed/console_range.csv
-    python -m shubha.console_range --input data/processed/test_natural.csv --out data/processed/console_range.csv
+    python -m shubha.console_range --out data/processed/sim/console_range_new.csv
+    python -m shubha.console_range --input data/processed/sim/test_natural.csv --out data/processed/sim/console_range_new.csv
 
 Exit codes: 0 done, 1 failure while processing, 2 bad arguments or a refused input/output.
 """
@@ -29,8 +29,8 @@ from shubha.db.load import REQUIRED_COLUMNS
 from shubha.replay import CONSOLE_LAST_STEP
 
 CONSOLE_FIRST_STEP = 1
-DEFAULT_INPUT = "data/processed/test_natural.csv"
-REFUSED_INPUT_NAMES = ("train_sample.csv", "clean.csv")  # training rows must never reach the console
+DEFAULT_INPUT = "data/processed/sim/test_natural.csv"
+REFUSED_INPUT_NAMES = ("train_sample.csv", "clean.csv", "held_out.csv")  # training rows must never reach the console
 CHUNKSIZE = 200_000
 
 

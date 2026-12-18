@@ -28,7 +28,7 @@ def setup(tmp_path):
 
 
 def test_ranges_match_docs_data_split():
-    assert RANGES == {"all steps (1-743)": None, "held-out (251-743)": (251, 743)}
+    assert RANGES == {"all steps (1-720)": None, "held-out (241-720)": (241, 720)}
 
 
 def test_every_model_and_range_is_reported_and_logged(setup, tmp_path):
@@ -36,13 +36,13 @@ def test_every_model_and_range_is_reported_and_logged(setup, tmp_path):
     runs_path = tmp_path / "runs.jsonl"
     table = final_evaluation(csv, [(old, 0.5), (new, None)], runs_path=runs_path)
     assert [(r["model_version"], r["range"]) for r in table] == [
-        ("nb-a", "all steps (1-743)"), ("nb-a", "held-out (251-743)"),
-        ("nb-b", "all steps (1-743)"), ("nb-b", "held-out (251-743)")]
+        ("nb-a", "all steps (1-720)"), ("nb-a", "held-out (241-720)"),
+        ("nb-b", "all steps (1-720)"), ("nb-b", "held-out (241-720)")]
     assert table[2]["threshold"] == 0.6  # the threshold saved in the model is used
     assert table[0]["tp"] + table[0]["fn"] == 2 and table[1]["tp"] + table[1]["fn"] == 1
     runs = load_runs(runs_path)
     assert len(runs) == 4 and all(r["name"].startswith("final-test-") for r in runs)
-    assert runs[1]["params"]["step_range"] == [251, 743]
+    assert runs[1]["params"]["step_range"] == [241, 720]
 
 
 def test_a_model_without_threshold_needs_one(setup, tmp_path):

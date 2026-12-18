@@ -1,4 +1,4 @@
-"""Load the PaySim sample into the SQLite database.
+"""Load a Shubha-Sim CSV (22 columns, docs/sim_spec.md) into the SQLite database.
 
 Why this file exists
 - The project needs a relational database that is created AND loaded (milestone M2).
@@ -41,6 +41,18 @@ REQUIRED_COLUMNS = [
     "step", "type", "amount", "nameOrig", "oldbalanceOrg", "newbalanceOrig",
     "nameDest", "oldbalanceDest", "newbalanceDest", "isFraud", "isFlaggedFraud",
 ]
+# the 11 Shubha-Sim feature columns: a file has all of them or none (none = the columns stay NULL)
+SIM_COLUMNS = [
+    "sender_account_age_days", "recipient_account_age_days", "new_device", "location_change", "tx_count_1h",
+    "amount_vs_avg", "new_recipient", "recipient_reports", "failed_logins_24h", "channel", "kyc_level",
+]
+SIM_ENUMS = {
+    "location_change": ("same_city", "other_city", "foreign"),
+    "channel": ("app", "ussd", "agent"),
+    "kyc_level": ("basic", "verified"),
+}
+SIM_INTEGERS = ("sender_account_age_days", "recipient_account_age_days", "new_device", "tx_count_1h",
+                "new_recipient", "recipient_reports", "failed_logins_24h")
 
 
 def check_columns(df: pd.DataFrame) -> None:
@@ -48,6 +60,35 @@ def check_columns(df: pd.DataFrame) -> None:
     missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
     if missing:
         raise ValueError(f"CSV is missing columns: {missing}")
+    present = [c for c in SIM_COLUMNS if c in df.columns]
+    if present and len(present) != len(SIM_COLUMNS):
+        raise ValueError(f"CSV has only some Shubha-Sim columns; missing: "
+                         f"{[c for c in SIM_COLUMNS if c not in df.columns]}")
+
+
+def sim_values(chunk: pd.DataFrame) -> list:
+    """Return the 11 Shubha-Sim columns of a chunk as lists (None when the file has none of them).
+    Raises ValueError for a value outside the allowed words or a number that is not a whole number."""
+    if "new_device" not in chunk.columns:
+        return [[None] * len(chunk) for _ in SIM_COLUMNS]
+    columns = []
+    for name in SIM_COLUMNS:
+        values = chunk[name]
+        if name in SIM_ENUMS:
+            if not values.isin(SIM_ENUMS[name]).all():
+                raise ValueError(f"column {name} holds a value that is not one of {list(SIM_ENUMS[name])}")
+            columns.append(values.tolist())
+        elif name in SIM_INTEGERS:
+            numbers = pd.to_numeric(values, errors="coerce")
+            if numbers.isna().any() or ((numbers % 1) != 0).any() or (numbers < 0).any():
+                raise ValueError(f"column {name} must hold whole numbers of 0 or more")
+            columns.append(numbers.astype(int).tolist())
+        else:
+            numbers = pd.to_numeric(values, errors="coerce")
+            if numbers.isna().any() or (numbers < 0).any() or (numbers > 1e12).any():
+                raise ValueError(f"column {name} must hold numbers of 0 or more")
+            columns.append(numbers.astype(float).tolist())
+    return columns
 
 
 def create_database(db_path: Path, schema_path: Path = DEFAULT_SCHEMA,
@@ -138,23 +179,29 @@ def _fill(conn: sqlite3.Connection, csv_path, chunksize: int) -> dict:
         ids = range(next_transaction_id, next_transaction_id + n)
         next_transaction_id += n
 
-        conn.executemany(
-            "INSERT INTO transactions (transaction_id, step, type_id, amount, sender_id,"
-            " receiver_id, old_balance_orig, new_balance_orig, old_balance_dest,"
-            " new_balance_dest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            zip(
-                ids,
-                chunk["step"].astype(int),
-                chunk["type"].map(type_ids),
-                chunk["amount"].astype(float),
-                chunk["nameOrig"].map(account_ids),
-                chunk["nameDest"].map(account_ids),
-                chunk["oldbalanceOrg"].astype(float),
-                chunk["newbalanceOrig"].astype(float),
-                chunk["oldbalanceDest"].astype(float),
-                chunk["newbalanceDest"].astype(float),
-            ),
-        )
+        has_sim = "new_device" in chunk.columns  # check_columns made sure a file has all 11 or none
+        base_columns = ("transaction_id, step, type_id, amount, sender_id, receiver_id, old_balance_orig,"
+                        " new_balance_orig, old_balance_dest, new_balance_dest")
+        base_values = [
+            ids,
+            chunk["step"].astype(int),
+            chunk["type"].map(type_ids),
+            chunk["amount"].astype(float),
+            chunk["nameOrig"].map(account_ids),
+            chunk["nameDest"].map(account_ids),
+            chunk["oldbalanceOrg"].astype(float),
+            chunk["newbalanceOrig"].astype(float),
+            chunk["oldbalanceDest"].astype(float),
+            chunk["newbalanceDest"].astype(float),
+        ]
+        if has_sim:
+            columns = base_columns + ", " + ", ".join(SIM_COLUMNS)
+            values = base_values + sim_values(chunk)
+        else:
+            columns, values = base_columns, base_values
+        marks = ", ".join("?" * len(values))
+        # the column list is built from fixed names above and every value goes in through a ? placeholder
+        conn.executemany(f"INSERT INTO transactions ({columns}) VALUES ({marks})", zip(*values))
         conn.executemany(
             "INSERT INTO fraud_labels (transaction_id, is_fraud, is_flagged_fraud)"
             " VALUES (?, ?, ?)",

@@ -27,8 +27,12 @@ from shubha.web.scorer import ScoringModel
 DEFAULT_DB = "data/shubha.db"
 MIN_API_KEY_LENGTH = 16
 # a valid transaction, only used to count how many feature values a model's feature set builds
-PROBE_TRANSACTION = {"step": 1, "type": "TRANSFER", "amount": 1.0, "oldbalanceOrg": 1.0, "newbalanceOrig": 0.0,
-                     "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+PROBE_TRANSACTION = {"step": 1, "type": "TRANSFER", "amount": 1.0, "sender_account_age_days": 100,
+                     "recipient_account_age_days": 100, "new_device": 0, "location_change": "same_city",
+                     "tx_count_1h": 0, "amount_vs_avg": 1.0, "new_recipient": 0, "recipient_reports": 0,
+                     "failed_logins_24h": 0, "channel": "app", "kyc_level": "verified",
+                     # balances: not used by Shubha-Sim, only so that an older saved model can still be checked
+                     "oldbalanceOrg": 1.0, "newbalanceOrig": 0.0, "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
 
 
 class ConfigError(RuntimeError):

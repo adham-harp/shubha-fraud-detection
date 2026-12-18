@@ -111,7 +111,7 @@ def test_an_empty_database_and_a_version_without_rows_give_the_empty_answer(tmp_
 
 
 def test_at_most_150_items_the_newest_ones(tmp_path):
-    _, client = make(tmp_path, [{"p": 0.5, "verdict": "NOT_FRAUD", "step": 1 + n % 250} for n in range(400)])
+    _, client = make(tmp_path, [{"p": 0.5, "verdict": "NOT_FRAUD", "step": 1 + n % 240} for n in range(400)])
     response, data = fetch(client)
     assert len(data["recent"]) == 150 and data["scored"] == 400 and data["latest_id"] == 400
     assert [i["id"] for i in data["recent"]] == list(range(251, 401))
@@ -186,7 +186,7 @@ def test_a_version_with_an_unusable_name_is_skipped_for_the_default(tmp_path):
 # ---------------------------------------------------------------- held-out steps, typed predictions, labels
 
 def test_a_held_out_prediction_never_appears_in_the_counts_the_list_or_the_latest_id(tmp_path):
-    rows = mixed_rows() + [{"p": 0.99, "step": 251}, {"p": 0.99, "step": 743}, {"p": 0.99, "step": 1000},
+    rows = mixed_rows() + [{"p": 0.99, "step": 241}, {"p": 0.99, "step": 720}, {"p": 0.99, "step": 1000},
                            {"p": 0.99, "transaction_id": None}]
     _, client = make(tmp_path, rows)
     _, data = fetch(client)
@@ -195,14 +195,14 @@ def test_a_held_out_prediction_never_appears_in_the_counts_the_list_or_the_lates
     assert all(1 <= i["step"] <= queries.CONSOLE_STEPS[1] for i in data["recent"])
     assert fetch(client, "?after=6")[1]["recent"] == []
     text = client.get("/live.json").get_data(as_text=True)
-    assert '"id":7' not in text and '"id": 7' not in text and "251" not in text and "743" not in text
+    assert '"id":7' not in text and '"id": 7' not in text and "241" not in text and "720" not in text
 
 
 def test_the_console_range_edges_are_included_and_one_step_further_is_not(tmp_path):
-    _, client = make(tmp_path, [{"p": 0.5, "verdict": "NOT_FRAUD", "step": 250}, {"p": 0.5, "verdict": "NOT_FRAUD",
-                                                                                  "step": 251}])
+    _, client = make(tmp_path, [{"p": 0.5, "verdict": "NOT_FRAUD", "step": 240}, {"p": 0.5, "verdict": "NOT_FRAUD",
+                                                                                  "step": 241}])
     _, data = fetch(client)
-    assert [i["step"] for i in data["recent"]] == [250] and data["scored"] == 1
+    assert [i["step"] for i in data["recent"]] == [240] and data["scored"] == 1
 
 
 def test_the_answer_does_not_depend_on_the_fraud_labels_and_works_without_the_table(tmp_path):
@@ -295,7 +295,7 @@ def test_the_live_answer_shares_the_overview_cache_entry_per_version(tmp_path, m
 def test_a_writer_and_eight_pollers_never_get_a_503(tmp_path, monkeypatch):
     monkeypatch.setattr(queries, "TIMEOUT_SECONDS", 30)      # a slow machine must not turn a short lock into a 503
     path = tmp_path / "busy.db"
-    build_db(path, [{"p": 0.5, "verdict": "NOT_FRAUD", "step": 1 + n % 250} for n in range(300)])
+    build_db(path, [{"p": 0.5, "verdict": "NOT_FRAUD", "step": 1 + n % 240} for n in range(300)])
     app = create_console(str(path), "http://127.0.0.1:1", KEY, SECRET, PASSWORD, secure_cookie=False, login_delay=0)
     stop = threading.Event()
     failures, statuses = [], []
@@ -594,7 +594,7 @@ def test_a_version_that_gets_its_first_row_is_seen_after_the_next_request(tmp_pa
 def test_queue_connection_refuses_to_read_the_fraud_labels(tmp_path):
     db = tmp_path / "labels.db"
     build_db(db, [{"type": "TRANSFER", "amount": 10.0, "step": 1, "verdict": "alert", "probability": 0.9,
-                   "version": "nb-v3", "decision": None, "reasons": ["Rule: x"], "label": 1}])
+                   "version": "nb-v4", "decision": None, "reasons": ["Rule: x"], "label": 1}])
     conn = queries.connect(db)
     try:
         with pytest.raises(sqlite3.DatabaseError):

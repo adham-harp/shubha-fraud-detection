@@ -9,11 +9,12 @@ from pathlib import Path
 import pytest
 
 from shubha.web.settings import ConfigError, app_from_env, read_api_key, read_settings
-from tests.old_models import write_v1_model
+from tests.old_models import write_sim_model, write_v1_model
+from tests.sim_helpers import EVERYDAY, sim_body
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "src" / "shubha" / "db" / "schema.sql"
-REAL_MODEL = ROOT / "models" / "nb_v3.json"  # the only model kept in the repository
+REAL_MODEL = ROOT / "models" / "nb_v4.json"  # the only model kept in the repository
 API_KEY = "settings-key-0123456789"
 AUTH = {"Authorization": f"Bearer {API_KEY}"}
 
@@ -28,14 +29,13 @@ def db_path(tmp_path):
 
 @pytest.fixture
 def old_model(tmp_path):
-    """An old-format file (4 features, no saved threshold) like the retired nb_v1.json,
-    built with the project's code."""
-    return write_v1_model(tmp_path / "old_nb_v1.json")
+    """A tiny Shubha-Sim model file (13 features) with no saved threshold, built with the project's code."""
+    return write_sim_model(tmp_path / "small_nb.json", version="nb-v1")
 
 
 @pytest.fixture
 def env(db_path, old_model):
-    """Most tests use the old-format file: it has no saved threshold, so SHUBHA_THRESHOLD is needed."""
+    """Most tests use a small file with no saved threshold, so SHUBHA_THRESHOLD is needed."""
     return {"SHUBHA_DB": str(db_path), "SHUBHA_MODEL": str(old_model), "SHUBHA_THRESHOLD": "0.5",
             "SHUBHA_API_KEY": API_KEY}
 
@@ -46,7 +46,7 @@ def test_valid_settings_are_read(env, db_path, old_model):
 
 
 def test_the_real_model_needs_no_threshold_variable(env, db_path):
-    """models/nb_v3.json saves its threshold (0.9), so SHUBHA_THRESHOLD may be left out."""
+    """models/nb_v4.json saves its threshold (0.9), so SHUBHA_THRESHOLD may be left out."""
     del env["SHUBHA_THRESHOLD"]
     assert read_settings({**env, "SHUBHA_MODEL": str(REAL_MODEL)}) == (db_path, REAL_MODEL, 0.9)
 
@@ -102,10 +102,9 @@ def test_folder_instead_of_database_is_refused(env, tmp_path):
         read_settings({**env, "SHUBHA_DB": str(tmp_path)})
 
 
-def test_app_from_env_scores_with_an_old_format_model(env):
+def test_app_from_env_scores_with_a_small_model_without_a_saved_threshold(env):
     client = app_from_env(env).test_client()
-    body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
-            "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    body = sim_body()
     response = client.post("/score", json=body, headers=AUTH)
     assert response.status_code == 200
     assert response.get_json()["model_version"] == "nb-v1"
@@ -113,11 +112,10 @@ def test_app_from_env_scores_with_an_old_format_model(env):
 
 def test_app_from_env_scores_with_the_real_model(env):
     client = app_from_env({**env, "SHUBHA_MODEL": str(REAL_MODEL)}).test_client()
-    body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
-            "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    body = sim_body()
     response = client.post("/score", json=body, headers=AUTH)
     assert response.status_code == 200
-    assert response.get_json()["model_version"] == "nb-v3"
+    assert response.get_json()["model_version"] == "nb-v4"
 
 
 def test_wsgi_module_builds_the_app_from_environment(env, monkeypatch):
@@ -178,8 +176,7 @@ def test_broken_model_without_threshold_variable_names_the_model(env, tmp_path):
 def test_app_uses_the_saved_threshold(env, model_with_threshold):
     del env["SHUBHA_THRESHOLD"]
     app = app_from_env({**env, "SHUBHA_MODEL": str(model_with_threshold)})
-    body = {"step": 1, "type": "PAYMENT", "amount": 5.0, "nameOrig": "C1", "oldbalanceOrg": 1000.0,
-            "newbalanceOrig": 995.0, "nameDest": "M2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    body = sim_body(kind="PAYMENT", amount=5.0, features=EVERYDAY)
     data = app.test_client().post("/score", json=body, headers=AUTH).get_json()
     assert data["model_version"] == "nb-saved" and data["verdict"] == "NOT_FRAUD"
 
@@ -197,10 +194,9 @@ def test_true_prior_is_optional_and_validated(env):
 
 
 def test_app_with_true_prior_returns_smaller_probabilities_and_same_verdict(env):
-    body = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
-            "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    body = sim_body()
     plain = app_from_env(env).test_client().post("/score", json=body, headers=AUTH).get_json()
-    fixed = app_from_env({**env, "SHUBHA_TRUE_PRIOR": "0.0012907"}).test_client().post("/score", json=body,
+    fixed = app_from_env({**env, "SHUBHA_TRUE_PRIOR": "0.3"}).test_client().post("/score", json=body,
         headers=AUTH).get_json()
     assert fixed["probability"] < plain["probability"]
     assert fixed["verdict"] == plain["verdict"] == "FRAUD"
@@ -234,7 +230,7 @@ def _edited_model(tmp_path, base, **changes):
 
 @pytest.mark.parametrize("changes", [
     {"feature_set": "v9"},               # no such feature set
-    {"feature_set": "v2"},               # v2 builds 3 values, this file has 4 features
+    {"feature_set": "v2"},               # v2 builds 3 values, this file has 13 features
     {"n_features": 3},                   # width does not match the saved value lists
     {"feature_values": [["a"]]},         # fewer value lists than features
 ])
@@ -243,24 +239,22 @@ def test_unusable_model_file_stops_the_start_with_a_clear_error(env, tmp_path, o
         app_from_env({**env, "SHUBHA_MODEL": str(_edited_model(tmp_path, old_model, **changes))})
 
 
-@pytest.mark.parametrize("kind", ["old_no_threshold", "old_with_threshold", "nb_v3.json"])
+@pytest.mark.parametrize("kind", ["small_no_threshold", "small_with_threshold", "nb_v4.json"])
 def test_every_kind_of_model_file_loads_and_scores_through_the_api(env, tmp_path, kind):
-    """The shipped nb_v3.json, and the two old formats (nb-v1: no threshold; nb-v2: threshold, 4 features)
-    built in tmp_path, because the repository keeps only the latest model."""
+    """The shipped nb_v4.json, and two small Shubha-Sim files built in tmp_path (one with no saved threshold,
+    one with threshold 0.5)."""
     import json
 
-    path = ROOT / "models" / kind if kind.endswith(".json") else write_v1_model(
-        tmp_path / f"{kind}.json", threshold=None if kind == "old_no_threshold" else 0.5)
+    path = ROOT / "models" / kind if kind.endswith(".json") else write_sim_model(
+        tmp_path / f"{kind}.json", threshold=None if kind == "small_no_threshold" else 0.5)
     saved = json.loads(path.read_text(encoding="utf-8")).get("threshold")
     env = {**env, "SHUBHA_MODEL": str(path)}
     if saved is None:
-        assert kind == "old_no_threshold"  # then SHUBHA_THRESHOLD supplies the 0.5
+        assert kind == "small_no_threshold"  # then SHUBHA_THRESHOLD supplies the 0.5
     else:
         del env["SHUBHA_THRESHOLD"]
-    fraud = {"step": 1, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C1", "oldbalanceOrg": 181.0,
-             "newbalanceOrig": 0.0, "nameDest": "C2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
-    normal = {**fraud, "type": "PAYMENT", "amount": 9839.64, "oldbalanceOrg": 170136.0,
-              "newbalanceOrig": 160296.36}
+    fraud = sim_body()
+    normal = sim_body(kind="PAYMENT", amount=98.4, features=EVERYDAY)
     client = app_from_env(env).test_client()
     first, second = client.post("/score", json=fraud, headers=AUTH), client.post("/score", json=normal, headers=AUTH)
     assert (first.status_code, first.get_json()["verdict"]) == (200, "FRAUD")
@@ -292,8 +286,7 @@ def test_a_weak_or_unusable_api_key_is_refused_without_printing_it(env, bad):
 def test_the_key_is_read_and_the_app_asks_for_it(env):
     assert read_api_key(env) == API_KEY
     client = app_from_env(env).test_client()
-    body = {"step": 1, "type": "PAYMENT", "amount": 5.0, "nameOrig": "C1", "oldbalanceOrg": 1000.0,
-            "newbalanceOrig": 995.0, "nameDest": "M2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    body = sim_body(kind="PAYMENT", amount=5.0, features=EVERYDAY)
     assert client.post("/score", json=body).status_code == 401
     assert client.post("/score", json=body, headers={"Authorization": "Bearer wrong-key-0123456789"}).status_code == 401
     assert client.post("/score", json=body, headers=AUTH).status_code == 200
@@ -307,8 +300,7 @@ def test_no_key_is_allowed_only_when_asked_for_explicitly(env):
         with pytest.raises(ConfigError, match="SHUBHA_ALLOW_NO_AUTH"):
             read_api_key({**env, "SHUBHA_ALLOW_NO_AUTH": bad})
     client = app_from_env({**env, "SHUBHA_ALLOW_NO_AUTH": "1"}).test_client()
-    body = {"step": 1, "type": "PAYMENT", "amount": 5.0, "nameOrig": "C1", "oldbalanceOrg": 1000.0,
-            "newbalanceOrig": 995.0, "nameDest": "M2", "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    body = sim_body(kind="PAYMENT", amount=5.0, features=EVERYDAY)
     assert client.post("/score", json=body).status_code == 200
 
 

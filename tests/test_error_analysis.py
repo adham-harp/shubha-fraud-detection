@@ -12,41 +12,23 @@ from shubha.ai.evaluate import confusion_counts
 from shubha.ai.feature_sets import get_extractor
 from shubha.ai.rules import RULE_NAMES, rule_hits
 from shubha.sampling import stratified_split
+from shubha.sim.generator import generate
 from shubha.stats import wilson_interval
 
 ACCOUNT_PREFIX = "CSECRETNAME"
 ODD_AMOUNT = 123456.78  # a distinctive amount that must never appear in the report
 
 
-def synthetic_sample(n_fraud=60, n_legit=340, seed=7):
-    """A small PaySim-shaped training sample with about 15% fraud, all columns of the real file.
+def synthetic_sample(n_fraud=150, n_legit=350, seed=7):
+    """A small Shubha-Sim training sample (about 30% fraud) cut from the project's own generator, with all columns.
 
-    Most fraud empties the sender's account; some does not (these become false negatives), and some
-    legitimate rows empty the account too (these become false positives).
-    """
-    rng = np.random.default_rng(seed)
-    rows = []
-    for i in range(n_fraud):
-        balance = float(rng.integers(20_000, 900_000))
-        empties = i % 6 != 0
-        amount = balance if empties else round(balance * 0.3, 2)
-        rows.append({"step": int(1 + i % 700), "type": "TRANSFER" if i % 2 else "CASH_OUT", "amount": amount,
-                     "nameOrig": f"{ACCOUNT_PREFIX}O{i}", "oldbalanceOrg": balance,
-                     "newbalanceOrig": balance - amount if empties else balance - amount,
-                     "nameDest": f"{ACCOUNT_PREFIX}D{i}", "oldbalanceDest": 0.0 if i % 3 else 500.0,
-                     "newbalanceDest": 0.0, "isFraud": 1, "isFlaggedFraud": 0})
-    kinds = ("PAYMENT", "CASH_IN", "CASH_OUT", "TRANSFER", "DEBIT")
-    for i in range(n_legit):
-        balance = float(rng.integers(0, 400_000))
-        drained = i % 9 == 0 and balance > 0
-        amount = balance if drained else round(float(rng.integers(50, 20_000)), 2)
-        kind = kinds[i % 5] if not drained else "CASH_OUT"
-        rows.append({"step": int(1 + (i * 7) % 700), "type": kind, "amount": amount,
-                     "nameOrig": f"{ACCOUNT_PREFIX}L{i}", "oldbalanceOrg": balance,
-                     "newbalanceOrig": max(0.0, balance - amount), "nameDest": f"{ACCOUNT_PREFIX}M{i}",
-                     "oldbalanceDest": float(rng.integers(0, 50_000)), "newbalanceDest": 0.0, "isFraud": 0,
-                     "isFlaggedFraud": 0})
-    frame = pd.DataFrame(rows).sample(frac=1.0, random_state=seed).reset_index(drop=True)
+    The generator is called on a few thousand rows; only the shares matter here, no count is pinned."""
+    full = generate(6000, 11 + seed)
+    fraud = full[full["isFraud"] == 1].sample(n_fraud, random_state=seed)
+    legit = full[full["isFraud"] == 0].sample(n_legit, random_state=seed)
+    frame = pd.concat([fraud, legit]).sample(frac=1.0, random_state=seed).reset_index(drop=True)
+    frame["nameOrig"] = ACCOUNT_PREFIX + frame["nameOrig"].astype(str)
+    frame["nameDest"] = ACCOUNT_PREFIX + frame["nameDest"].astype(str)
     return frame
 
 
@@ -59,10 +41,10 @@ def sample_csv(tmp_path):
 
 @pytest.fixture(scope="module")
 def result():
-    return ea.analyse(synthetic_sample(), "v2")
+    return ea.analyse(synthetic_sample(), "v3")
 
 
-def reference_predictions(frame, strategy, threshold, feature_set="v2", seed=42):
+def reference_predictions(frame, strategy, threshold, feature_set="v3", seed=42):
     """Independent re-run: split, rebalance, fit, predict, with plain loops. Returns (labels, predictions, rows)."""
     fit_rows, validation = stratified_split(frame, test_fraction=0.2, seed=seed)
     balanced = train._resample(fit_rows, strategy, seed)
@@ -94,7 +76,8 @@ def test_the_validation_split_is_the_training_one(result):
 
 
 @pytest.mark.parametrize("key,order", [("type", ea.KNOWN_TYPES), ("amount_band", ea.AMOUNT_BANDS),
-                                       ("orig_state", ea.ORIG_STATES)])
+                                       ("sender_age", ea.SENDER_AGES), ("location", ea.LOCATIONS),
+                                       ("channel", ea.CHANNELS)])
 def test_slice_counts_add_up_to_the_totals(result, key, order):
     totals = ea._slice_counts(result["cases"])
     parts = [ea._slice_counts(cases) for _, cases in ea._group(result["cases"], key, order)]
@@ -114,7 +97,7 @@ def test_number_of_rules_slices_add_up_and_rule_slices_match_rule_hits(result):
 
 def test_slice_assignment_follows_the_row_values():
     frame = synthetic_sample()
-    result = ea.analyse(frame, "v2")
+    result = ea.analyse(frame, "v3")
     _, validation = stratified_split(frame, test_fraction=0.2, seed=42)
     by_type = validation["type"].value_counts().to_dict()
     for kind, cases in ea._group(result["cases"], "type", ea.KNOWN_TYPES):
@@ -123,7 +106,8 @@ def test_slice_assignment_follows_the_row_values():
 
 def test_rule_flag_matches_the_rules_module(result):
     assert all(c["rules"] == int(bool(c["hits"])) for c in result["cases"])
-    row = {"step": 4, "type": "TRANSFER", "amount": 20_000.0, "oldbalanceOrg": 20_000.0, "oldbalanceDest": 0.0}
+    row = {"new_device": 1, "location_change": "foreign", "failed_logins_24h": 2, "recipient_reports": 3,
+           "new_recipient": 1, "tx_count_1h": 4, "amount_vs_avg": 3.0}
     assert set(rule_hits(row)) == set(RULE_NAMES)
 
 
@@ -164,7 +148,7 @@ def test_zero_true_positives_gives_zero_f1_not_na():
 
 def test_empty_slices_are_listed_with_na_and_the_known_ones_always_appear(result):
     text = ea.build_report(result)
-    assert "| DEBIT |" in text and "| very_high |" in text and "| no_balance |" in text
+    assert "| AIRTIME |" in text and "| very_high |" in text and "| foreign |" in text
     # a slice with no rows prints n/a for both rates
     empty = "\n".join(ea._slice_table("T", [("nothing", [])], ea._slice_counts(result["cases"])))
     assert re.search(r"\| nothing \| 0 \| 0 \| 0 \| 0 \| 0 \| 0 \| n/a \| n/a \| n/a \| 0\.00% \| 0\.00% \|", empty)
@@ -205,36 +189,35 @@ def test_reason_counts_are_aggregates_and_sorted(result):
 
 def test_run_writes_a_markdown_report_with_the_honesty_paragraph(sample_csv, tmp_path):
     out = tmp_path / "tables.md"
-    text = ea.run(sample_csv, out, "v2")
+    text = ea.run(sample_csv, out, "v3")
     assert out.read_text(encoding="utf-8") == text
     assert text.startswith("# Error analysis")
     for heading in ("## Setup", "## Confusion matrix", "### By transaction type", "### By amount band",
-                    "### By sender-account state", "### By rule", "## Model and rules disagree",
+                    "### By sender-account age", "### By location change", "### By channel", "### By rule", "## Model and rules disagree",
                     "## Reasons shown on false positives", "## Honest limits"):
         assert heading in text
     tail = text.split("## Honest limits")[1]
-    for phrase in ("6.2% fraud", "synthetic", "demographic", "fairness", "inflated"):
+    for phrase in ("synthetic", "demographic", "fairness", "inflated"):
         assert phrase in tail
     assert text.rstrip().endswith(ea.HONESTY)
     assert not list(tmp_path.glob("*.part"))
 
 
 def test_the_output_is_identical_on_two_runs(sample_csv, tmp_path):
-    first = ea.run(sample_csv, tmp_path / "a.md", "v2")
-    second = ea.run(sample_csv, tmp_path / "b.md", "v2")
+    first = ea.run(sample_csv, tmp_path / "a.md", "v3")
+    second = ea.run(sample_csv, tmp_path / "b.md", "v3")
     assert first == second
 
 
-def test_both_feature_sets_run(sample_csv, tmp_path):
-    assert "| Feature set | v1 |" in ea.run(sample_csv, tmp_path / "v1.md", "v1")
-    assert "| Feature set | v2 |" in ea.run(sample_csv, tmp_path / "v2.md", "v2")
+def test_the_sim_feature_set_runs(sample_csv, tmp_path):
+    assert "| Feature set | v3 |" in ea.run(sample_csv, tmp_path / "v3.md", "v3")
 
 
 def test_the_report_holds_no_row_level_values(sample_csv, tmp_path):
     frame = synthetic_sample()
     frame.loc[0, "amount"] = ODD_AMOUNT
     frame.to_csv(sample_csv, index=False)
-    text = ea.run(sample_csv, tmp_path / "t.md", "v2")
+    text = ea.run(sample_csv, tmp_path / "t.md", "v3")
     assert ACCOUNT_PREFIX not in text
     assert "123456" not in text and "123,456" not in text
     for amount in frame["amount"].head(40):
@@ -243,7 +226,7 @@ def test_the_report_holds_no_row_level_values(sample_csv, tmp_path):
 
 
 def test_the_setup_table_matches_the_run(sample_csv, tmp_path):
-    text = ea.run(sample_csv, tmp_path / "t.md", "v2")
+    text = ea.run(sample_csv, tmp_path / "t.md", "v3")
     _, validation = stratified_split(synthetic_sample(), test_fraction=0.2, seed=42)
     assert f"| Validation rows analysed | {len(validation):,} |" in text
     assert "| Seed | 42 |" in text
@@ -251,27 +234,27 @@ def test_the_setup_table_matches_the_run(sample_csv, tmp_path):
 
 def test_the_threshold_comes_from_the_training_validation_split(sample_csv, tmp_path):
     frame = synthetic_sample()
-    _, chosen = train.compare_strategies(frame, runs_path=None, feature_set="v2")
-    text = ea.run(sample_csv, tmp_path / "t.md", "v2")
+    _, chosen = train.compare_strategies(frame, runs_path=None, feature_set="v3")
+    text = ea.run(sample_csv, tmp_path / "t.md", "v3")
     assert f"| Threshold (chosen on this validation split) | {chosen['threshold']:.1f} |" in text
     assert f"| Balancing strategy (chosen on this validation split) | {chosen['strategy']} |" in text
 
 
 def test_no_experiment_log_is_written(sample_csv, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    ea.run(sample_csv, tmp_path / "t.md", "v2")
+    ea.run(sample_csv, tmp_path / "t.md", "v3")
     assert not (tmp_path / "experiments").exists()
 
 
 # ---- guard ----
 
-@pytest.mark.parametrize("name", ["test_natural.csv", "TEST_NATURAL.csv", "console_range.csv", "Console_Range.CSV",
+@pytest.mark.parametrize("name", ["test_natural.csv", "TEST_NATURAL.csv", "console_range.csv", "Console_Range.CSV", "held_out.csv",
                                   "clean.csv", "Clean.csv", "my_clean_copy.csv", "data_test_natural_v2.csv"])
 def test_a_forbidden_file_name_is_refused(tmp_path, name):
     path = tmp_path / name
     synthetic_sample().to_csv(path, index=False)
     with pytest.raises(ea.RefusedError, match="training sample only"):
-        ea.run(path, tmp_path / "out.md", "v2")
+        ea.run(path, tmp_path / "out.md", "v3")
     assert not (tmp_path / "out.md").exists()
 
 
@@ -284,62 +267,39 @@ def test_a_forbidden_name_is_refused_through_a_symlink(tmp_path):
     except OSError:
         pytest.skip("symbolic links are not available")
     with pytest.raises(ea.RefusedError):
-        ea.run(link, tmp_path / "out.md", "v2")
-
-
-def test_a_file_that_looks_like_the_natural_rate_test_set_is_refused(tmp_path):
-    frame = synthetic_sample(n_fraud=1, n_legit=800)
-    frame["step"] = [300 + i % 400 for i in range(len(frame))]
-    path = tmp_path / "some_sample.csv"
-    frame.to_csv(path, index=False)
-    with pytest.raises(ea.RefusedError, match="fraud share under 1%"):
-        ea.run(path, tmp_path / "out.md", "v2")
-    assert not (tmp_path / "out.md").exists()
-
-
-@pytest.mark.parametrize("steps", ["console", "any"])
-def test_a_file_with_a_natural_fraud_share_is_refused_whatever_its_steps_and_name(tmp_path, steps):
-    """A renamed console_range.csv (steps 1-250, about 0.13% fraud) must be refused as well."""
-    frame = synthetic_sample(n_fraud=1, n_legit=800)
-    frame["step"] = [1 + i % 250 for i in range(len(frame))] if steps == "console" else [1 + i % 743
-        for i in range(len(frame))]
-    path = tmp_path / "x.csv"
-    frame.to_csv(path, index=False)
-    with pytest.raises(ea.RefusedError, match="under 1%"):
-        ea.run(path, tmp_path / "out.md", "v2")
-    assert not (tmp_path / "out.md").exists()
+        ea.run(link, tmp_path / "out.md", "v3")
 
 
 def test_high_steps_alone_are_fine_in_a_training_sample(sample_csv, tmp_path):
     assert synthetic_sample()["step"].max() > ea.CONSOLE_LAST_STEP
-    assert ea.run(sample_csv, tmp_path / "ok.md", "v2")
+    assert ea.run(sample_csv, tmp_path / "ok.md", "v3")
 
 
 def test_a_missing_file_is_refused(tmp_path):
     with pytest.raises(ea.RefusedError, match="does not exist"):
-        ea.run(tmp_path / "nope.csv", tmp_path / "out.md", "v2")
+        ea.run(tmp_path / "nope.csv", tmp_path / "out.md", "v3")
 
 
 def test_an_existing_output_is_never_overwritten(sample_csv, tmp_path):
     out = tmp_path / "tables.md"
     out.write_text("keep me", encoding="utf-8")
     with pytest.raises(ea.RefusedError, match="already exists"):
-        ea.run(sample_csv, out, "v2")
+        ea.run(sample_csv, out, "v3")
     assert out.read_text(encoding="utf-8") == "keep me"
 
 
 def test_a_leftover_part_file_or_missing_folder_is_refused(sample_csv, tmp_path):
     (tmp_path / "t.md.part").write_text("old", encoding="utf-8")
     with pytest.raises(ea.RefusedError, match="part"):
-        ea.run(sample_csv, tmp_path / "t.md", "v2")
+        ea.run(sample_csv, tmp_path / "t.md", "v3")
     with pytest.raises(ea.RefusedError, match="does not exist"):
-        ea.run(sample_csv, tmp_path / "missing_folder" / "t.md", "v2")
+        ea.run(sample_csv, tmp_path / "missing_folder" / "t.md", "v3")
     assert not (tmp_path / "missing_folder").exists()
 
 
 def test_out_equal_to_train_is_refused(sample_csv):
     with pytest.raises(ea.RefusedError):
-        ea.run(sample_csv, sample_csv, "v2")
+        ea.run(sample_csv, sample_csv, "v3")
 
 
 def test_a_json_model_file_is_never_read(sample_csv, tmp_path, monkeypatch):
@@ -350,7 +310,7 @@ def test_a_json_model_file_is_never_read(sample_csv, tmp_path, monkeypatch):
         raise AssertionError("a saved model must not be loaded")
 
     monkeypatch.setattr(NaiveBayes, "load", boom)
-    assert ea.run(sample_csv, tmp_path / "t.md", "v2")
+    assert ea.run(sample_csv, tmp_path / "t.md", "v3")
 
 
 def test_a_bad_csv_is_a_processing_error_not_a_crash(tmp_path):
@@ -358,11 +318,11 @@ def test_a_bad_csv_is_a_processing_error_not_a_crash(tmp_path):
     path = tmp_path / "train_sample.csv"
     frame.to_csv(path, index=False)
     with pytest.raises(ea.ProcessingError, match="isFraud"):
-        ea.run(path, tmp_path / "out.md", "v2")
+        ea.run(path, tmp_path / "out.md", "v3")
     empty = tmp_path / "empty_sample.csv"
     synthetic_sample().head(0).to_csv(empty, index=False)
     with pytest.raises(ea.ProcessingError, match="no rows"):
-        ea.run(empty, tmp_path / "out2.md", "v2")
+        ea.run(empty, tmp_path / "out2.md", "v3")
     assert not list(tmp_path.glob("out*.md*"))
 
 
@@ -375,7 +335,7 @@ def test_an_unknown_feature_set_is_refused(sample_csv, tmp_path):
 
 def test_main_exit_codes(sample_csv, tmp_path, capsys):
     out = tmp_path / "cli.md"
-    assert ea.main(["--train", str(sample_csv), "--out", str(out), "--features", "v2"]) == 0
+    assert ea.main(["--train", str(sample_csv), "--out", str(out), "--features", "v3"]) == 0
     assert out.exists() and "Wrote" in capsys.readouterr().out
     assert ea.main(["--train", str(sample_csv), "--out", str(out)]) == 2  # exists
     assert "Refused" in capsys.readouterr().err

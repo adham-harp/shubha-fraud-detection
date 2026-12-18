@@ -312,7 +312,7 @@ def test_a_bad_version_parameter_gives_the_400_page_with_the_default_sparkline(t
 
 def test_the_share_has_one_decimal_and_the_counts_are_exact_for_a_thousand_rows(tmp_path):
     rows = [{"p": 0.99 if n % 100 == 0 else 0.1, "verdict": "FRAUD" if n % 100 == 0 else "NOT_FRAUD",
-             "step": 1 + n % 250} for n in range(1100)]
+             "step": 1 + n % 240} for n in range(1100)]
     path, _ = make(tmp_path, rows)
     found = overview.overview_view(path, "nb-t1")
     assert (found["alerts"], found["scored"]) == (11, 1100) and found["share"] == "1.0%"

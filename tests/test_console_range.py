@@ -1,4 +1,4 @@
-"""shubha.console_range: only steps 1-250 of the test set may reach the console file."""
+"""shubha.console_range: only steps 1-240 of the test set may reach the console file."""
 
 import sqlite3
 from contextlib import closing
@@ -34,10 +34,10 @@ def run(tmp_path, steps=(1, 2), name="test_natural.csv", **kwargs):
     return main(["--input", str(src), "--out", str(out)]), src, out
 
 
-def test_keeps_only_steps_1_to_250_in_any_order(tmp_path):
-    code, _, out = run(tmp_path, steps=[743, 250, 0, 1, 251, 5])
+def test_keeps_only_steps_1_to_240_in_any_order(tmp_path):
+    code, _, out = run(tmp_path, steps=[720, 240, 0, 1, 241, 5])
     assert code == 0
-    assert sorted(pd.read_csv(out)["step"]) == [1, 5, 250]
+    assert sorted(pd.read_csv(out)["step"]) == [1, 5, 240]
     assert not out.with_name(out.name + ".part").exists()
 
 
@@ -119,19 +119,19 @@ def test_printed_counts_match(tmp_path, capsys):
     code, _, out = run(tmp_path, steps=[1, 2, 3, 400], frauds={0, 3})
     text = capsys.readouterr().out
     assert code == 0
-    assert "rows read: 4" in text and "rows kept (steps 1-250): 3" in text
+    assert "rows read: 4" in text and "rows kept (steps 1-240): 3" in text
     assert "rows skipped: 1" in text and "fraud rows kept: 1" in text
     assert "33.3333%" in text
 
 
 def test_output_loads_with_load_csv(tmp_path):
-    code, _, out = run(tmp_path, steps=[250, 1, 600, 3], frauds={0})
+    code, _, out = run(tmp_path, steps=[240, 1, 600, 3], frauds={0})
     assert code == 0
     db = tmp_path / "console.db"
     counts = load_csv(out, db)
     assert counts["transactions"] == 3
     with closing(sqlite3.connect(db)) as conn:
-        assert conn.execute("SELECT MAX(step) FROM transactions").fetchone()[0] <= 250
+        assert conn.execute("SELECT MAX(step) FROM transactions").fetchone()[0] <= 240
 
 
 def test_a_link_to_a_training_file_is_refused(tmp_path):
@@ -150,3 +150,9 @@ def test_a_link_to_a_training_file_is_refused(tmp_path):
         _pytest.skip("this system does not allow creating symlinks (Windows without the right)")
     with _pytest.raises(RefusedError):
         check_paths(link, tmp_path / "out.csv")
+
+
+def test_the_held_out_file_is_refused_as_input(tmp_path, capsys):
+    code, _, out = run(tmp_path, steps=[300, 400], name="held_out.csv")
+    assert code == 2 and not out.exists()
+    assert "holds training rows" in capsys.readouterr().err

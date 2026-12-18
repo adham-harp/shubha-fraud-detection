@@ -147,7 +147,7 @@ def receiver_case(tmp_path):
     """Alert 1 sends to RX at step 100. RX has 12 other transactions (steps 10..21) and one at a held-out step."""
     path, client = make(tmp_path, [{"p": 0.95, "sender": "CS", "receiver": "RX", "step": 100, "amount": 500.0}])
     tids = [add_tx(path, 10 + n, f"S{n}", "RX", amount=100.0 + n) for n in range(12)]
-    held_out = add_tx(path, 251, "SHELD", "RX", amount=999999.0)
+    held_out = add_tx(path, 241, "SHELD", "RX", amount=999999.0)
     return path, client, tids, held_out
 
 
@@ -158,7 +158,7 @@ def test_the_receiver_history_counts_sums_and_bounds_only_other_console_range_tr
     figures = dict(re.findall(r"<div><dt>([^<]+)</dt><dd>([^<]+)</dd></div>", body))
     assert figures == {"Other transactions": "12", "Total received": f"{sum(100.0 + n for n in range(12)):,.2f}",
                        "First step": "10", "Last step": "21"}
-    assert "999,999" not in html and "SHELD" not in html and "251" not in html
+    assert "999,999" not in html and "SHELD" not in html and "241" not in html
 
 
 def test_the_receiver_history_lists_the_ten_latest_newest_step_first_then_highest_transaction_id(tmp_path):
@@ -375,8 +375,8 @@ def test_404_matrix_for_every_alert_that_is_not_open_in_the_current_slice(tmp_pa
         {"p": 0.95, "decision": "fraud"},                                                # 2 decided
         {"p": 0.2, "verdict": "NOT_FRAUD"},                                              # 3 not an alert
         {"p": 0.95, "transaction_id": None},                                             # 4 typed
-        {"p": 0.95, "step": 251},                                                        # 5 held-out step
-        {"p": 0.95, "step": 743},                                                        # 6 held-out step
+        {"p": 0.95, "step": 241},                                                        # 5 held-out step
+        {"p": 0.95, "step": 720},                                                        # 6 held-out step
         {"p": 0.95, "version": "nb-old"},                                                # 7 other version
         {"p": 0.95},                                                                     # 8 open, newest version nb-t1
     ])
@@ -440,7 +440,7 @@ def test_the_case_file_is_the_same_rule_as_the_decision_route(tmp_path):
     """For every prediction of a mixed database: it opens exactly when queries.is_open_alert says it is open."""
     path, client = make(tmp_path, [
         {"p": 0.95}, {"p": 0.95, "decision": "legitimate"}, {"p": 0.3, "verdict": "NOT_FRAUD"},
-        {"p": 0.95, "transaction_id": None}, {"p": 0.95, "version": "nb-old"}, {"p": 0.99, "step": 250},
+        {"p": 0.95, "transaction_id": None}, {"p": 0.95, "version": "nb-old"}, {"p": 0.99, "step": 240},
         {"p": 0.9, "transaction_id": None, "tid_of": 1}, {"p": 0.9, "transaction_id": None, "tid_of": 2},
         {"p": 0.9, "transaction_id": None, "tid_of": 3, "verdict": "NOT_FRAUD"},
     ])
@@ -541,7 +541,7 @@ def test_a_held_out_prediction_never_appears_in_the_case_file_or_its_history(tmp
     assert "RXX" not in html and "CSX" not in html and "SHELD" not in html
     assert all(row[0] <= queries.CONSOLE_STEPS[1] for row in history_rows(html, "receiver"))
     # the last console step itself is shown
-    add_tx(path, 250, "EDGE", "RX", amount=3.0)
+    add_tx(path, 240, "EDGE", "RX", amount=3.0)
     assert "EDGE" in get(client, "/alerts/1")
 
 
@@ -609,7 +609,7 @@ def test_the_directions_are_fixed_constants():
 
 @pytest.fixture(scope="module")
 def big_db(tmp_path_factory):
-    """650,000 transactions (steps 1-250), one prediction each, a receiver with 200 transactions, a few alerts."""
+    """650,000 transactions (steps 1-240), one prediction each, a receiver with 200 transactions, a few alerts."""
     path = tmp_path_factory.mktemp("big") / "big.db"
     rows = 650_000
     with closing(sqlite3.connect(path)) as conn:
@@ -622,7 +622,7 @@ def big_db(tmp_path_factory):
         conn.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) "
                      "INSERT INTO transactions (step, type_id, amount, sender_id, receiver_id, old_balance_orig, "
                      "new_balance_orig, old_balance_dest, new_balance_dest) "
-                     "SELECT 1 + (i % 250), 1 + (i % 5), i * 1.5, i, 1 + (i % 3000), 100.0, 0.0, 0.0, 100.0 FROM n",
+                     "SELECT 1 + (i % 240), 1 + (i % 5), i * 1.5, i, 1 + (i % 3000), 100.0, 0.0, 0.0, 100.0 FROM n",
                      (rows,))
         conn.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) "
                      "INSERT INTO predictions_log (transaction_id, model_name, model_version, fraud_probability, "

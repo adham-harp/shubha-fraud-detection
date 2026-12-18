@@ -161,13 +161,13 @@ def _replay_db(tmp_path, steps):
 
 
 def test_replay_stops_at_the_console_range_by_default(tmp_path):
-    """docs/data_split.md: steps 251 to 743 are held out and are never replayed."""
+    """docs/data_split.md: steps 241 to 720 are held out and are never replayed."""
     from shubha.replay import CONSOLE_LAST_STEP
 
-    db = _replay_db(tmp_path, [1, 250, 251, 743])
-    assert CONSOLE_LAST_STEP == 250
-    assert [t["step"] for t in replay(db)] == [1, 250]
-    assert [step for step, _ in replay_by_step(db)] == [1, 250]
+    db = _replay_db(tmp_path, [1, 240, 241, 720])
+    assert CONSOLE_LAST_STEP == 240
+    assert [t["step"] for t in replay(db)] == [1, 240]
+    assert [step for step, _ in replay_by_step(db)] == [1, 240]
 
 
 def test_replay_of_a_missing_database_fails_and_creates_nothing(tmp_path):

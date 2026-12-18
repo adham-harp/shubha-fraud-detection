@@ -10,7 +10,7 @@ Safety
   transactions, so the answer key can never end up in the file or be read by mistake.
 - The output file is created only if it does not exist (an existing file, even a link, is never overwritten). A run
   that fails leaves no half-written file behind.
-- Only transactions of the console range (steps 1 to 250) are exported: a held-out step never leaves the database.
+- Only transactions of the console range (steps 1 to 240) are exported: a held-out step never leaves the database.
 - When a transaction was scored and decided more than once, the decision on its latest decided prediction is used,
   so every transaction appears once.
 
@@ -20,7 +20,7 @@ Why the file can differ from the Overview
   decided prediction of each transaction), including one made on a prediction that a later re-score replaced.
 
 Careful before training on the file
-- The decisions are made on rows of the test split (the console range, steps 1 to 250). If they are used for
+- The decisions are made on rows of the test split (the console range, steps 1 to 240). If they are used for
   training, those rows are no longer unseen: use a fresh split, or keep them out of any later final
   evaluation.
 
@@ -46,7 +46,7 @@ ALLOWED_TABLES = ("predictions_log", "transactions")
 HEADER = ("transaction_id", "decision")
 DECISIONS = ("fraud", "legitimate")
 TEST_SPLIT_NOTE = (
-    "These decisions are made on rows of the test split (the console range, steps 1 to 250). "
+    "These decisions are made on rows of the test split (the console range, steps 1 to 240). "
     "If they are used for training, those rows are no longer unseen: use a fresh split, "
     "or keep them out of any later final evaluation.")
 RESCORE_NOTE = (
