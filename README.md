@@ -56,8 +56,6 @@ Held-out range of the test set (steps 241 to 720, 80,066 rows, 31,086 fraud), th
 
 Python 3.12 or later. Commands for Windows PowerShell, from the project root (Linux and macOS: `source .venv/bin/activate`, `export` instead of `$env:`).
 
-Shortcut on Windows: run `.\run.ps1` (or double-click `run.bat`). It does all the steps below that are still missing (environment, packages, data, database, three random secrets in `.env`), starts the API and the console and opens the browser; Ctrl+C stops both. `.\run.ps1 -Action test` runs the tests, `-Action stop` stops leftover servers.
-
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1

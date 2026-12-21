@@ -30,5 +30,3 @@ build/
 # filled peer evaluations are confidential and must never be committed (docs/peer_evaluation_template.md)
 docs/peer_evaluation_*filled*
 docs/peer_evaluation_*.private.*
-# run.ps1: server logs and process ids
-.run/
