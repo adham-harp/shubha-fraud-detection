@@ -6,12 +6,12 @@ Date: 2026-12-18. Rule 9 of `CLAUDE.md`: every number written in a document must
 
 ## Commands run on 2026-12-18
 
-The suite has 76 test files.
+The suite has 77 test files.
 
 | What | Command | Result |
 | --- | --- | --- |
-| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `5,775 passed, 5 skipped, 4 xfailed in 234s` (`pytest --collect-only -q` lists 5,784 tests = 5,775 + 5 + 4) |
-| Test files | `ls tests/test_*.py \| wc -l` | 76 |
+| Full test suite | `PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider` (Python 3.12, Linux) | `5,782 passed, 6 skipped, 4 xfailed in 222s` (`pytest --collect-only -q` lists 5,792 tests = 5,782 + 6 + 4) |
+| Test files | `ls tests/test_*.py \| wc -l` | 77 |
 | Data | `python -m shubha.sim.generator --out data/raw/shubha_sim.csv` then `python -m shubha.sim.prepare --input data/raw/shubha_sim.csv --out data/processed/sim` | the four files of `data/processed/sim/`; counts below |
 | Training | `python -m shubha.ai.train --train data/processed/sim/train_sample.csv --out models/nb_v4.json --version nb-v4 --features v3` | runs `validation-nb-v4` and `train-nb-v4` in `experiments/runs.jsonl` (logged 2026-12-18 17:08 UTC by the coordinator before this audit; this audit read them and did not re-run training) |
 | Final evaluation | `python -m shubha.ai.final_eval --test data/processed/sim/test_natural.csv --model models/nb_v4.json` | the two `final-test-nb-v4` runs of the log (all steps and the held-out range, logged 17:14 UTC; not re-run: a second look is refused) |
